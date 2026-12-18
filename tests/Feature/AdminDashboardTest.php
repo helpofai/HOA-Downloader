@@ -1,0 +1,264 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Services\SettingsService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Tests\TestCase;
+
+class AdminDashboardTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Cache::flush();
+        config()->set('terabox.cookies', []);
+        config()->set('terabox.api_keys', []);
+    }
+
+    public function test_initial_setup_and_login_flow(): void
+    {
+        config()->set('terabox.admin_password', null);
+
+        // First visit redirects to setup
+        $this->get('/admin')->assertRedirect(route('admin.setup'));
+
+        // Setup creates hashed password and logs in
+        $this->post('/admin/setup', [
+            'password' => 'supersecret123',
+            'password_confirmation' => 'supersecret123',
+        ])->assertRedirect(route('admin.dashboard'));
+
+        $this->get('/admin')->assertStatus(200)->assertSee('Admin Control Center');
+
+        // Logout and verify login requirement
+        $this->post('/admin/logout')->assertRedirect(route('admin.login'));
+        $this->get('/admin')->assertRedirect(route('admin.login'));
+
+        // Wrong password rejected
+        $this->post('/admin/login', ['password' => 'wrongpass'])
+            ->assertSessionHasErrors('password');
+
+        // Correct password logs in
+        $this->post('/admin/login', ['password' => 'supersecret123'])
+            ->assertRedirect(route('admin.dashboard'));
+    }
+
+    public function test_admin_can_manage_cookies_randomize_and_reset_cooldowns(): void
+    {
+        $this->authenticateAdmin();
+
+        $this->post('/admin/cookies', [
+            'label' => 'Pool',
+            'cookie' => "token_alpha_1111||ndus=token_beta_2222\nndus=token_gamma_3333; lang=en",
+        ])->assertRedirect(route('admin.dashboard'));
+
+        $cookies = app(SettingsService::class)->getCookies();
+        $this->assertCount(3, $cookies);
+        $this->assertSame('lang=en; ndus=token_alpha_1111', $cookies[0]['cookie']);
+
+        // Toggle first cookie off -> active config should have 2 cookies
+        $this->post('/admin/cookies/'.$cookies[0]['id'].'/toggle')
+            ->assertRedirect(route('admin.dashboard'));
+        $this->assertCount(2, config('terabox.cookies'));
+
+        // Randomize order & reset cooldowns
+        $this->post('/admin/cookies/randomize')->assertRedirect(route('admin.dashboard'));
+        $this->post('/admin/cookies/reset')->assertRedirect(route('admin.dashboard'));
+
+        // Delete first cookie
+        $this->delete('/admin/cookies/'.$cookies[0]['id'])
+            ->assertRedirect(route('admin.dashboard'));
+        $this->assertCount(2, app(SettingsService::class)->getCookies());
+    }
+
+    public function test_admin_can_manage_api_keys_and_enforce_runtime_protection(): void
+    {
+        $this->authenticateAdmin();
+
+        // Generate a random API key
+        $this->post('/admin/api-keys', [
+            'label' => 'Bot Key',
+            'generate' => '1',
+        ])->assertRedirect(route('admin.dashboard'));
+
+        $keys = app(SettingsService::class)->getApiKeys();
+        $this->assertCount(1, $keys);
+        $generatedKey = $keys[0]['key'];
+        $this->assertStringStartsWith('tbx_', $generatedKey);
+
+        // Save settings enabling require_api_key + random strategy + randomize UA
+        $this->post('/admin/settings', [
+            'require_api_key' => '1',
+            'randomize_user_agent' => '1',
+            'allow_custom_cookie' => '1',
+            'rotation_strategy' => 'random',
+            'cookie_cooldown_seconds' => 120,
+            'api_base_url' => 'https://www.1024terabox.com',
+            'cache_ttl' => 60,
+            'rate_limit_per_minute' => 45,
+            'timeout' => 20,
+            'http_proxy' => 'http://127.0.0.1:8888',
+            'download_dir' => '/tmp/teradl',
+        ])->assertRedirect(route('admin.dashboard'));
+
+        // Verify runtime config & API protection immediately enforce the saved key
+        $this->assertTrue((bool) config('terabox.require_api_key'));
+        $this->assertTrue((bool) config('terabox.randomize_user_agent'));
+        $this->assertSame('random', config('terabox.rotation_strategy'));
+
+        $this->getJson('/api/cookies/status')->assertStatus(401);
+        $this->getJson('/api/cookies/status', ['X-API-Key' => $generatedKey])->assertStatus(200);
+
+        // Re-apply from DB on fresh SettingsService to verify persistence
+        config()->set('terabox.require_api_key', false);
+        app(SettingsService::class)->applyToConfig();
+        $this->assertTrue((bool) config('terabox.require_api_key'));
+        $this->assertSame('https://www.1024terabox.com', config('terabox.api_base_url'));
+    }
+
+    public function test_admin_can_clear_cache_and_sync_to_temp_env(): void
+    {
+        $this->authenticateAdmin();
+
+        $this->post('/admin/cookies', [
+            'label' => 'Primary',
+            'cookie' => 'ndus=sync_cookie_9999',
+        ]);
+
+        $this->post('/admin/settings/clear-cache', [
+            'regenerate_session' => '1',
+        ])->assertRedirect(route('admin.dashboard'));
+
+        $tmpEnv = tempnam(sys_get_temp_dir(), 'terabox_env_');
+        $this->assertNotFalse($tmpEnv);
+        file_put_contents($tmpEnv, "APP_NAME=Test\nTERABOX_COOKIES=\n");
+
+        $ok = app(SettingsService::class)->syncToEnv($tmpEnv);
+        $this->assertTrue($ok);
+
+        $written = file_get_contents($tmpEnv);
+        $this->assertIsString($written);
+        $this->assertStringContainsString('TERABOX_COOKIES="lang=en; ndus=sync_cookie_9999"', $written);
+        @unlink($tmpEnv);
+    }
+
+    public function test_admin_can_manage_domains_mirrors_and_cloudflare_settings(): void
+    {
+        $this->authenticateAdmin();
+
+        // Add custom future domain
+        $this->post('/admin/domains', [
+            'domain' => 'https://dm.teraboxnewmirror.xyz/sharing/link?surl=abc',
+        ])->assertRedirect(route('admin.dashboard'));
+
+        $this->assertContains('dm.teraboxnewmirror.xyz', config('terabox.supported_domains'));
+
+        // Add custom mirror origin
+        $this->post('/admin/mirrors', [
+            'origin' => 'https://dm.teraboxnewmirror.xyz',
+        ])->assertRedirect(route('admin.dashboard'));
+
+        $this->assertContains('https://dm.teraboxnewmirror.xyz', config('terabox.mirror_origins'));
+
+        // Save Cloudflare & routing settings
+        $this->post('/admin/settings/cloudflare', [
+            'try_incoming_origin_first' => '1',
+            'trust_cloudflare_proxy' => '1',
+            'use_cloudflare_relay' => '1',
+            'cloudflare_relay_url' => 'https://relay.example.workers.dev/',
+            'cloudflare_relay_secret' => 'cf-secret-xyz',
+        ])->assertRedirect(route('admin.dashboard'));
+
+        $this->assertTrue((bool) config('terabox.trust_cloudflare_proxy'));
+        $this->assertTrue((bool) config('terabox.use_cloudflare_relay'));
+        $this->assertSame('https://relay.example.workers.dev', config('terabox.cloudflare_relay_url'));
+
+        // TrustCloudflareProxy resolves CF-Connecting-IP into request IP
+        $req = $this->withHeaders(['CF-Connecting-IP' => '198.51.100.42'])->get('/api/health');
+        $req->assertStatus(200);
+
+        // Delete and reset domains/mirrors
+        $this->post('/admin/domains/delete', ['domain' => 'dm.teraboxnewmirror.xyz'])
+            ->assertRedirect(route('admin.dashboard'));
+        $this->assertNotContains('dm.teraboxnewmirror.xyz', config('terabox.supported_domains'));
+
+        $this->post('/admin/domains/reset')->assertRedirect(route('admin.dashboard'));
+        $this->post('/admin/mirrors/reset')->assertRedirect(route('admin.dashboard'));
+        $this->assertContains('terabox.com', config('terabox.supported_domains'));
+    }
+
+    public function test_cookies_section_displays_complete_documentation_and_live_config_data(): void
+    {
+        $this->authenticateAdmin();
+
+        $this->post('/admin/cookies', [
+            'label' => 'Doc Cookie',
+            'cookie' => 'ndus=doc_cookie_token_1234',
+        ])->assertRedirect(route('admin.dashboard'));
+
+        $this->post('/admin/settings', [
+            'allow_custom_cookie' => '1',
+            'randomize_user_agent' => '1',
+            'rotation_strategy' => 'least_used',
+            'cookie_cooldown_seconds' => 420,
+            'api_base_url' => 'https://www.1024terabox.com',
+            'cache_ttl' => 300,
+            'rate_limit_per_minute' => 60,
+            'timeout' => 25,
+        ])->assertRedirect(route('admin.dashboard'));
+
+        $response = $this->get('/admin');
+
+        $response->assertStatus(200)
+            ->assertSee('Cookie Configuration Data &amp; Documentation', false)
+            ->assertSee('terabox.cookies')
+            ->assertSee('TERABOX_COOKIES')
+            ->assertSee('TERABOX_COOKIE_ROTATION_STRATEGY')
+            ->assertSee('TERABOX_COOKIE_COOLDOWN_SECONDS')
+            ->assertSee('TERABOX_ALLOW_CUSTOM_COOKIE')
+            ->assertSee('TERABOX_RANDOMIZE_USER_AGENT')
+            ->assertSee('least_used')
+            ->assertSee('420s')
+            ->assertSee('ndus=doc_...1234')
+            ->assertSee('php artisan terabox:cookies');
+    }
+
+    public function test_domains_section_displays_complete_documentation_and_live_config_data(): void
+    {
+        $this->authenticateAdmin();
+
+        $this->post('/admin/settings/cloudflare', [
+            'try_incoming_origin_first' => '1',
+            'trust_cloudflare_proxy' => '1',
+            'use_cloudflare_relay' => '1',
+            'cloudflare_relay_url' => 'https://relay-docs.example.workers.dev/',
+            'cloudflare_relay_secret' => 'cf-doc-secret-999',
+        ])->assertRedirect(route('admin.dashboard'));
+
+        $response = $this->get('/admin');
+
+        $response->assertStatus(200)
+            ->assertSee('Domains, Mirrors &amp; Cloudflare Config Data &amp; Documentation', false)
+            ->assertSee('terabox.supported_domains')
+            ->assertSee('terabox.mirror_origins')
+            ->assertSee('TERABOX_TRY_INCOMING_ORIGIN_FIRST')
+            ->assertSee('TERABOX_USE_CLOUDFLARE_RELAY')
+            ->assertSee('TERABOX_CLOUDFLARE_RELAY_URL')
+            ->assertSee('TERABOX_CLOUDFLARE_RELAY_SECRET')
+            ->assertSee('TERABOX_TRUST_CLOUDFLARE_PROXY')
+            ->assertSee('https://relay-docs.example.workers.dev')
+            ->assertSee('Configured (masked)')
+            ->assertSee('cloudflare-worker/relay.js');
+    }
+
+    private function authenticateAdmin(): void
+    {
+        config()->set('terabox.admin_password', 'admin-test-pass');
+        $this->post('/admin/login', ['password' => 'admin-test-pass'])
+            ->assertRedirect(route('admin.dashboard'));
+    }
+}

@@ -1,0 +1,65 @@
+<?php
+
+use App\Http\Controllers\Api\MediaController;
+use App\Http\Controllers\Api\TeraboxController;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/health', [TeraboxController::class, 'health'])->name('api.health');
+Route::get('/openapi.json', [TeraboxController::class, 'openapi'])->name('api.openapi');
+Route::match(['get', 'head'], '/segment', [TeraboxController::class, 'segment'])->name('api.segment');
+
+$sessionAwareApi = [
+    EncryptCookies::class,
+    AddQueuedCookiesToResponse::class,
+    StartSession::class,
+];
+
+Route::middleware(['throttle:terabox-api'])->group(function () use ($sessionAwareApi): void {
+    Route::get('/cookies/status', [TeraboxController::class, 'cookieStatus'])
+        ->middleware('terabox.api_key:admin')
+        ->name('api.cookies.status');
+    Route::post('/cookies/reset', [TeraboxController::class, 'resetCookies'])
+        ->middleware('terabox.api_key:admin')
+        ->name('api.cookies.reset');
+
+    Route::match(['get', 'post'], '/resolve', [TeraboxController::class, 'resolve'])
+        ->middleware('terabox.api_key:resolve')
+        ->name('api.resolve');
+    Route::post('/batch', [TeraboxController::class, 'batch'])
+        ->middleware('terabox.api_key:resolve')
+        ->name('api.batch');
+
+    Route::match(['get', 'head'], '/stream', [TeraboxController::class, 'stream'])
+        ->middleware('terabox.api_key:stream')
+        ->name('api.stream');
+    Route::match(['get', 'head'], '/download', [TeraboxController::class, 'download'])
+        ->middleware('terabox.api_key:download')
+        ->name('api.download');
+    Route::get('/hls', [TeraboxController::class, 'hls'])
+        ->middleware('terabox.api_key:stream')
+        ->name('api.hls');
+
+    // Session-aware Multi-Platform Media endpoints + Bot Protection
+    Route::middleware($sessionAwareApi)->group(function (): void {
+        Route::get('/human/challenge', [MediaController::class, 'humanChallenge'])->name('api.human.challenge');
+        Route::post('/human/verify', [MediaController::class, 'verifyHuman'])->name('api.human.verify');
+
+        Route::match(['get', 'post'], '/media/resolve', [MediaController::class, 'resolve'])
+            ->middleware('terabox.api_key:resolve')
+            ->name('api.media.resolve');
+        Route::match(['get', 'head'], '/media/stream', [MediaController::class, 'stream'])
+            ->middleware('terabox.api_key:stream')
+            ->name('api.media.stream');
+        Route::match(['get', 'head'], '/media/download', [MediaController::class, 'download'])
+            ->middleware('terabox.api_key:download')
+            ->name('api.media.download');
+        Route::get('/media/transcode', [MediaController::class, 'transcode'])
+            ->middleware('terabox.api_key:download')
+            ->name('api.media.transcode');
+        Route::get('/media/history', [MediaController::class, 'history'])->name('api.media.history');
+        Route::post('/media/activity', [MediaController::class, 'recordActivity'])->name('api.media.activity');
+    });
+});

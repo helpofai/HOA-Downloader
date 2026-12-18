@@ -1,0 +1,1656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Control Center - {{ config('app.name') }}</title>
+    <style>
+        :root {
+            --bg: #080d1a;
+            --surface: #11182c;
+            --surface-2: #17213a;
+            --surface-3: #1e2a4a;
+            --border: #253457;
+            --text: #e6ecf8;
+            --muted: #8fa1c7;
+            --accent: #3b82f6;
+            --accent-hover: #2563eb;
+            --ok: #10b981;
+            --warn: #f59e0b;
+            --danger: #ef4444;
+            --sidebar-w: 270px;
+            --sidebar-collapsed-w: 74px;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            line-height: 1.5;
+        }
+
+        .layout {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: var(--sidebar-w);
+            flex-shrink: 0;
+            background: #0c1222;
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            transition: width .2s ease, transform .2s ease;
+            position: sticky;
+            top: 0;
+            height: 100vh;
+            overflow-y: auto;
+            z-index: 40;
+        }
+        .sidebar.collapsed {
+            width: var(--sidebar-collapsed-w);
+        }
+        .sb-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 16px 14px;
+            border-bottom: 1px solid var(--border);
+        }
+        .sb-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 700;
+            font-size: 0.98rem;
+            white-space: nowrap;
+            overflow: hidden;
+        }
+        .sb-logo {
+            width: 32px;
+            height: 32px;
+            border-radius: 9px;
+            background: linear-gradient(135deg, #3b82f6, #10b981);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.95rem;
+            flex-shrink: 0;
+            color: #fff;
+        }
+        .sidebar.collapsed .sb-brand-text,
+        .sidebar.collapsed .sb-group-title,
+        .sidebar.collapsed .sb-label,
+        .sidebar.collapsed .sb-badge,
+        .sidebar.collapsed .sb-caret {
+            display: none;
+        }
+        .sb-toggle {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            color: var(--muted);
+            border-radius: 8px;
+            width: 30px;
+            height: 30px;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .sb-toggle:hover { color: var(--text); background: var(--surface-3); }
+
+        .sb-nav {
+            padding: 12px 10px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        /* Collapsible Sidebar Group */
+        .sb-group {
+            border-radius: 10px;
+        }
+        .sb-group-btn {
+            width: 100%;
+            background: transparent;
+            border: none;
+            color: var(--muted);
+            padding: 8px 10px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            border-radius: 8px;
+        }
+        .sb-group-btn:hover { background: rgba(255,255,255,.04); color: var(--text); }
+        .sb-caret { transition: transform .18s ease; font-size: 0.75rem; }
+        .sb-group.is-collapsed .sb-caret { transform: rotate(-90deg); }
+        .sb-group.is-collapsed .sb-group-items { display: none; }
+        .sidebar.collapsed .sb-group-btn { justify-content: center; padding: 6px; }
+        .sidebar.collapsed .sb-group.is-collapsed .sb-group-items { display: flex; }
+
+        .sb-group-items {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            margin-top: 2px;
+        }
+
+        .sb-link {
+            width: 100%;
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--muted);
+            padding: 9px 11px;
+            border-radius: 9px;
+            font-size: 0.87rem;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            cursor: pointer;
+            text-align: left;
+            text-decoration: none;
+            transition: background .12s, color .12s, border-color .12s;
+        }
+        .sb-link-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+        .sb-icon {
+            width: 20px;
+            text-align: center;
+            font-size: 0.98rem;
+            flex-shrink: 0;
+        }
+        .sb-label {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .sb-link:hover {
+            background: var(--surface);
+            color: var(--text);
+        }
+        .sb-link.active {
+            background: rgba(59, 130, 246, 0.16);
+            border-color: rgba(59, 130, 246, 0.4);
+            color: #fff;
+            font-weight: 600;
+        }
+        .sidebar.collapsed .sb-link { justify-content: center; padding: 10px; }
+
+        .sb-badge {
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 1px 7px;
+            border-radius: 999px;
+            background: var(--surface-3);
+            color: var(--text);
+        }
+        .sb-badge.warn { background: rgba(245,158,11,.2); color: #fcd34d; }
+        .sb-badge.ok { background: rgba(16,185,129,.2); color: #6ee7b7; }
+
+        .sb-footer {
+            padding: 12px 10px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        /* Main Area */
+        .main {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            background: radial-gradient(circle at top right, #131d3a 0%, var(--bg) 50%);
+        }
+        .topbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 16px 24px;
+            border-bottom: 1px solid var(--border);
+            background: rgba(12, 18, 34, 0.75);
+            backdrop-filter: blur(8px);
+            position: sticky;
+            top: 0;
+            z-index: 20;
+        }
+        .topbar-left { display: flex; align-items: center; gap: 12px; }
+        .mobile-menu-btn {
+            display: none;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            color: var(--text);
+            border-radius: 8px;
+            padding: 7px 10px;
+            cursor: pointer;
+        }
+        .topbar h1 { margin: 0; font-size: 1.25rem; }
+        .topbar-sub { font-size: 0.82rem; color: var(--muted); }
+        .content { padding: 22px 24px 64px; max-width: 1200px; width: 100%; }
+
+        .section-panel { display: none; }
+        .section-panel.active { display: block; }
+
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px; }
+        .stat {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: 13px; padding: 16px;
+        }
+        .stat-label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+        .stat-val { font-size: 1.35rem; font-weight: 700; margin-top: 4px; }
+        .stat-sub { font-size: 0.8rem; color: var(--muted); margin-top: 3px; }
+
+        .card {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: 14px; padding: 20px; margin-bottom: 18px;
+        }
+        .card-head {
+            display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+            gap: 10px; margin-bottom: 12px;
+        }
+        h2 { margin: 0; font-size: 1.08rem; }
+        .sub { color: var(--muted); font-size: 0.85rem; }
+
+        .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+        label { display: block; font-size: 0.79rem; color: var(--muted); margin-bottom: 5px; }
+        input[type="text"], input[type="password"], input[type="number"], input[type="url"], select, textarea {
+            width: 100%; background: #0a1020; border: 1px solid var(--border); color: var(--text);
+            border-radius: 9px; padding: 9px 12px; font-size: 0.89rem; outline: none;
+        }
+        textarea { min-height: 76px; resize: vertical; font-family: ui-monospace, monospace; font-size: 0.82rem; }
+        input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+
+        .check-row {
+            display: flex; align-items: center; gap: 9px; padding: 10px 12px;
+            background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+            cursor: pointer; font-size: 0.86rem; color: var(--text); margin: 0;
+        }
+        .check-row input { width: auto; margin: 0; }
+
+        button, .btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            background: var(--accent); color: #fff; border: none; border-radius: 9px;
+            padding: 9px 15px; font-size: 0.85rem; font-weight: 600; cursor: pointer; text-decoration: none;
+        }
+        button:hover, .btn:hover { background: var(--accent-hover); }
+        .btn-sec { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
+        .btn-sec:hover { background: var(--surface-3); }
+        .btn-ok { background: #059669; }
+        .btn-ok:hover { background: #047857; }
+        .btn-warn { background: #d97706; }
+        .btn-warn:hover { background: #b45309; }
+        .btn-danger { background: #dc2626; }
+        .btn-danger:hover { background: #b91c1c; }
+        .btn-sm { padding: 6px 10px; font-size: 0.78rem; border-radius: 7px; }
+        .row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+        .alert {
+            padding: 12px 15px; border-radius: 10px; margin-bottom: 16px; font-size: 0.89rem;
+            border: 1px solid transparent;
+        }
+        .alert.ok { background: rgba(16,185,129,.12); border-color: rgba(16,185,129,.4); color: #a7f3d0; }
+        .alert.err { background: rgba(239,68,68,.12); border-color: rgba(239,68,68,.4); color: #fecaca; }
+
+        /* Collapsible <details> blocks inside cards */
+        details.collapse-box {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: 11px;
+            padding: 12px 14px;
+            margin-top: 12px;
+        }
+        details.collapse-box summary {
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.88rem;
+            color: #bfdbfe;
+            list-style: none;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        details.collapse-box summary::after {
+            content: '▾';
+            font-size: 0.85rem;
+            color: var(--muted);
+        }
+        details.collapse-box[open] summary { margin-bottom: 12px; }
+        details.collapse-box[open] summary::after { content: '▴'; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.85rem; }
+        th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        th { color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.03em; }
+        .table-wrap { overflow-x: auto; }
+        .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 600; }
+        .pill.ok { background: rgba(16,185,129,.15); color: #6ee7b7; }
+        .pill.warn { background: rgba(245,158,11,.15); color: #fcd34d; }
+        .pill.off { background: rgba(148,163,184,.15); color: #cbd5e1; }
+
+        code, pre {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            background: #0a1020; border: 1px solid var(--border); border-radius: 8px;
+        }
+        code { padding: 2px 6px; font-size: 0.81rem; }
+        pre { padding: 12px; overflow-x: auto; font-size: 0.8rem; color: #cbd5e1; margin: 8px 0 0; }
+
+        .sidebar-backdrop { display: none; }
+
+        @media (max-width: 900px) {
+            .sidebar {
+                position: fixed;
+                left: 0;
+                top: 0;
+                transform: translateX(-100%);
+            }
+            .sidebar.mobile-open {
+                transform: translateX(0);
+            }
+            .sidebar-backdrop.open {
+                display: block;
+                position: fixed;
+                inset: 0;
+                background: rgba(0,0,0,.55);
+                z-index: 35;
+            }
+            .mobile-menu-btn { display: inline-flex; }
+            .sb-toggle { display: none; }
+            .content { padding: 16px; }
+        }
+    </style>
+</head>
+<body>
+<div class="sidebar-backdrop" id="sbBackdrop"></div>
+
+<div class="layout">
+    {{-- Collapsible Sidebar Navigation --}}
+    <aside class="sidebar" id="adminSidebar">
+        <div class="sb-head">
+            <div class="sb-brand">
+                <span class="sb-logo">HOA</span>
+                <span class="sb-brand-text">HOA Admin</span>
+            </div>
+            <button type="button" class="sb-toggle" id="sbCollapseBtn" title="Collapse sidebar">&#171;</button>
+        </div>
+
+        <nav class="sb-nav">
+            <button type="button" class="sb-link active" data-section="overview">
+                <span class="sb-link-left">
+                    <span class="sb-icon">&#9635;</span>
+                    <span class="sb-label">Overview</span>
+                </span>
+                @if ($pendingUsersCount + $pendingAppsCount > 0)
+                    <span class="sb-badge warn">{{ $pendingUsersCount + $pendingAppsCount }}</span>
+                @endif
+            </button>
+
+            {{-- Collapsible Group 1: TeraBox Engine --}}
+            <div class="sb-group" data-group="engine">
+                <button type="button" class="sb-group-btn">
+                    <span class="sb-group-title">TeraBox Engine</span>
+                    <span class="sb-caret">&#9662;</span>
+                </button>
+                <div class="sb-group-items">
+                    <button type="button" class="sb-link" data-section="cookies">
+                        <span class="sb-link-left">
+                            <span class="sb-icon">&#127850;</span>
+                            <span class="sb-label">Cookie Pool</span>
+                        </span>
+                        <span class="sb-badge {{ $cookieSummary['healthy'] > 0 ? 'ok' : 'warn' }}">
+                            {{ $cookieSummary['healthy'] }}/{{ $cookieSummary['total'] }}
+                        </span>
+                    </button>
+                    <button type="button" class="sb-link" data-section="domains">
+                        <span class="sb-link-left">
+                            <span class="sb-icon">&#127760;</span>
+                            <span class="sb-label">Domains &amp; Cloudflare</span>
+                        </span>
+                        <span class="sb-badge">{{ count($supportedDomains) }}</span>
+                    </button>
+                    <button type="button" class="sb-link" data-section="runtime">
+                        <span class="sb-link-left">
+                            <span class="sb-icon">&#9881;</span>
+                            <span class="sb-label">Proxy &amp; Runtime</span>
+                        </span>
+                    </button>
+                    <button type="button" class="sb-link" data-section="tester">
+                        <span class="sb-link-left">
+                            <span class="sb-icon">&#9889;</span>
+                            <span class="sb-label">Live Tester &amp; .env</span>
+                        </span>
+                    </button>
+                </div>
+            </div>
+
+            {{-- Collapsible Group 2: Access & Security --}}
+            <div class="sb-group" data-group="security">
+                <button type="button" class="sb-group-btn">
+                    <span class="sb-group-title">Access &amp; Security</span>
+                    <span class="sb-caret">&#9662;</span>
+                </button>
+                <div class="sb-group-items">
+                    <button type="button" class="sb-link" data-section="users">
+                        <span class="sb-link-left">
+                            <span class="sb-icon">&#128101;</span>
+                            <span class="sb-label">User Approvals</span>
+                        </span>
+                        @if ($pendingUsersCount > 0)
+                            <span class="sb-badge warn">{{ $pendingUsersCount }}</span>
+                        @else
+                            <span class="sb-badge">{{ $users->count() }}</span>
+                        @endif
+                    </button>
+                    <button type="button" class="sb-link" data-section="apps">
+                        <span class="sb-link-left">
+                            <span class="sb-icon">&#128273;</span>
+                            <span class="sb-label">Developer Apps</span>
+                        </span>
+                        @if ($pendingAppsCount > 0)
+                            <span class="sb-badge warn">{{ $pendingAppsCount }}</span>
+                        @else
+                            <span class="sb-badge">{{ $apps->count() }}</span>
+                        @endif
+                    </button>
+                    <button type="button" class="sb-link" data-section="api-keys">
+                        <span class="sb-link-left">
+                            <span class="sb-icon">&#128274;</span>
+                            <span class="sb-label">Master API Keys</span>
+                        </span>
+                        <span class="sb-badge">{{ count($apiKeys) }}</span>
+                    </button>
+                    <button type="button" class="sb-link" data-section="audit">
+                        <span class="sb-link-left">
+                            <span class="sb-icon">&#128220;</span>
+                            <span class="sb-label">Audit Log</span>
+                        </span>
+                    </button>
+                </div>
+            </div>
+        </nav>
+
+        <div class="sb-footer">
+            <a href="{{ route('home') }}" class="sb-link">
+                <span class="sb-link-left">
+                    <span class="sb-icon">&#127916;</span>
+                    <span class="sb-label">Downloader UI</span>
+                </span>
+            </a>
+            @if (auth()->check() && auth()->user()->isActive())
+                <a href="{{ route('portal.index') }}" class="sb-link">
+                    <span class="sb-link-left">
+                        <span class="sb-icon">&#128187;</span>
+                        <span class="sb-label">Developer Portal</span>
+                    </span>
+                </a>
+            @endif
+            <form method="POST" action="{{ route('admin.logout') }}">
+                @csrf
+                <button type="submit" class="sb-link">
+                    <span class="sb-link-left">
+                        <span class="sb-icon">&#128682;</span>
+                        <span class="sb-label">Log Out</span>
+                    </span>
+                </button>
+            </form>
+        </div>
+    </aside>
+
+    {{-- Main Content --}}
+    <div class="main">
+        <header class="topbar">
+            <div class="topbar-left">
+                <button type="button" class="mobile-menu-btn" id="mobileMenuBtn">&#9776;</button>
+                <div>
+                    <h1>Admin Control Center</h1>
+                    <div class="topbar-sub" id="sectionTitle">System Overview &amp; Quick Controls</div>
+                </div>
+            </div>
+            <div class="row-actions">
+                <span class="pill {{ $general['require_api_key'] ? 'warn' : 'ok' }}">
+                    API Auth: {{ $general['require_api_key'] ? 'Protected' : 'Open' }}
+                </span>
+                <span class="pill ok">DB: {{ strtoupper($dbDriver) }}</span>
+            </div>
+        </header>
+
+        <div class="content">
+            @if (session('status'))
+                <div class="alert ok">{{ session('status') }}</div>
+            @endif
+            @if (session('error'))
+                <div class="alert err">{{ session('error') }}</div>
+            @endif
+            @if ($errors->any())
+                <div class="alert err">{{ $errors->first() }}</div>
+            @endif
+
+            {{-- SECTION: OVERVIEW --}}
+            <section class="section-panel active" data-section-panel="overview" data-title="System Overview & Quick Controls">
+                <div class="stats">
+                    <div class="stat">
+                        <div class="stat-label">Cookie Pool</div>
+                        <div class="stat-val">{{ $cookieSummary['healthy'] }} / {{ $cookieSummary['total'] }} healthy</div>
+                        <div class="stat-sub">Strategy: {{ $general['rotation_strategy'] }}</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-label">Pending Approvals</div>
+                        <div class="stat-val">{{ $pendingUsersCount }} users &bull; {{ $pendingAppsCount }} apps</div>
+                        <div class="stat-sub">{{ $users->count() }} total users &bull; {{ $apps->count() }} apps</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-label">API-Key Protection</div>
+                        <div class="stat-val">{{ $general['require_api_key'] ? 'Required' : 'Open' }}</div>
+                        <div class="stat-sub">{{ count(array_filter($apiKeys, fn($k) => $k['enabled'])) }} master keys active</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-label">Randomization</div>
+                        <div class="stat-val">UA: {{ $general['randomize_user_agent'] ? 'Random' : 'Fixed' }}</div>
+                        <div class="stat-sub">Rate limit: {{ $general['rate_limit_per_minute'] }}/min</div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>Quick Actions</h2>
+                            <div class="sub">Jump directly to any control section or run common maintenance tasks.</div>
+                        </div>
+                    </div>
+                    <div class="row-actions">
+                        <button type="button" class="btn-sm" data-jump="cookies">Manage Cookies</button>
+                        <button type="button" class="btn-sm btn-ok" data-jump="users">Review Users ({{ $pendingUsersCount }})</button>
+                        <button type="button" class="btn-sm btn-ok" data-jump="apps">Review Apps ({{ $pendingAppsCount }})</button>
+                        <button type="button" class="btn-sm btn-sec" data-jump="runtime">Settings &amp; Policies</button>
+                        <form method="POST" action="{{ route('admin.cookies.randomize') }}">
+                            @csrf
+                            <button type="submit" class="btn-warn btn-sm">Randomize Cookie Order</button>
+                        </form>
+                        <form method="POST" action="{{ route('admin.settings.clear_cache') }}">
+                            @csrf
+                            <button type="submit" class="btn-sec btn-sm">Clear Cache</button>
+                        </form>
+                        <form method="POST" action="{{ route('admin.settings.sync_env') }}">
+                            @csrf
+                            <button type="submit" class="btn-sec btn-sm">Sync to .env</button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            {{-- SECTION: COOKIE POOL --}}
+            <section class="section-panel" data-section-panel="cookies" data-title="TeraBox Cookie Pool & Rotation">
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>TeraBox <code>ndus</code> Cookie Pool</h2>
+                            <div class="sub">Manage multiple TeraBox accounts. Unhealthy cookies automatically cool down and rotate.</div>
+                        </div>
+                        <div class="row-actions">
+                            <form method="POST" action="{{ route('admin.cookies.randomize') }}">
+                                @csrf
+                                <button type="submit" class="btn-warn btn-sm">Randomize Order</button>
+                            </form>
+                            <form method="POST" action="{{ route('admin.cookies.reset') }}">
+                                @csrf
+                                <button type="submit" class="btn-sec btn-sm">Reset Cooldowns &amp; Hits</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <details class="collapse-box" open>
+                        <summary>Add Single or Bulk Cookies (<code>||</code> or newline-separated)</summary>
+                        <form method="POST" action="{{ route('admin.cookies.add') }}">
+                            @csrf
+                            <div class="grid-2">
+                                <div>
+                                    <label for="cookieLabel">Label (optional)</label>
+                                    <input type="text" id="cookieLabel" name="label" placeholder="e.g. Account 1">
+                                </div>
+                                <div>
+                                    <label for="cookieValue">Cookie String or Raw <code>ndus</code> Token</label>
+                                    <textarea id="cookieValue" name="cookie" required placeholder="ndus=YOUR_TOKEN; lang=en"></textarea>
+                                </div>
+                            </div>
+                            <button type="submit" class="btn-ok" style="margin-top:10px;">Add Cookie(s)</button>
+                        </form>
+                    </details>
+
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                            <tr>
+                                <th>Label</th>
+                                <th>Cookie (Masked)</th>
+                                <th>Status</th>
+                                <th>Hits</th>
+                                <th>Actions</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @forelse ($cookies as $c)
+                                <tr>
+                                    <td>{{ $c['label'] }}</td>
+                                    <td><code>{{ $c['masked'] }}</code></td>
+                                    <td>
+                                        @if (!$c['enabled'])
+                                            <span class="pill off">Disabled</span>
+                                        @elseif ($c['in_cooldown'])
+                                            <span class="pill warn" title="{{ $c['reason'] ?? '' }}">Cooldown</span>
+                                        @else
+                                            <span class="pill ok">Healthy</span>
+                                        @endif
+                                    </td>
+                                    <td>{{ $c['hits'] }}</td>
+                                    <td>
+                                        <div class="row-actions">
+                                            <form method="POST" action="{{ route('admin.cookies.toggle', $c['id']) }}">
+                                                @csrf
+                                                <button type="submit" class="btn-sec btn-sm">{{ $c['enabled'] ? 'Disable' : 'Enable' }}</button>
+                                            </form>
+                                            <form method="POST" action="{{ route('admin.cookies.delete', $c['id']) }}">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="btn-danger btn-sm">Delete</button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="5" class="sub">No cookies added yet.</td></tr>
+                            @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                {{-- Live Cookie Configuration & Complete Documentation --}}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>Cookie Configuration Data &amp; Documentation</h2>
+                            <div class="sub">Live runtime values from <code>config('terabox.*')</code>, database settings, and complete setup reference for <code>#cookies</code>.</div>
+                        </div>
+                        <div class="row-actions">
+                            <button type="button" class="btn-sec btn-sm" data-jump="runtime">Edit Cookie Policies</button>
+                            <button type="button" class="btn-sec btn-sm" data-jump="tester">Sync to .env</button>
+                        </div>
+                    </div>
+
+                    @php
+                        $activeCookieList = config('terabox.cookies', []);
+                        $activeCookieCount = is_array($activeCookieList) ? count($activeCookieList) : 0;
+                        $cooldownCount = max(0, (int) ($cookieSummary['total'] ?? 0) - (int) ($cookieSummary['healthy'] ?? 0));
+                    @endphp
+
+                    <div class="stats" style="margin-bottom:14px;">
+                        <div class="stat-card">
+                            <div class="stat-label">Active / Healthy Pool</div>
+                            <div class="stat-val">{{ $cookieSummary['healthy'] }} / {{ $cookieSummary['total'] }}</div>
+                            <div class="sub" style="margin-top:4px;">{{ $cooldownCount }} in cooldown &bull; {{ $activeCookieCount }} enabled in runtime config</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Rotation Strategy</div>
+                            <div class="stat-val"><code>{{ $general['rotation_strategy'] }}</code></div>
+                            <div class="sub" style="margin-top:4px;"><code>round_robin</code>, <code>random</code>, or <code>least_used</code></div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Cooldown Window</div>
+                            <div class="stat-val">{{ $general['cookie_cooldown_seconds'] }}s</div>
+                            <div class="sub" style="margin-top:4px;">Auto-skip duration on rate-limit / verify failure</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Custom Override &amp; UA</div>
+                            <div class="stat-val">{{ $general['allow_custom_cookie'] ? 'Custom On' : 'Pool Only' }}</div>
+                            <div class="sub" style="margin-top:4px;">UA Randomize: {{ $general['randomize_user_agent'] ? 'Enabled' : 'Disabled' }}</div>
+                        </div>
+                    </div>
+
+                    <div class="table-wrap" style="margin-bottom:14px;">
+                        <table>
+                            <thead>
+                            <tr>
+                                <th>Config Key (<code>config('terabox.*')</code>)</th>
+                                <th><code>.env</code> Variable</th>
+                                <th>Default</th>
+                                <th>Live Runtime Value</th>
+                                <th>Description &amp; Accepted Formats</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr>
+                                <td><code>terabox.cookies</code></td>
+                                <td><code>TERABOX_COOKIES</code><br><span class="sub">Fallback: <code>TERABOX_COOKIE</code>, <code>TERABOX_NDUS</code></span></td>
+                                <td><code>[]</code></td>
+                                <td>
+                                    <span class="pill {{ $activeCookieCount > 0 ? 'ok' : 'warn' }}">
+                                        {{ $activeCookieCount }} active {{ $activeCookieCount === 1 ? 'cookie' : 'cookies' }}
+                                    </span>
+                                    @if (count($cookies) > 0)
+                                        <div class="sub" style="margin-top:4px;">
+                                            @foreach (array_slice($cookies, 0, 3) as $idx => $entry)
+                                                <code>{{ $entry['masked'] }}</code>@if ($idx < min(2, count($cookies) - 1)), @endif
+                                            @endforeach
+                                            @if (count($cookies) > 3)
+                                                +{{ count($cookies) - 3 }} more
+                                            @endif
+                                        </div>
+                                    @endif
+                                </td>
+                                <td class="sub">Accepts <code>||</code>-separated strings (<code>ndus=A; lang=en||ndus=B; lang=en</code>), a JSON array (<code>["ndus=A","ndus=B"]</code>), comma-separated tokens (when no <code>expires=</code>), or raw <code>ndus</code> tokens (auto-normalized to <code>lang=en; ndus=...</code>).</td>
+                            </tr>
+                            <tr>
+                                <td><code>terabox.rotation_strategy</code></td>
+                                <td><code>TERABOX_COOKIE_ROTATION_STRATEGY</code></td>
+                                <td><code>round_robin</code></td>
+                                <td><code>{{ (string) config('terabox.rotation_strategy', 'round_robin') }}</code></td>
+                                <td class="sub"><strong>round_robin</strong> cycles evenly through healthy cookies via cache index; <strong>random</strong> shuffles healthy cookies per request; <strong>least_used</strong> sorts by lowest recorded hit counter first.</td>
+                            </tr>
+                            <tr>
+                                <td><code>terabox.cookie_cooldown_seconds</code></td>
+                                <td><code>TERABOX_COOKIE_COOLDOWN_SECONDS</code></td>
+                                <td><code>300</code></td>
+                                <td><code>{{ (int) config('terabox.cookie_cooldown_seconds', 300) }}</code>s</td>
+                                <td class="sub">How long a cookie stays in cache cooldown after failing (CAPTCHA/verify <code>400210</code>/<code>400310</code>, invalid auth <code>-6</code>, or upstream rate-limit). Cooling cookies are only tried after all healthy cookies are exhausted.</td>
+                            </tr>
+                            <tr>
+                                <td><code>terabox.allow_custom_cookie</code></td>
+                                <td><code>TERABOX_ALLOW_CUSTOM_COOKIE</code></td>
+                                <td><code>true</code></td>
+                                <td><code>{{ config('terabox.allow_custom_cookie', true) ? 'true' : 'false' }}</code></td>
+                                <td class="sub">When <code>true</code>, callers can supply a one-off cookie via query/JSON <code>cookie</code> / <code>ndus</code> or HTTP header <code>X-TeraBox-Cookie</code>. When <code>false</code>, only admin-managed pool cookies are used.</td>
+                            </tr>
+                            <tr>
+                                <td><code>terabox.randomize_user_agent</code></td>
+                                <td><code>TERABOX_RANDOMIZE_USER_AGENT</code></td>
+                                <td><code>false</code></td>
+                                <td><code>{{ config('terabox.randomize_user_agent', false) ? 'true' : 'false' }}</code></td>
+                                <td class="sub">Rotates browser <code>User-Agent</code> strings from <code>config('terabox.user_agents')</code> ({{ count((array) config('terabox.user_agents', [])) }} presets) per request to reduce fingerprint correlation on shared cookies.</td>
+                            </tr>
+                            <tr>
+                                <td><code>terabox.api_base_url</code> &amp; <code>mirror_origins</code></td>
+                                <td><code>TERABOX_API_BASE_URL</code></td>
+                                <td><code>https://www.terabox.com</code></td>
+                                <td><code>{{ (string) config('terabox.api_base_url') }}</code> <span class="sub">({{ count((array) config('terabox.mirror_origins', [])) }} mirrors)</span></td>
+                                <td class="sub">Cookies are sent cleanly across TeraBox mirrors (e.g. <code>1024terabox.com</code>, <code>dm.1024terabox.com</code>, <code>dm.terabox.app</code>) during Strategy 1–3 resolution &amp; transfer/download fallback.</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <details class="collapse-box" open>
+                        <summary>How to Get &amp; Format TeraBox Cookies (<code>ndus</code> &amp; <code>ndut_fmt</code>)</summary>
+                        <div class="sub" style="line-height:1.65;">
+                            <strong>1. Extract from browser:</strong> Sign in to <a href="https://www.1024terabox.com" target="_blank" rel="noopener">1024terabox.com</a> or <a href="https://dm.terabox.app" target="_blank" rel="noopener">dm.terabox.app</a>, open DevTools (<code>F12</code>) &rarr; <strong>Application</strong> (or Storage) &rarr; <strong>Cookies</strong>, and copy the value of <code>ndus</code> (and optionally <code>ndut_fmt</code>).<br>
+                            <strong>2. Paste into Admin Pool:</strong> Paste either the bare token (<code>YTFgQgxteHui...</code>) or full header string (<code>ndus=YTFgQgxteHui...; lang=en</code>). For bulk import, separate multiple accounts using <code>||</code> or put one cookie per line.<br>
+                            <strong>3. Automatic normalization:</strong> <code>CookiePoolService::normalizeCookie()</code> ensures every entry includes <code>lang=en</code> and <code>ndus=...</code> before sending upstream, and masks tokens in UI/health outputs.
+                        </div>
+                    </details>
+
+                    <details class="collapse-box">
+                        <summary>Rotation Lifecycle, Persistence (<code>terabox_settings</code> DB vs <code>.env</code>) &amp; Failover</summary>
+                        <div class="sub" style="line-height:1.65;">
+                            <strong>Database Priority:</strong> Any cookie added, toggled, randomized, or removed here is saved in the <code>terabox_settings</code> database table and applied at boot by <code>SettingsService::applyToConfig()</code>, overriding static <code>.env</code> entries immediately.<br>
+                            <strong>Sync to <code>.env</code>:</strong> Use <strong>Live Tester &amp; .env Sync</strong> to export enabled cookies and cookie policy keys back into <code>.env</code>.<br>
+                            <strong>Cache Keys:</strong> Rotation state and cooldowns live in Laravel cache under <code>terabox:cookie:rr_index</code>, <code>terabox:cookie:hits:&lt;sha1&gt;</code>, and <code>terabox:cookie:cooldown:&lt;sha1&gt;</code>. Clicking <strong>Reset Cooldowns &amp; Hits</strong> clears all active cooldown flags and counters immediately.
+                        </div>
+                    </details>
+
+                    <details class="collapse-box">
+                        <summary>Sample <code>.env</code> Config, API Requests &amp; Artisan CLI Commands</summary>
+                        <pre># .env multi-cookie configuration
+TERABOX_COOKIES="lang=en; ndus=ACCOUNT_1_TOKEN||lang=en; ndus=ACCOUNT_2_TOKEN"
+TERABOX_COOKIE_ROTATION_STRATEGY={{ $general['rotation_strategy'] }}
+TERABOX_COOKIE_COOLDOWN_SECONDS={{ $general['cookie_cooldown_seconds'] }}
+TERABOX_ALLOW_CUSTOM_COOKIE={{ $general['allow_custom_cookie'] ? 'true' : 'false' }}
+TERABOX_RANDOMIZE_USER_AGENT={{ $general['randomize_user_agent'] ? 'true' : 'false' }}
+
+# API cookie management & per-request custom cookie override
+GET  {{ url('/api/cookies/status') }}
+POST {{ url('/api/cookies/reset') }}
+GET  {{ url('/api/resolve') }}?url=https://dm.terabox.app/sharing/link?surl=...   # Header: X-TeraBox-Cookie: ndus=...
+
+# Artisan CLI commands
+php artisan terabox:cookies
+php artisan terabox:cookies --reset
+php artisan terabox:download "https://dm.terabox.app/sharing/link?surl=..." --cookie="ndus=YOUR_TOKEN"</pre>
+                    </details>
+                </div>
+            </section>
+
+            {{-- SECTION: PROXY, POLICIES & RUNTIME --}}
+            <section class="section-panel" data-section-panel="runtime" data-title="Rotation, Auth Policies & Runtime Controls">
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>Rotation, Randomization &amp; Approval Policies</h2>
+                            <div class="sub">All changes persist in the database and apply immediately across API &amp; Web UI.</div>
+                        </div>
+                    </div>
+
+                    <form method="POST" action="{{ route('admin.settings.save') }}">
+                        @csrf
+                        <div class="form-grid" style="margin-bottom:14px;">
+                            <label class="check-row">
+                                <input type="checkbox" name="require_api_key" value="1" {{ $general['require_api_key'] ? 'checked' : '' }}>
+                                <span>Require API Key (<code>TERABOX_REQUIRE_API_KEY</code>)</span>
+                            </label>
+                            <label class="check-row">
+                                <input type="checkbox" name="require_user_approval" value="1" {{ $general['require_user_approval'] ? 'checked' : '' }}>
+                                <span>Require Admin Approval for New Users</span>
+                            </label>
+                            <label class="check-row">
+                                <input type="checkbox" name="require_app_approval" value="1" {{ $general['require_app_approval'] ? 'checked' : '' }}>
+                                <span>Require Admin Approval for User Apps</span>
+                            </label>
+                            <label class="check-row">
+                                <input type="checkbox" name="require_guest_human_verify" value="1" {{ $general['require_guest_human_verify'] ? 'checked' : '' }}>
+                                <span>Bot Protection: Require Human Check for Guests</span>
+                            </label>
+                            <label class="check-row">
+                                <input type="checkbox" name="randomize_user_agent" value="1" {{ $general['randomize_user_agent'] ? 'checked' : '' }}>
+                                <span>Randomize User-Agent per Request</span>
+                            </label>
+                            <label class="check-row">
+                                <input type="checkbox" name="allow_custom_cookie" value="1" {{ $general['allow_custom_cookie'] ? 'checked' : '' }}>
+                                <span>Allow Per-Request Custom Cookie</span>
+                            </label>
+                        </div>
+
+                        <div class="form-grid">
+                            <div>
+                                <label for="rotation_strategy">Cookie Rotation Strategy</label>
+                                <select id="rotation_strategy" name="rotation_strategy">
+                                    <option value="round_robin" {{ $general['rotation_strategy'] === 'round_robin' ? 'selected' : '' }}>Round Robin</option>
+                                    <option value="random" {{ $general['rotation_strategy'] === 'random' ? 'selected' : '' }}>Randomize (Random)</option>
+                                    <option value="least_used" {{ $general['rotation_strategy'] === 'least_used' ? 'selected' : '' }}>Least Used</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="cookie_cooldown_seconds">Cookie Cooldown (seconds)</label>
+                                <input type="number" id="cookie_cooldown_seconds" name="cookie_cooldown_seconds" value="{{ $general['cookie_cooldown_seconds'] }}" min="10" max="86400">
+                            </div>
+                            <div>
+                                <label for="default_app_rate_limit">Default App Rate Limit (req/min)</label>
+                                <input type="number" id="default_app_rate_limit" name="default_app_rate_limit" value="{{ $general['default_app_rate_limit'] }}" min="1" max="10000">
+                            </div>
+                            <div>
+                                <label for="default_app_daily_quota">Default App Daily Quota (0 = unlimited)</label>
+                                <input type="number" id="default_app_daily_quota" name="default_app_daily_quota" value="{{ $general['default_app_daily_quota'] }}" min="0" max="10000000">
+                            </div>
+                            <div>
+                                <label for="rate_limit_per_minute">Global API Rate Limit (req/min)</label>
+                                <input type="number" id="rate_limit_per_minute" name="rate_limit_per_minute" value="{{ $general['rate_limit_per_minute'] }}" min="1" max="10000">
+                            </div>
+                            <div>
+                                <label for="cache_ttl">Share Cache TTL (seconds, 0 = off)</label>
+                                <input type="number" id="cache_ttl" name="cache_ttl" value="{{ $general['cache_ttl'] }}" min="0" max="86400">
+                            </div>
+                            <div>
+                                <label for="timeout">Upstream Timeout (seconds)</label>
+                                <input type="number" id="timeout" name="timeout" value="{{ $general['timeout'] }}" min="5" max="120">
+                            </div>
+                            <div>
+                                <label for="api_base_url">TeraBox Base URL</label>
+                                <input type="url" id="api_base_url" name="api_base_url" value="{{ $general['api_base_url'] }}">
+                            </div>
+                            <div>
+                                <label for="http_proxy">HTTP Proxy (optional)</label>
+                                <input type="text" id="http_proxy" name="http_proxy" value="{{ $general['http_proxy'] ?? '' }}" placeholder="http://user:pass@host:port">
+                            </div>
+                            <div>
+                                <label for="download_dir">CLI Download Directory</label>
+                                <input type="text" id="download_dir" name="download_dir" value="{{ $general['download_dir'] }}">
+                            </div>
+                        </div>
+
+                        <button type="submit" style="margin-top:14px;">Save All Settings</button>
+                    </form>
+
+                    <details class="collapse-box">
+                        <summary>Session, Cache &amp; Admin Password Security</summary>
+                        <div class="row-actions" style="margin-bottom:14px;">
+                            <form method="POST" action="{{ route('admin.settings.clear_cache') }}">
+                                @csrf
+                                <button type="submit" class="btn-sec btn-sm">Clear Share &amp; Config Cache</button>
+                            </form>
+                            <form method="POST" action="{{ route('admin.settings.clear_cache') }}">
+                                @csrf
+                                <input type="hidden" name="regenerate_session" value="1">
+                                <button type="submit" class="btn-warn btn-sm">Randomize / Regenerate Session ID</button>
+                            </form>
+                        </div>
+
+                        @if (!$isEnvAdminPassword)
+                            <form method="POST" action="{{ route('admin.settings.password') }}">
+                                @csrf
+                                <label for="new_password">Change Admin Password</label>
+                                <div class="form-grid" style="margin-bottom:8px;">
+                                    <input type="password" id="new_password" name="password" placeholder="New password (min 8 chars)" required>
+                                    <input type="password" name="password_confirmation" placeholder="Confirm new password" required>
+                                </div>
+                                <button type="submit" class="btn-sec btn-sm">Update Admin Password</button>
+                            </form>
+                        @else
+                            <div class="sub">Admin password is managed by <code>TERABOX_ADMIN_PASSWORD</code> in <code>.env</code>.</div>
+                        @endif
+                    </details>
+                </div>
+
+                {{-- Hybrid FFmpeg Engine Status --}}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>Hybrid FFmpeg Engine (Server Binary + Browser <code>ffmpeg.wasm</code>)</h2>
+                            <div class="sub">Uses server FFmpeg when available (<code>TERABOX_FFMPEG_PATH</code> or bundled <code>bin/ffmpeg</code>), with automatic browser <code>ffmpeg.wasm</code> conversion on shared hosting.</div>
+                        </div>
+                        <span class="pill {{ ($ffmpegStatus['mode'] ?? 'unavailable') !== 'unavailable' ? 'ok' : 'warn' }}">
+                            Mode: {{ strtoupper(str_replace('_', ' ', (string) ($ffmpegStatus['mode'] ?? 'unavailable'))) }}
+                        </span>
+                    </div>
+                    <div class="stats" style="margin-bottom:10px;">
+                        <div class="stat-card">
+                            <div class="stat-label">Server FFmpeg Binary</div>
+                            <div class="stat-val">{{ !empty($ffmpegStatus['server_ready']) ? 'Ready' : 'Not Ready' }}</div>
+                            <div class="sub" style="margin-top:4px;"><code>{{ $ffmpegStatus['binary_path'] ?: 'Not found (place at bin/ffmpeg or set TERABOX_FFMPEG_PATH)' }}</code></div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">PHP <code>proc_open()</code></div>
+                            <div class="stat-val">{{ !empty($ffmpegStatus['proc_open_available']) ? 'Enabled' : 'Disabled' }}</div>
+                            <div class="sub" style="margin-top:4px;">Required for server-side <code>/api/media/transcode</code></div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Browser <code>ffmpeg.wasm</code></div>
+                            <div class="stat-val">{{ !empty($ffmpegStatus['browser_wasm_ready']) ? 'Ready' : 'Missing' }}</div>
+                            <div class="sub" style="margin-top:4px;">Self-hosted in <code>public/vendor/ffmpeg/</code> (0 server CPU)</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {{-- SECTION: DOMAINS & CLOUDFLARE --}}
+            <section class="section-panel" data-section-panel="domains" data-title="Multi-Domain Support & Cloudflare Anti-Blocking">
+                <div class="grid-2">
+                    {{-- Supported Share Domains --}}
+                    <div class="card">
+                        <div class="card-head">
+                            <div>
+                                <h2>Supported TeraBox Domains ({{ count($supportedDomains) }})</h2>
+                                <div class="sub">Add new TeraBox domains (e.g. <code>dm.terabox.app</code>, subdomains are matched automatically).</div>
+                            </div>
+                            <form method="POST" action="{{ route('admin.domains.reset') }}">
+                                @csrf
+                                <button type="submit" class="btn-sec btn-sm">Reset Defaults</button>
+                            </form>
+                        </div>
+                        <form method="POST" action="{{ route('admin.domains.add') }}" class="row-actions" style="margin-bottom:12px;">
+                            @csrf
+                            <input type="text" name="domain" placeholder="dm.terabox.app or https://newdomain.com" required style="flex:1;">
+                            <button type="submit" class="btn-ok btn-sm">Add Domain</button>
+                        </form>
+                        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                            @foreach ($supportedDomains as $dom)
+                                <form method="POST" action="{{ route('admin.domains.delete') }}" style="display:inline-flex; align-items:center; gap:5px; background:var(--surface-2); border:1px solid var(--border); padding:4px 8px; border-radius:8px;">
+                                    @csrf
+                                    <input type="hidden" name="domain" value="{{ $dom }}">
+                                    <code style="border:none; padding:0; background:transparent;">{{ $dom }}</code>
+                                    <button type="submit" style="background:transparent; color:#fca5a5; padding:0 4px; font-size:0.85rem;" title="Remove">&times;</button>
+                                </form>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    {{-- Upstream API Mirror Origins --}}
+                    <div class="card">
+                        <div class="card-head">
+                            <div>
+                                <h2>Upstream API Mirror Origins ({{ count($mirrorOrigins) }})</h2>
+                                <div class="sub">Origins swept during share resolution and signature hydration.</div>
+                            </div>
+                            <form method="POST" action="{{ route('admin.mirrors.reset') }}">
+                                @csrf
+                                <button type="submit" class="btn-sec btn-sm">Reset Defaults</button>
+                            </form>
+                        </div>
+                        <form method="POST" action="{{ route('admin.mirrors.add') }}" class="row-actions" style="margin-bottom:12px;">
+                            @csrf
+                            <input type="text" name="origin" placeholder="https://dm.terabox.app" required style="flex:1;">
+                            <button type="submit" class="btn-ok btn-sm">Add Mirror</button>
+                        </form>
+                        <div class="table-wrap">
+                            <table>
+                                <tbody>
+                                @foreach ($mirrorOrigins as $mirror)
+                                    <tr>
+                                        <td><code>{{ $mirror }}</code></td>
+                                        <td style="text-align:right;">
+                                            <form method="POST" action="{{ route('admin.mirrors.delete') }}">
+                                                @csrf
+                                                <input type="hidden" name="origin" value="{{ $mirror }}">
+                                                <button type="submit" class="btn-danger btn-sm">Remove</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Cloudflare Anti-Blocking & Proxy Controls --}}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>Cloudflare Anti-Blocking &amp; Edge Relay</h2>
+                            <div class="sub">Route upstream TeraBox lookups through a free Cloudflare Worker (to avoid shared-hosting IP bans) and trust Cloudflare proxy headers.</div>
+                        </div>
+                    </div>
+                    <form method="POST" action="{{ route('admin.settings.cloudflare') }}">
+                        @csrf
+                        <div class="form-grid" style="margin-bottom:14px;">
+                            <label class="check-row">
+                                <input type="checkbox" name="try_incoming_origin_first" value="1" {{ $general['try_incoming_origin_first'] ? 'checked' : '' }}>
+                                <span>Try Incoming Link's Own Origin First (e.g. <code>dm.terabox.app</code>)</span>
+                            </label>
+                            <label class="check-row">
+                                <input type="checkbox" name="use_cloudflare_relay" value="1" {{ $general['use_cloudflare_relay'] ? 'checked' : '' }}>
+                                <span>Route Upstream Requests via Cloudflare Worker Relay</span>
+                            </label>
+                            <label class="check-row">
+                                <input type="checkbox" name="trust_cloudflare_proxy" value="1" {{ $general['trust_cloudflare_proxy'] ? 'checked' : '' }}>
+                                <span>Trust Cloudflare <code>CF-Connecting-IP</code> Header</span>
+                            </label>
+                        </div>
+                        <div class="form-grid">
+                            <div>
+                                <label for="cloudflare_relay_url">Cloudflare Worker Relay URL (optional)</label>
+                                <input type="url" id="cloudflare_relay_url" name="cloudflare_relay_url" value="{{ $general['cloudflare_relay_url'] ?? '' }}" placeholder="https://terabox-cf-relay.your-name.workers.dev">
+                            </div>
+                            <div>
+                                <label for="cloudflare_relay_secret">Relay Secret (<code>X-Relay-Secret</code>)</label>
+                                <input type="password" id="cloudflare_relay_secret" name="cloudflare_relay_secret" value="{{ $general['cloudflare_relay_secret'] ?? '' }}" placeholder="Matches wrangler RELAY_SECRET">
+                            </div>
+                        </div>
+                        <button type="submit" style="margin-top:12px;">Save Domain &amp; Cloudflare Settings</button>
+                    </form>
+
+                    <details class="collapse-box">
+                        <summary>How Cloudflare Helps Prevent Blocking (Worker Relay + Proxy WAF)</summary>
+                        <div class="sub" style="line-height:1.6;">
+                            <strong>1. Outbound (Cloudflare Worker Relay — <code>cloudflare-worker/relay.js</code>):</strong> Shared hosting uses one static IP shared by many sites, which TeraBox often CAPTCHA-walls (<code>errno 400210</code>). Deploying <code>cloudflare-worker/relay.js</code> on Cloudflare Workers (free 100k req/day) routes TeraBox API calls through Cloudflare's global edge IPs.<br>
+                            <strong>2. Inbound (Cloudflare DNS Proxy + WAF):</strong> Placing your domain behind Cloudflare hides your shared-hosting origin IP, blocks bot/scraper floods at the edge before they burn your PHP workers or TeraBox cookies, and enabling <em>Trust CF-Connecting-IP</em> keeps Laravel rate-limiting, audit logs, and app IP allowlists accurate.
+                        </div>
+                    </details>
+                </div>
+
+                {{-- Domains, Mirrors & Cloudflare Configuration Data & Complete Documentation --}}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>Domains, Mirrors &amp; Cloudflare Config Data &amp; Documentation</h2>
+                            <div class="sub">Live runtime configuration from <code>config('terabox.*')</code>, mirror sweep order, and Cloudflare Worker setup guide for <code>#domains</code>.</div>
+                        </div>
+                        <div class="row-actions">
+                            <button type="button" class="btn-sec btn-sm" data-jump="runtime">Edit Timeout &amp; Base URL</button>
+                            <button type="button" class="btn-sec btn-sm" data-jump="tester">Test Share URL</button>
+                        </div>
+                    </div>
+
+                    @php
+                        $relayUrlVal = trim((string) config('terabox.cloudflare_relay_url', ''));
+                        $relaySecretConfigured = trim((string) config('terabox.cloudflare_relay_secret', '')) !== '';
+                        $relayActive = (bool) config('terabox.use_cloudflare_relay', false) && $relayUrlVal !== '';
+                    @endphp
+
+                    <div class="stats" style="margin-bottom:14px;">
+                        <div class="stat-card">
+                            <div class="stat-label">Supported Domains</div>
+                            <div class="stat-val">{{ count($supportedDomains) }}</div>
+                            <div class="sub" style="margin-top:4px;">Accepted share hosts + subdomains</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Mirror Sweep Pool</div>
+                            <div class="stat-val">{{ count($mirrorOrigins) }}</div>
+                            <div class="sub" style="margin-top:4px;">Ordered failover origins</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Cloudflare Worker Relay</div>
+                            <div class="stat-val">{{ $relayActive ? 'Active' : 'Disabled' }}</div>
+                            <div class="sub" style="margin-top:4px;">Secret: {{ $relaySecretConfigured ? 'Configured' : 'Not set' }}</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Origin &amp; Proxy Policy</div>
+                            <div class="stat-val">{{ $general['try_incoming_origin_first'] ? 'Incoming 1st' : 'Mirror Order' }}</div>
+                            <div class="sub" style="margin-top:4px;">CF-Connecting-IP: {{ $general['trust_cloudflare_proxy'] ? 'Trusted' : 'Ignored' }}</div>
+                        </div>
+                    </div>
+
+                    <div class="table-wrap" style="margin-bottom:14px;">
+                        <table>
+                            <thead>
+                            <tr>
+                                <th>Config Key (<code>config('terabox.*')</code>)</th>
+                                <th><code>.env</code> Variable / Persistence</th>
+                                <th>Default</th>
+                                <th>Live Runtime Value</th>
+                                <th>Description &amp; Behavior</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr>
+                                <td><code>terabox.supported_domains</code></td>
+                                <td>DB: <code>terabox_settings</code><br><span class="sub">(seeded from <code>config/terabox.php</code>)</span></td>
+                                <td>23 domains</td>
+                                <td>
+                                    <span class="pill ok">{{ count($supportedDomains) }} domains</span>
+                                    <div class="sub" style="margin-top:4px;">
+                                        @foreach (array_slice($supportedDomains, 0, 4) as $idx => $d)
+                                            <code>{{ $d }}</code>@if ($idx < min(3, count($supportedDomains) - 1)), @endif
+                                        @endforeach
+                                        @if (count($supportedDomains) > 4)
+                                            +{{ count($supportedDomains) - 4 }} more
+                                        @endif
+                                    </div>
+                                </td>
+                                <td class="sub">Share URL parser matches these root domains and any subdomain (e.g. <code>dm.terabox.app</code>, <code>www.1024terabox.com</code>). Rejects untrusted hosts to prevent SSRF.</td>
+                            </tr>
+                            <tr>
+                                <td><code>terabox.mirror_origins</code></td>
+                                <td>DB: <code>terabox_settings</code><br><span class="sub">(seeded from <code>config/terabox.php</code>)</span></td>
+                                <td>7 mirrors</td>
+                                <td>
+                                    <span class="pill ok">{{ count($mirrorOrigins) }} origins</span>
+                                    @if (count($mirrorOrigins) > 0)
+                                        <div class="sub" style="margin-top:4px;">1st: <code>{{ $mirrorOrigins[0] }}</code></div>
+                                    @endif
+                                </td>
+                                <td class="sub">Ordered list of HTTPS origins swept during share list extraction, <code>tplconfig</code> signing, and download-link resolution whenever a mirror times out or challenges a cookie.</td>
+                            </tr>
+                            <tr>
+                                <td><code>terabox.api_base_url</code></td>
+                                <td><code>TERABOX_API_BASE_URL</code></td>
+                                <td><code>https://www.terabox.com</code></td>
+                                <td><code>{{ (string) config('terabox.api_base_url') }}</code></td>
+                                <td class="sub">Primary fallback base URL when incoming share URL origin is disabled or non-origin input (e.g. bare <code>surl</code>) is provided.</td>
+                            </tr>
+                            <tr>
+                                <td><code>terabox.try_incoming_origin_first</code></td>
+                                <td><code>TERABOX_TRY_INCOMING_ORIGIN_FIRST</code></td>
+                                <td><code>true</code></td>
+                                <td><code>{{ config('terabox.try_incoming_origin_first', true) ? 'true' : 'false' }}</code></td>
+                                <td class="sub">Attempts the exact host from the submitted share link (such as <code>https://dm.1024terabox.com</code>) first before iterating <code>mirror_origins</code>.</td>
+                            </tr>
+                            <tr>
+                                <td><code>terabox.use_cloudflare_relay</code></td>
+                                <td><code>TERABOX_USE_CLOUDFLARE_RELAY</code></td>
+                                <td><code>false</code></td>
+                                <td><code>{{ config('terabox.use_cloudflare_relay', false) ? 'true' : 'false' }}</code></td>
+                                <td class="sub">When enabled (with a valid relay URL), routes upstream TeraBox API lookups and proxied media streams (<code>StreamProxyService</code>) via your Cloudflare Worker instead of direct server IP.</td>
+                            </tr>
+                            <tr>
+                                <td><code>terabox.cloudflare_relay_url</code></td>
+                                <td><code>TERABOX_CLOUDFLARE_RELAY_URL</code></td>
+                                <td><code>null</code></td>
+                                <td><code>{{ $relayUrlVal !== '' ? $relayUrlVal : 'Not configured' }}</code></td>
+                                <td class="sub">HTTPS URL of your deployed <code>cloudflare-worker/relay.js</code> Worker endpoint (e.g. <code>https://terabox-cf-relay.name.workers.dev</code>).</td>
+                            </tr>
+                            <tr>
+                                <td><code>terabox.cloudflare_relay_secret</code></td>
+                                <td><code>TERABOX_CLOUDFLARE_RELAY_SECRET</code></td>
+                                <td><code>null</code></td>
+                                <td>
+                                    <span class="pill {{ $relaySecretConfigured ? 'ok' : 'off' }}">
+                                        {{ $relaySecretConfigured ? 'Configured (masked)' : 'Not set' }}
+                                    </span>
+                                </td>
+                                <td class="sub">Shared secret sent in the <code>X-Relay-Secret</code> request header; must match <code>RELAY_SECRET</code> in Cloudflare Worker Variables/Secrets.</td>
+                            </tr>
+                            <tr>
+                                <td><code>terabox.trust_cloudflare_proxy</code></td>
+                                <td><code>TERABOX_TRUST_CLOUDFLARE_PROXY</code></td>
+                                <td><code>false</code></td>
+                                <td><code>{{ config('terabox.trust_cloudflare_proxy', false) ? 'true' : 'false' }}</code></td>
+                                <td class="sub">Controls <code>TrustCloudflareProxy</code> middleware so rate limiters, audit logs, and developer API IP allowlists read the real visitor IP from <code>CF-Connecting-IP</code>.</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <details class="collapse-box" open>
+                        <summary>Deploying <code>cloudflare-worker/relay.js</code> &amp; Required Worker Allowlist</summary>
+                        <div class="sub" style="line-height:1.65;">
+                            <strong>1. Create Worker:</strong> In Cloudflare Dashboard &rarr; <strong>Workers &amp; Pages</strong> &rarr; Create Worker &rarr; paste the full code from <code>cloudflare-worker/relay.js</code> and Deploy.<br>
+                            <strong>2. Set Secret / Variable:</strong> Open Worker <strong>Settings &rarr; Variables &amp; Secrets</strong> &rarr; Add <code>RELAY_SECRET</code> (Type: Secret or Encrypted Variable, or run <code>wrangler secret put RELAY_SECRET</code>) and paste the same string into <em>Relay Secret</em> above.<br>
+                            <strong>3. Dual-Mode Proxy:</strong> The Worker validates HTTPS targets against <code>ALLOWED_TARGET_SUFFIXES</code> (blocking open-proxy/SSRF abuse) and supports both JSON API metadata calls and <code>stream: true</code> binary Range pass-through for video downloads.
+                        </div>
+                    </details>
+
+                    <details class="collapse-box">
+                        <summary>Sample <code>.env</code> Domain/Cloudflare Config &amp; Worker Verification Check</summary>
+                        <pre># Domain &amp; Cloudflare .env settings
+TERABOX_API_BASE_URL={{ (string) config('terabox.api_base_url') }}
+TERABOX_TRY_INCOMING_ORIGIN_FIRST={{ config('terabox.try_incoming_origin_first', true) ? 'true' : 'false' }}
+TERABOX_TRUST_CLOUDFLARE_PROXY={{ config('terabox.trust_cloudflare_proxy', false) ? 'true' : 'false' }}
+TERABOX_USE_CLOUDFLARE_RELAY={{ config('terabox.use_cloudflare_relay', false) ? 'true' : 'false' }}
+TERABOX_CLOUDFLARE_RELAY_URL={{ $relayUrlVal !== '' ? $relayUrlVal : 'https://terabox-cf-relay.your-name.workers.dev' }}
+TERABOX_CLOUDFLARE_RELAY_SECRET=your-32-char-random-secret
+
+# Quick GET health check against your deployed Cloudflare Worker
+curl -i {{ $relayUrlVal !== '' ? $relayUrlVal : 'https://terabox-cf-relay.your-name.workers.dev' }}
+# Expected: {"ok":true,"service":"terabox-cf-relay"}</pre>
+                    </details>
+                </div>
+            </section>
+
+            {{-- SECTION: LIVE TESTER & .ENV --}}
+            <section class="section-panel" data-section-panel="tester" data-title="Live Share Tester & .env Sync">
+                <div class="grid-2">
+                    <div class="card">
+                        <h2>Live Share URL Tester</h2>
+                        <div class="sub">Test cookie resolution directly against TeraBox (bypasses cache).</div>
+                        <form method="POST" action="{{ route('admin.test_share') }}" style="margin-top:12px;">
+                            @csrf
+                            <label for="test_url">TeraBox Share URL</label>
+                            <input type="text" id="test_url" name="test_url" placeholder="https://terabox.com/s/1..." required>
+                            <button type="submit" style="margin-top:10px;">Test Resolve</button>
+                        </form>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-head">
+                            <div>
+                                <h2>Sync &amp; Preview <code>.env</code></h2>
+                                <div class="sub">Write active database settings back into <code>.env</code>.</div>
+                            </div>
+                            <form method="POST" action="{{ route('admin.settings.sync_env') }}">
+                                @csrf
+                                <button type="submit" class="btn-ok btn-sm">Sync Settings to .env</button>
+                            </form>
+                        </div>
+                        <details class="collapse-box" open>
+                            <summary>View Equivalent <code>.env</code> Block</summary>
+                            <pre>@foreach ($envValues as $k => $v){{ $k }}={{ str_contains($v, ' ') || str_contains($v, '|') ? '"'.$v.'"' : $v }}
+@endforeach</pre>
+                        </details>
+                    </div>
+                </div>
+            </section>
+
+            {{-- SECTION: USERS & APPROVALS --}}
+            <section class="section-panel" data-section-panel="users" data-title="User Accounts & Approvals">
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>User Accounts &amp; Approvals ({{ $pendingUsersCount }} pending)</h2>
+                            <div class="sub">Approve newly registered developers, suspend accounts, or toggle administrator roles.</div>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                            <tr>
+                                <th>User</th>
+                                <th>Role</th>
+                                <th>Status</th>
+                                <th>Apps</th>
+                                <th>Last Login</th>
+                                <th>Actions</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @forelse ($users as $u)
+                                <tr>
+                                    <td>
+                                        <strong>{{ $u->name }}</strong><br>
+                                        <span class="sub">{{ $u->email }}</span>
+                                    </td>
+                                    <td><span class="pill {{ $u->role === 'admin' ? 'ok' : 'off' }}">{{ strtoupper($u->role) }}</span></td>
+                                    <td>
+                                        <span class="pill {{ $u->status === 'active' ? 'ok' : ($u->status === 'pending' ? 'warn' : 'off') }}">
+                                            {{ ucfirst($u->status) }}
+                                        </span>
+                                    </td>
+                                    <td>{{ $u->api_apps_count }}</td>
+                                    <td class="sub">{{ $u->last_login_at ? $u->last_login_at->diffForHumans().' ('.$u->last_login_ip.')' : 'Never' }}</td>
+                                    <td>
+                                        <div class="row-actions">
+                                            @if ($u->status !== 'active')
+                                                <form method="POST" action="{{ route('admin.users.approve', $u) }}">
+                                                    @csrf
+                                                    <button type="submit" class="btn-ok btn-sm">Approve</button>
+                                                </form>
+                                            @endif
+                                            @if ($u->status !== 'suspended' && auth()->id() !== $u->id)
+                                                <form method="POST" action="{{ route('admin.users.suspend', $u) }}">
+                                                    @csrf
+                                                    <button type="submit" class="btn-warn btn-sm">Suspend</button>
+                                                </form>
+                                            @endif
+                                            @if (auth()->id() !== $u->id)
+                                                <form method="POST" action="{{ route('admin.users.role', $u) }}">
+                                                    @csrf
+                                                    <button type="submit" class="btn-sec btn-sm">{{ $u->role === 'admin' ? 'Make User' : 'Make Admin' }}</button>
+                                                </form>
+                                                <form method="POST" action="{{ route('admin.users.delete', $u) }}">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="btn-danger btn-sm">Delete</button>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="6" class="sub">No user accounts registered yet.</td></tr>
+                            @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            {{-- SECTION: DEVELOPER APPS --}}
+            <section class="section-panel" data-section-panel="apps" data-title="Developer Apps & API Quotas">
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>Developer Apps &amp; API Access Approvals ({{ $pendingAppsCount }} pending)</h2>
+                            <div class="sub">Approve user-created apps, set per-app rate limits and daily quotas, or suspend API access.</div>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                            <tr>
+                                <th>App / Owner</th>
+                                <th>Scopes &amp; Restrictions</th>
+                                <th>Usage</th>
+                                <th>Status</th>
+                                <th>Approval &amp; Quotas</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @forelse ($apps as $app)
+                                <tr>
+                                    <td>
+                                        <strong>{{ $app->name }}</strong><br>
+                                        <span class="sub">{{ $app->user->email ?? 'unknown' }}</span>
+                                    </td>
+                                    <td>
+                                        <code>{{ implode(', ', $app->scopes ?? []) }}</code>
+                                        @if ($app->allowed_ips)
+                                            <div class="sub">IPs: {{ implode(', ', $app->allowed_ips) }}</div>
+                                        @endif
+                                        @if ($app->allowed_origins)
+                                            <div class="sub">Origins: {{ implode(', ', $app->allowed_origins) }}</div>
+                                        @endif
+                                    </td>
+                                    <td class="sub">
+                                        Today: <strong>{{ $app->requests_today }}</strong> / {{ $app->daily_quota > 0 ? $app->daily_quota : '∞' }}<br>
+                                        Total: {{ $app->total_requests }} ({{ $app->tokens->whereNull('revoked_at')->count() }} active keys)
+                                    </td>
+                                    <td>
+                                        <span class="pill {{ $app->status === 'approved' ? 'ok' : ($app->status === 'pending' ? 'warn' : 'off') }}">
+                                            {{ ucfirst($app->status) }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div class="row-actions">
+                                            <form method="POST" action="{{ route('admin.apps.approve', $app) }}" class="row-actions">
+                                                @csrf
+                                                <input type="number" name="rate_limit_per_minute" value="{{ $app->rate_limit_per_minute }}" min="1" max="10000" style="width:76px; padding:5px 7px; font-size:0.78rem;" title="Req/min">
+                                                <input type="number" name="daily_quota" value="{{ $app->daily_quota }}" min="0" max="10000000" style="width:86px; padding:5px 7px; font-size:0.78rem;" title="Daily quota">
+                                                <button type="submit" class="btn-ok btn-sm">{{ $app->status === 'approved' ? 'Update' : 'Approve' }}</button>
+                                            </form>
+                                            @if ($app->status === 'pending')
+                                                <form method="POST" action="{{ route('admin.apps.reject', $app) }}">
+                                                    @csrf
+                                                    <button type="submit" class="btn-danger btn-sm">Reject</button>
+                                                </form>
+                                            @elseif ($app->status === 'approved')
+                                                <form method="POST" action="{{ route('admin.apps.suspend', $app) }}">
+                                                    @csrf
+                                                    <button type="submit" class="btn-warn btn-sm">Suspend</button>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="5" class="sub">No developer apps created yet.</td></tr>
+                            @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            {{-- SECTION: MASTER API KEYS --}}
+            <section class="section-panel" data-section-panel="api-keys" data-title="Global Master API Keys">
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>Global Master API Keys</h2>
+                            <div class="sub">Server-wide keys with full access (including admin endpoints). Per-user scoped keys are managed under Developer Apps.</div>
+                        </div>
+                    </div>
+
+                    <details class="collapse-box" open>
+                        <summary>Generate or Add Master API Key</summary>
+                        <form method="POST" action="{{ route('admin.keys.add') }}">
+                            @csrf
+                            <div class="form-grid">
+                                <div>
+                                    <label for="keyLabel">Key Label</label>
+                                    <input type="text" id="keyLabel" name="label" placeholder="e.g. Internal Cron / Admin Script">
+                                </div>
+                                <div>
+                                    <label for="keyVal">Custom Key (leave empty to auto-generate)</label>
+                                    <input type="text" id="keyVal" name="key" placeholder="Optional custom API key">
+                                </div>
+                            </div>
+                            <div class="row-actions" style="margin-top:10px;">
+                                <button type="submit" name="generate" value="1" class="btn-ok">Generate Random Key</button>
+                                <button type="submit" class="btn-sec">Save Custom Key</button>
+                            </div>
+                        </form>
+                    </details>
+
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                            <tr>
+                                <th>Label</th>
+                                <th>API Key</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @forelse ($apiKeys as $k)
+                                <tr>
+                                    <td>{{ $k['label'] }}</td>
+                                    <td><code>{{ $k['key'] }}</code></td>
+                                    <td>
+                                        <span class="pill {{ $k['enabled'] ? 'ok' : 'off' }}">
+                                            {{ $k['enabled'] ? 'Active' : 'Disabled' }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div class="row-actions">
+                                            <form method="POST" action="{{ route('admin.keys.toggle', $k['id']) }}">
+                                                @csrf
+                                                <button type="submit" class="btn-sec btn-sm">{{ $k['enabled'] ? 'Disable' : 'Enable' }}</button>
+                                            </form>
+                                            <form method="POST" action="{{ route('admin.keys.delete', $k['id']) }}">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="btn-danger btn-sm">Delete</button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="4" class="sub">No master API keys configured yet.</td></tr>
+                            @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            {{-- SECTION: AUDIT LOG --}}
+            <section class="section-panel" data-section-panel="audit" data-title="Security Audit Log">
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>Security Audit Log (Latest 30 Events)</h2>
+                            <div class="sub">Tracks authentication attempts, user/app approvals, suspensions, and token rotations.</div>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                            <tr>
+                                <th>Time</th>
+                                <th>Event</th>
+                                <th>Target User</th>
+                                <th>Actor</th>
+                                <th>IP</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @forelse ($auditLogs as $log)
+                                <tr>
+                                    <td class="sub">{{ $log->created_at?->diffForHumans() }}</td>
+                                    <td><code>{{ $log->event }}</code></td>
+                                    <td class="sub">{{ $log->user->email ?? '-' }}</td>
+                                    <td class="sub">{{ $log->actor->email ?? '-' }}</td>
+                                    <td class="sub">{{ $log->ip_address ?? '-' }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="5" class="sub">No audit events recorded yet.</td></tr>
+                            @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+
+<script>
+(() => {
+    const sidebar = document.getElementById('adminSidebar');
+    const collapseBtn = document.getElementById('sbCollapseBtn');
+    const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+    const backdrop = document.getElementById('sbBackdrop');
+    const sectionTitle = document.getElementById('sectionTitle');
+    const navButtons = document.querySelectorAll('.sb-link[data-section]');
+    const panels = document.querySelectorAll('.section-panel[data-section-panel]');
+    const jumpButtons = document.querySelectorAll('[data-jump]');
+    const groups = document.querySelectorAll('.sb-group');
+
+    // Restore sidebar collapsed state
+    if (localStorage.getItem('terabox_admin_sb_collapsed') === '1') {
+        sidebar.classList.add('collapsed');
+        collapseBtn.innerHTML = '&#187;';
+    }
+
+    collapseBtn.addEventListener('click', () => {
+        sidebar.classList.toggle('collapsed');
+        const isCollapsed = sidebar.classList.contains('collapsed');
+        collapseBtn.innerHTML = isCollapsed ? '&#187;' : '&#171;';
+        localStorage.setItem('terabox_admin_sb_collapsed', isCollapsed ? '1' : '0');
+    });
+
+    // Mobile drawer
+    function closeMobile() {
+        sidebar.classList.remove('mobile-open');
+        backdrop.classList.remove('open');
+    }
+    mobileMenuBtn.addEventListener('click', () => {
+        sidebar.classList.add('mobile-open');
+        backdrop.classList.add('open');
+    });
+    backdrop.addEventListener('click', closeMobile);
+
+    // Collapsible sidebar groups
+    groups.forEach((group) => {
+        const key = 'terabox_admin_group_' + group.dataset.group;
+        if (localStorage.getItem(key) === '1') {
+            group.classList.add('is-collapsed');
+        }
+        const btn = group.querySelector('.sb-group-btn');
+        if (btn) {
+            btn.addEventListener('click', () => {
+                group.classList.toggle('is-collapsed');
+                localStorage.setItem(key, group.classList.contains('is-collapsed') ? '1' : '0');
+            });
+        }
+    });
+
+    // Section switching
+    function activateSection(name) {
+        let matched = false;
+        panels.forEach((panel) => {
+            const isTarget = panel.dataset.sectionPanel === name;
+            panel.classList.toggle('active', isTarget);
+            if (isTarget) {
+                matched = true;
+                sectionTitle.textContent = panel.dataset.title || 'Admin Control Center';
+            }
+        });
+        if (!matched) {
+            return;
+        }
+        navButtons.forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.section === name);
+        });
+        localStorage.setItem('terabox_admin_active_section', name);
+        if (window.location.hash !== '#' + name) {
+            history.replaceState(null, '', '#' + name);
+        }
+        closeMobile();
+    }
+
+    navButtons.forEach((btn) => {
+        btn.addEventListener('click', () => activateSection(btn.dataset.section));
+    });
+    jumpButtons.forEach((btn) => {
+        btn.addEventListener('click', () => activateSection(btn.dataset.jump));
+    });
+
+    const initial = window.location.hash.replace('#', '')
+        || localStorage.getItem('terabox_admin_active_section')
+        || 'overview';
+    if (document.querySelector(`.section-panel[data-section-panel="${initial}"]`)) {
+        activateSection(initial);
+    }
+})();
+</script>
+</body>
+</html>

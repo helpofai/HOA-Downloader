@@ -1,0 +1,666 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ApiApp;
+use App\Models\AuthAuditLog;
+use App\Models\User;
+use App\Services\CookiePoolService;
+use App\Services\FfmpegService;
+use App\Services\SettingsService;
+use App\Services\TeraboxService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
+
+class AdminController extends Controller
+{
+    public function __construct(
+        private SettingsService $settings,
+        private CookiePoolService $cookiePool,
+    ) {}
+
+    public function setupForm(): View|RedirectResponse
+    {
+        if ($this->settings->hasAdminCredentials()) {
+            return redirect()->route('admin.login');
+        }
+
+        return view('admin.auth', ['mode' => 'setup']);
+    }
+
+    public function setupSave(Request $request): RedirectResponse
+    {
+        if ($this->settings->hasAdminCredentials()) {
+            return redirect()->route('admin.login');
+        }
+
+        $validated = $request->validate([
+            'name' => ['nullable', 'string', 'min:2', 'max:100'],
+            'email' => ['nullable', 'email', 'max:191', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:8', 'max:128', 'confirmed'],
+        ]);
+
+        $admin = User::query()->create([
+            'name' => trim((string) ($validated['name'] ?? '')) ?: 'Administrator',
+            'email' => strtolower(trim((string) ($validated['email'] ?? ''))) ?: 'admin@localhost',
+            'password' => Hash::make($validated['password']),
+            'role' => User::ROLE_ADMIN,
+            'status' => User::STATUS_ACTIVE,
+            'approved_at' => now(),
+            'last_login_at' => now(),
+            'last_login_ip' => $request->ip(),
+        ]);
+
+        $this->settings->setAdminPassword($validated['password']);
+        Auth::login($admin);
+        $request->session()->regenerate();
+        $request->session()->put('terabox_admin_authenticated', true);
+
+        AuthAuditLog::record('admin_setup_completed', $admin->id, $admin->id, $request);
+
+        return redirect()->route('admin.dashboard')->with('status', 'Admin account created.');
+    }
+
+    public function loginForm(): View|RedirectResponse
+    {
+        if (! $this->settings->hasAdminCredentials()) {
+            return redirect()->route('admin.setup');
+        }
+
+        if ((Auth::check() && Auth::user()?->isAdmin()) || session('terabox_admin_authenticated', false)) {
+            return redirect()->route('admin.dashboard');
+        }
+
+        return view('admin.auth', ['mode' => 'login']);
+    }
+
+    public function login(Request $request): RedirectResponse
+    {
+        if (! $this->settings->hasAdminCredentials()) {
+            return redirect()->route('admin.setup');
+        }
+
+        $validated = $request->validate([
+            'email' => ['nullable', 'email', 'max:191'],
+            'password' => ['required', 'string', 'max:256'],
+        ]);
+
+        $email = isset($validated['email']) ? strtolower(trim((string) $validated['email'])) : '';
+
+        if ($email !== '') {
+            if (Auth::attempt(['email' => $email, 'password' => $validated['password']])) {
+                /** @var User $user */
+                $user = Auth::user();
+                if ($user->isAdmin()) {
+                    $request->session()->regenerate();
+                    $request->session()->put('terabox_admin_authenticated', true);
+                    $user->forceFill([
+                        'last_login_at' => now(),
+                        'last_login_ip' => $request->ip(),
+                    ])->save();
+                    AuthAuditLog::record('admin_login_success', $user->id, $user->id, $request);
+
+                    return redirect()->route('admin.dashboard');
+                }
+
+                Auth::logout();
+                AuthAuditLog::record('admin_login_denied', $user->id, $user->id, $request, ['reason' => 'not_admin']);
+
+                return back()->withErrors(['password' => 'This account does not have administrator privileges.']);
+            }
+
+            AuthAuditLog::record('admin_login_failed', null, null, $request, ['email' => $email]);
+
+            return back()->withErrors(['password' => 'Invalid admin credentials.']);
+        }
+
+        // Password-only login (for TERABOX_ADMIN_PASSWORD or legacy admin setup)
+        if (! $this->settings->verifyAdminPassword($validated['password'])) {
+            AuthAuditLog::record('admin_login_failed', null, null, $request, ['mode' => 'password_only']);
+
+            return back()->withErrors(['password' => 'Invalid admin password.']);
+        }
+
+        $request->session()->regenerate();
+        $request->session()->put('terabox_admin_authenticated', true);
+        AuthAuditLog::record('admin_login_success', null, null, $request, ['mode' => 'password_only']);
+
+        return redirect()->route('admin.dashboard');
+    }
+
+    public function logout(Request $request): RedirectResponse
+    {
+        $actorId = Auth::id();
+        AuthAuditLog::record('admin_logout', $actorId, $actorId, $request);
+
+        Auth::logout();
+        $request->session()->forget('terabox_admin_authenticated');
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('admin.login')->with('status', 'Logged out.');
+    }
+
+    public function dashboard(): View
+    {
+        $cookies = $this->settings->getCookies();
+        $poolStatus = $this->cookiePool->status();
+        $statusByMasked = [];
+        foreach ($poolStatus['entries'] as $entry) {
+            $statusByMasked[$entry['masked']] = $entry;
+        }
+
+        $enrichedCookies = array_map(function (array $entry) use ($statusByMasked): array {
+            $normalized = $this->cookiePool->normalizeCookie((string) $entry['cookie']);
+            $masked = $this->maskCookie($normalized);
+            $live = $statusByMasked[$masked] ?? null;
+
+            return [
+                ...$entry,
+                'masked' => $masked,
+                'in_cooldown' => $this->cookiePool->isInCooldown($normalized),
+                'hits' => $live['hits'] ?? 0,
+                'reason' => $live['reason'] ?? null,
+            ];
+        }, $cookies);
+
+        $users = User::query()->withCount('apiApps')->latest()->get();
+        $apps = ApiApp::query()->with(['user', 'tokens'])->latest()->get();
+        $auditLogs = AuthAuditLog::query()->with(['user', 'actor'])->latest('id')->limit(30)->get();
+
+        return view('admin.dashboard', [
+            'cookies' => $enrichedCookies,
+            'cookieSummary' => $poolStatus,
+            'apiKeys' => $this->settings->getApiKeys(),
+            'general' => $this->settings->getGeneralSettings(),
+            'envValues' => $this->settings->exportEnvValues(),
+            'isEnvAdminPassword' => $this->settings->isEnvAdminPasswordActive(),
+            'dbDriver' => (string) config('database.default'),
+            'users' => $users,
+            'apps' => $apps,
+            'auditLogs' => $auditLogs,
+            'pendingUsersCount' => $users->where('status', User::STATUS_PENDING)->count(),
+            'pendingAppsCount' => $apps->where('status', ApiApp::STATUS_PENDING)->count(),
+            'supportedDomains' => $this->settings->getSupportedDomains(),
+            'mirrorOrigins' => $this->settings->getMirrorOrigins(),
+            'ffmpegStatus' => app(FfmpegService::class)->status(),
+        ]);
+    }
+
+    public function approveUser(Request $request, User $user): RedirectResponse
+    {
+        $user->forceFill([
+            'status' => User::STATUS_ACTIVE,
+            'approved_at' => now(),
+            'approved_by' => Auth::id(),
+        ])->save();
+
+        AuthAuditLog::record('user_approved', $user->id, Auth::id(), $request);
+
+        return redirect()->route('admin.dashboard')->with('status', "Approved user {$user->email}.");
+    }
+
+    public function suspendUser(Request $request, User $user): RedirectResponse
+    {
+        if (Auth::id() === $user->id) {
+            return redirect()->route('admin.dashboard')->with('error', 'You cannot suspend your own account.');
+        }
+
+        $user->forceFill(['status' => User::STATUS_SUSPENDED])->save();
+        AuthAuditLog::record('user_suspended', $user->id, Auth::id(), $request);
+
+        return redirect()->route('admin.dashboard')->with('status', "Suspended user {$user->email}.");
+    }
+
+    public function toggleUserRole(Request $request, User $user): RedirectResponse
+    {
+        if (Auth::id() === $user->id) {
+            return redirect()->route('admin.dashboard')->with('error', 'You cannot change your own role.');
+        }
+
+        $newRole = $user->role === User::ROLE_ADMIN ? User::ROLE_USER : User::ROLE_ADMIN;
+        $user->forceFill([
+            'role' => $newRole,
+            'status' => User::STATUS_ACTIVE,
+            'approved_at' => $user->approved_at ?? now(),
+            'approved_by' => $user->approved_by ?? Auth::id(),
+        ])->save();
+
+        AuthAuditLog::record('user_role_changed', $user->id, Auth::id(), $request, ['role' => $newRole]);
+
+        return redirect()->route('admin.dashboard')->with('status', "Updated {$user->email} role to {$newRole}.");
+    }
+
+    public function deleteUser(Request $request, User $user): RedirectResponse
+    {
+        if (Auth::id() === $user->id) {
+            return redirect()->route('admin.dashboard')->with('error', 'You cannot delete your own account.');
+        }
+
+        $email = $user->email;
+        $userId = $user->id;
+        $user->delete();
+
+        AuthAuditLog::record('user_deleted', null, Auth::id(), $request, ['deleted_user_id' => $userId, 'email' => $email]);
+
+        return redirect()->route('admin.dashboard')->with('status', "Deleted user {$email}.");
+    }
+
+    public function approveApp(Request $request, ApiApp $app): RedirectResponse
+    {
+        $validated = $request->validate([
+            'rate_limit_per_minute' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'daily_quota' => ['nullable', 'integer', 'min:0', 'max:10000000'],
+            'review_note' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $app->forceFill([
+            'status' => ApiApp::STATUS_APPROVED,
+            'rate_limit_per_minute' => (int) ($validated['rate_limit_per_minute'] ?? $app->rate_limit_per_minute),
+            'daily_quota' => (int) ($validated['daily_quota'] ?? $app->daily_quota),
+            'review_note' => $validated['review_note'] ?? $app->review_note,
+            'approved_at' => now(),
+            'approved_by' => Auth::id(),
+        ])->save();
+
+        AuthAuditLog::record('app_approved', $app->user_id, Auth::id(), $request, ['app_id' => $app->id]);
+
+        return redirect()->route('admin.dashboard')->with('status', "Approved app '{$app->name}'.");
+    }
+
+    public function rejectApp(Request $request, ApiApp $app): RedirectResponse
+    {
+        $validated = $request->validate([
+            'review_note' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $app->forceFill([
+            'status' => ApiApp::STATUS_REJECTED,
+            'review_note' => $validated['review_note'] ?? 'Rejected by administrator',
+        ])->save();
+
+        AuthAuditLog::record('app_rejected', $app->user_id, Auth::id(), $request, ['app_id' => $app->id]);
+
+        return redirect()->route('admin.dashboard')->with('status', "Rejected app '{$app->name}'.");
+    }
+
+    public function suspendApp(Request $request, ApiApp $app): RedirectResponse
+    {
+        $app->forceFill(['status' => ApiApp::STATUS_SUSPENDED])->save();
+        AuthAuditLog::record('app_suspended', $app->user_id, Auth::id(), $request, ['app_id' => $app->id]);
+
+        return redirect()->route('admin.dashboard')->with('status', "Suspended app '{$app->name}'.");
+    }
+
+    public function addCookie(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'cookie' => ['required', 'string', 'max:16384'],
+            'label' => ['nullable', 'string', 'max:64'],
+        ]);
+
+        $rawChunks = str_contains($validated['cookie'], '||') || str_contains($validated['cookie'], "\n")
+            ? (preg_split('/(?:\|\||\r\n|\r|\n)+/', $validated['cookie']) ?: [])
+            : (! preg_match('/expires=/i', $validated['cookie']) ? explode(',', $validated['cookie']) : [$validated['cookie']]);
+        $cookies = $this->settings->getCookies();
+        $added = 0;
+
+        foreach ($rawChunks as $chunk) {
+            $trimmed = trim($chunk);
+            if ($trimmed === '') {
+                continue;
+            }
+            $normalized = $this->cookiePool->normalizeCookie($trimmed);
+            $cookies[] = [
+                'id' => (string) Str::uuid(),
+                'label' => trim((string) ($validated['label'] ?? '')) ?: 'Cookie #'.(count($cookies) + 1),
+                'cookie' => $normalized,
+                'enabled' => true,
+                'created_at' => now()->toIso8601String(),
+            ];
+            $added++;
+        }
+
+        $this->settings->saveCookies($cookies);
+
+        return redirect()->route('admin.dashboard')->with('status', "Added {$added} cookie(s) to the pool.");
+    }
+
+    public function toggleCookie(string $id): RedirectResponse
+    {
+        $cookies = array_map(static function (array $entry) use ($id): array {
+            if ($entry['id'] === $id) {
+                $entry['enabled'] = ! $entry['enabled'];
+            }
+
+            return $entry;
+        }, $this->settings->getCookies());
+
+        $this->settings->saveCookies($cookies);
+
+        return redirect()->route('admin.dashboard')->with('status', 'Cookie status updated.');
+    }
+
+    public function deleteCookie(string $id): RedirectResponse
+    {
+        $cookies = array_values(array_filter(
+            $this->settings->getCookies(),
+            static fn (array $entry): bool => $entry['id'] !== $id
+        ));
+
+        $this->settings->saveCookies($cookies);
+
+        return redirect()->route('admin.dashboard')->with('status', 'Cookie removed.');
+    }
+
+    public function randomizeCookies(): RedirectResponse
+    {
+        $cookies = $this->settings->getCookies();
+        shuffle($cookies);
+        $this->settings->saveCookies($cookies);
+        $this->cookiePool->resetAll();
+
+        return redirect()->route('admin.dashboard')->with('status', 'Cookie pool order randomized and rotation index reset.');
+    }
+
+    public function resetCookieCooldowns(): RedirectResponse
+    {
+        $this->cookiePool->resetAll();
+
+        return redirect()->route('admin.dashboard')->with('status', 'All cookie cooldowns and hit counters reset.');
+    }
+
+    public function addApiKey(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'label' => ['nullable', 'string', 'max:64'],
+            'key' => ['nullable', 'string', 'min:8', 'max:128'],
+            'generate' => ['nullable', 'boolean'],
+        ]);
+
+        $keyValue = ! empty($validated['generate']) || empty($validated['key'])
+            ? 'tbx_'.Str::random(32)
+            : trim((string) $validated['key']);
+
+        $keys = $this->settings->getApiKeys();
+        $keys[] = [
+            'id' => (string) Str::uuid(),
+            'label' => trim((string) ($validated['label'] ?? '')) ?: 'API Key #'.(count($keys) + 1),
+            'key' => $keyValue,
+            'enabled' => true,
+            'created_at' => now()->toIso8601String(),
+        ];
+
+        $this->settings->saveApiKeys($keys);
+
+        return redirect()->route('admin.dashboard')->with('status', "Global API key created: {$keyValue}");
+    }
+
+    public function toggleApiKey(string $id): RedirectResponse
+    {
+        $keys = array_map(static function (array $entry) use ($id): array {
+            if ($entry['id'] === $id) {
+                $entry['enabled'] = ! $entry['enabled'];
+            }
+
+            return $entry;
+        }, $this->settings->getApiKeys());
+
+        $this->settings->saveApiKeys($keys);
+
+        return redirect()->route('admin.dashboard')->with('status', 'API key status updated.');
+    }
+
+    public function deleteApiKey(string $id): RedirectResponse
+    {
+        $keys = array_values(array_filter(
+            $this->settings->getApiKeys(),
+            static fn (array $entry): bool => $entry['id'] !== $id
+        ));
+
+        $this->settings->saveApiKeys($keys);
+
+        return redirect()->route('admin.dashboard')->with('status', 'API key deleted.');
+    }
+
+    public function saveSettings(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'rotation_strategy' => ['required', 'in:round_robin,random,least_used'],
+            'cookie_cooldown_seconds' => ['required', 'integer', 'min:10', 'max:86400'],
+            'default_app_rate_limit' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'default_app_daily_quota' => ['nullable', 'integer', 'min:0', 'max:10000000'],
+            'api_base_url' => ['required', 'url', 'max:255'],
+            'cache_ttl' => ['required', 'integer', 'min:0', 'max:86400'],
+            'rate_limit_per_minute' => ['required', 'integer', 'min:1', 'max:10000'],
+            'timeout' => ['required', 'integer', 'min:5', 'max:120'],
+            'http_proxy' => ['nullable', 'string', 'max:512'],
+            'download_dir' => ['nullable', 'string', 'max:512'],
+        ]);
+
+        $this->settings->saveGeneralSettings([
+            ...$this->settings->getGeneralSettings(),
+            'require_api_key' => $request->boolean('require_api_key'),
+            'require_user_approval' => $request->boolean('require_user_approval'),
+            'require_app_approval' => $request->boolean('require_app_approval'),
+            'require_guest_human_verify' => $request->boolean('require_guest_human_verify'),
+            'default_app_rate_limit' => (int) ($validated['default_app_rate_limit'] ?? 60),
+            'default_app_daily_quota' => (int) ($validated['default_app_daily_quota'] ?? 1000),
+            'allow_custom_cookie' => $request->boolean('allow_custom_cookie'),
+            'randomize_user_agent' => $request->boolean('randomize_user_agent'),
+            'rotation_strategy' => $validated['rotation_strategy'],
+            'cookie_cooldown_seconds' => (int) $validated['cookie_cooldown_seconds'],
+            'api_base_url' => rtrim($validated['api_base_url'], '/'),
+            'cache_ttl' => (int) $validated['cache_ttl'],
+            'rate_limit_per_minute' => (int) $validated['rate_limit_per_minute'],
+            'timeout' => (int) $validated['timeout'],
+            'http_proxy' => isset($validated['http_proxy']) && trim($validated['http_proxy']) !== '' ? trim($validated['http_proxy']) : null,
+            'download_dir' => isset($validated['download_dir']) && trim($validated['download_dir']) !== '' ? trim($validated['download_dir']) : storage_path('app/terabox-downloads'),
+        ]);
+
+        return redirect()->route('admin.dashboard')->with('status', 'Settings saved and applied.');
+    }
+
+    public function saveCloudflareSettings(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'cloudflare_relay_url' => ['nullable', 'url', 'max:512'],
+            'cloudflare_relay_secret' => ['nullable', 'string', 'max:256'],
+        ]);
+
+        $this->settings->saveGeneralSettings([
+            ...$this->settings->getGeneralSettings(),
+            'try_incoming_origin_first' => $request->boolean('try_incoming_origin_first'),
+            'trust_cloudflare_proxy' => $request->boolean('trust_cloudflare_proxy'),
+            'use_cloudflare_relay' => $request->boolean('use_cloudflare_relay'),
+            'cloudflare_relay_url' => isset($validated['cloudflare_relay_url']) && trim($validated['cloudflare_relay_url']) !== ''
+                ? rtrim(trim($validated['cloudflare_relay_url']), '/')
+                : null,
+            'cloudflare_relay_secret' => isset($validated['cloudflare_relay_secret']) && trim($validated['cloudflare_relay_secret']) !== ''
+                ? trim($validated['cloudflare_relay_secret'])
+                : null,
+        ]);
+
+        return redirect()->route('admin.dashboard')->with('status', 'Cloudflare & domain routing settings saved.');
+    }
+
+    public function addDomain(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'domain' => ['required', 'string', 'max:2048'],
+        ]);
+
+        $chunks = preg_split('/[\s,]+/', trim($validated['domain'])) ?: [];
+        $domains = $this->settings->getSupportedDomains();
+        $added = 0;
+
+        foreach ($chunks as $chunk) {
+            $host = $this->extractHostname($chunk);
+            if ($host !== '' && ! in_array($host, $domains, true)) {
+                $domains[] = $host;
+                $added++;
+            }
+        }
+
+        $this->settings->saveSupportedDomains($domains);
+
+        return redirect()->route('admin.dashboard')->with('status', "Added {$added} supported domain(s).");
+    }
+
+    public function deleteDomain(Request $request): RedirectResponse
+    {
+        $validated = $request->validate(['domain' => ['required', 'string', 'max:255']]);
+        $target = strtolower(trim($validated['domain']));
+        $domains = array_values(array_filter(
+            $this->settings->getSupportedDomains(),
+            static fn (string $d): bool => $d !== $target
+        ));
+        $this->settings->saveSupportedDomains($domains);
+
+        return redirect()->route('admin.dashboard')->with('status', "Removed domain {$target}.");
+    }
+
+    public function resetDomains(): RedirectResponse
+    {
+        $this->settings->resetSupportedDomains();
+
+        return redirect()->route('admin.dashboard')->with('status', 'Supported domains reset to defaults.');
+    }
+
+    public function addMirror(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'origin' => ['required', 'string', 'max:255'],
+        ]);
+
+        $host = $this->extractHostname($validated['origin']);
+        if ($host === '') {
+            return redirect()->route('admin.dashboard')->with('error', 'Invalid mirror origin URL.');
+        }
+
+        $origin = "https://{$host}";
+        $origins = $this->settings->getMirrorOrigins();
+        if (! in_array($origin, $origins, true)) {
+            $origins[] = $origin;
+            $this->settings->saveMirrorOrigins($origins);
+        }
+
+        return redirect()->route('admin.dashboard')->with('status', "Added mirror origin {$origin}.");
+    }
+
+    public function deleteMirror(Request $request): RedirectResponse
+    {
+        $validated = $request->validate(['origin' => ['required', 'string', 'max:255']]);
+        $target = rtrim(trim($validated['origin']), '/');
+        $origins = array_values(array_filter(
+            $this->settings->getMirrorOrigins(),
+            static fn (string $o): bool => $o !== $target
+        ));
+        $this->settings->saveMirrorOrigins($origins);
+
+        return redirect()->route('admin.dashboard')->with('status', "Removed mirror origin {$target}.");
+    }
+
+    public function resetMirrors(): RedirectResponse
+    {
+        $this->settings->resetMirrorOrigins();
+
+        return redirect()->route('admin.dashboard')->with('status', 'Mirror origins reset to defaults.');
+    }
+
+    public function syncEnv(): RedirectResponse
+    {
+        $ok = $this->settings->syncToEnv();
+
+        return redirect()->route('admin.dashboard')->with(
+            $ok ? 'status' : 'error',
+            $ok
+                ? 'Synced all active cookies, API keys, and settings to .env.'
+                : 'Could not write to .env (file missing or read-only). Copy the .env block manually.'
+        );
+    }
+
+    public function clearCache(Request $request): RedirectResponse
+    {
+        Cache::flush();
+        $this->settings->forgetCache();
+        Artisan::call('config:clear');
+
+        if ($request->boolean('regenerate_session')) {
+            $request->session()->regenerate(true);
+        }
+
+        return redirect()->route('admin.dashboard')->with('status', 'Application cache cleared.');
+    }
+
+    public function changePassword(Request $request): RedirectResponse
+    {
+        if ($this->settings->isEnvAdminPasswordActive()) {
+            return redirect()->route('admin.dashboard')->with('error', 'Admin password is locked by TERABOX_ADMIN_PASSWORD in .env.');
+        }
+
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'min:8', 'max:128', 'confirmed'],
+        ]);
+
+        $this->settings->setAdminPassword($validated['password']);
+        if (Auth::check() && Auth::user()?->isAdmin()) {
+            Auth::user()->update(['password' => Hash::make($validated['password'])]);
+        }
+
+        return redirect()->route('admin.dashboard')->with('status', 'Admin password updated.');
+    }
+
+    public function testShare(Request $request, TeraboxService $terabox): RedirectResponse
+    {
+        $validated = $request->validate([
+            'test_url' => ['required', 'string', 'max:2048'],
+        ]);
+
+        try {
+            $result = $terabox->resolve($validated['test_url'], ['bypass_cache' => true]);
+            $count = count($result['files']);
+
+            return redirect()->route('admin.dashboard')->with('status', "Live test succeeded: resolved {$count} item(s) from {$result['surl']}.");
+        } catch (\Throwable $e) {
+            return redirect()->route('admin.dashboard')->with('error', 'Live test failed: '.$e->getMessage());
+        }
+    }
+
+    private function maskCookie(string $cookie): string
+    {
+        if (preg_match('/ndus=([^;\s]+)/i', $cookie, $matches)) {
+            $token = $matches[1];
+
+            return strlen($token) <= 8
+                ? 'ndus=****'
+                : 'ndus='.substr($token, 0, 4).'...'.substr($token, -4);
+        }
+
+        return strlen($cookie) <= 8
+            ? '****'
+            : substr($cookie, 0, 4).'...'.substr($cookie, -4);
+    }
+
+    private function extractHostname(string $raw): string
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        if (! preg_match('#^https?://#i', $trimmed)) {
+            $trimmed = 'https://'.$trimmed;
+        }
+
+        $host = parse_url($trimmed, PHP_URL_HOST);
+
+        return is_string($host) ? strtolower(trim($host)) : '';
+    }
+}

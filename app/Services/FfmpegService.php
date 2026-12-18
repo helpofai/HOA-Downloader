@@ -1,0 +1,254 @@
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\TeraboxException;
+use Illuminate\Support\Facades\Http;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class FfmpegService
+{
+    /**
+     * @var array<string, array{mime: string, args: list<string>}>
+     */
+    private const FORMAT_PROFILES = [
+        'mp3' => ['mime' => 'audio/mpeg', 'args' => ['-vn', '-c:a', 'libmp3lame']],
+        'm4a' => ['mime' => 'audio/mp4', 'args' => ['-vn', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart']],
+        'opus' => ['mime' => 'audio/opus', 'args' => ['-vn', '-c:a', 'libopus', '-b:a', '160k']],
+        'wav' => ['mime' => 'audio/wav', 'args' => ['-vn', '-c:a', 'pcm_s16le']],
+        'mp4' => ['mime' => 'video/mp4', 'args' => ['-c:v', 'copy', '-c:a', 'aac', '-movflags', '+faststart']],
+        'mkv' => ['mime' => 'video/x-matroska', 'args' => ['-c', 'copy']],
+        'webm' => ['mime' => 'video/webm', 'args' => ['-c:v', 'libvpx-vp9', '-crf', '32', '-b:v', '0', '-c:a', 'libopus']],
+        'avi' => ['mime' => 'video/x-msvideo', 'args' => ['-c:v', 'mpeg4', '-q:v', '4', '-c:a', 'mp3']],
+        'mov' => ['mime' => 'video/quicktime', 'args' => ['-c', 'copy', '-movflags', '+faststart']],
+    ];
+
+    /**
+     * Locate a usable FFmpeg binary configured in .env or bundled inside the project.
+     */
+    public function resolveBinaryPath(): ?string
+    {
+        $candidates = [];
+        $configured = config('terabox.ffmpeg_path');
+        if (is_string($configured) && trim($configured) !== '') {
+            $candidates[] = trim($configured);
+        }
+
+        $candidates[] = base_path('bin/ffmpeg');
+        $candidates[] = base_path('bin/ffmpeg.exe');
+        $candidates[] = storage_path('bin/ffmpeg');
+        $candidates[] = storage_path('bin/ffmpeg.exe');
+        $candidates[] = '/usr/bin/ffmpeg';
+        $candidates[] = '/usr/local/bin/ffmpeg';
+
+        foreach (array_unique($candidates) as $candidate) {
+            if (! is_file($candidate)) {
+                continue;
+            }
+            if (DIRECTORY_SEPARATOR === '/' && ! is_executable($candidate)) {
+                continue;
+            }
+
+            return $candidate;
+        }
+
+        return null;
+    }
+
+    /**
+     * Check whether PHP can spawn external processes (often disabled on shared hosting).
+     */
+    public function canExecuteProcesses(): bool
+    {
+        if (! function_exists('proc_open')) {
+            return false;
+        }
+
+        $disabled = (string) ini_get('disable_functions');
+        if ($disabled !== '') {
+            $list = array_map('trim', explode(',', strtolower($disabled)));
+            if (in_array('proc_open', $list, true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public function isServerReady(): bool
+    {
+        return $this->resolveBinaryPath() !== null && $this->canExecuteProcesses();
+    }
+
+    /**
+     * Check whether self-hosted browser ffmpeg.wasm assets are installed in public/vendor/ffmpeg.
+     */
+    public function isBrowserWasmReady(): bool
+    {
+        return is_file(public_path('vendor/ffmpeg/ffmpeg.js'))
+            && is_file(public_path('vendor/ffmpeg/ffmpeg-core.js'))
+            && is_file(public_path('vendor/ffmpeg/ffmpeg-core.wasm'));
+    }
+
+    /**
+     * @return array{
+     *     server_ready: bool,
+     *     binary_path: ?string,
+     *     proc_open_available: bool,
+     *     browser_wasm_ready: bool,
+     *     mode: string
+     * }
+     */
+    public function status(): array
+    {
+        $binary = $this->resolveBinaryPath();
+        $procOpen = $this->canExecuteProcesses();
+        $serverReady = $binary !== null && $procOpen;
+        $browserReady = $this->isBrowserWasmReady();
+
+        $mode = match (true) {
+            $serverReady && $browserReady => 'hybrid',
+            $serverReady => 'server',
+            $browserReady => 'browser_wasm',
+            default => 'unavailable',
+        };
+
+        return [
+            'server_ready' => $serverReady,
+            'binary_path' => $binary,
+            'proc_open_available' => $procOpen,
+            'browser_wasm_ready' => $browserReady,
+            'mode' => $mode,
+        ];
+    }
+
+    public function isSupportedTargetFormat(string $format): bool
+    {
+        return array_key_exists(strtolower(trim($format)), self::FORMAT_PROFILES);
+    }
+
+    public function mimeForFormat(string $format): string
+    {
+        $key = strtolower(trim($format));
+
+        return self::FORMAT_PROFILES[$key]['mime'] ?? 'application/octet-stream';
+    }
+
+    /**
+     * Convert an upstream media URL via server FFmpeg and stream the transcoded file.
+     *
+     * @param  array<string, string>  $headers
+     */
+    public function streamTranscodeResponse(
+        string $sourceUrl,
+        string $filename,
+        string $targetFormat,
+        array $headers = [],
+        ?string $bitrate = null,
+    ): StreamedResponse {
+        $binary = $this->resolveBinaryPath();
+        if ($binary === null || ! $this->canExecuteProcesses()) {
+            throw new TeraboxException(
+                'Server FFmpeg is unavailable on this host. Use browser FFmpeg WASM mode instead.',
+                503,
+                null,
+                'ffmpeg_unavailable',
+            );
+        }
+
+        $format = strtolower(trim($targetFormat));
+        if (! isset(self::FORMAT_PROFILES[$format])) {
+            throw new TeraboxException("Unsupported target format: {$targetFormat}", 400, null, 'invalid_parameter');
+        }
+
+        $profile = self::FORMAT_PROFILES[$format];
+        $safeFilename = str_replace(['"', "\r", "\n", '\\', '/'], '_', $filename);
+
+        $tempIn = tempnam(sys_get_temp_dir(), 'hoa_in_');
+        $tempOutBase = tempnam(sys_get_temp_dir(), 'hoa_out_');
+        if ($tempIn === false || $tempOutBase === false) {
+            throw new TeraboxException('Unable to allocate temporary workspace for transcoding.', 500, null, 'internal_error');
+        }
+        @unlink($tempOutBase);
+        $tempOut = "{$tempOutBase}.{$format}";
+
+        try {
+            $resp = Http::withHeaders($headers)
+                ->withOptions([
+                    'verify' => (bool) config('terabox.verify_ssl', true),
+                    'sink' => $tempIn,
+                ])
+                ->timeout(max(60, (int) config('terabox.timeout', 25) * 4))
+                ->get($sourceUrl);
+
+            if (! $resp->successful() || ! is_file($tempIn) || filesize($tempIn) === 0) {
+                throw new TeraboxException("Failed to fetch upstream media for conversion (HTTP {$resp->status()}).", 502, null, 'upstream_unavailable');
+            }
+
+            $cmd = [$binary, '-y', '-hide_banner', '-loglevel', 'error', '-i', $tempIn];
+            foreach ($profile['args'] as $arg) {
+                $cmd[] = $arg;
+            }
+            if ($format === 'mp3') {
+                $kbps = preg_replace('/\D+/', '', (string) ($bitrate ?? '192')) ?: '192';
+                $cmd[] = '-b:a';
+                $cmd[] = "{$kbps}k";
+            }
+            $cmd[] = $tempOut;
+
+            $descriptors = [
+                0 => ['pipe', 'r'],
+                1 => ['pipe', 'w'],
+                2 => ['pipe', 'w'],
+            ];
+
+            $process = @proc_open($cmd, $descriptors, $pipes);
+            if (! is_resource($process)) {
+                throw new TeraboxException('Unable to launch FFmpeg process.', 500, null, 'ffmpeg_failed');
+            }
+
+            fclose($pipes[0]);
+            stream_get_contents($pipes[1]);
+            fclose($pipes[1]);
+            $stderr = trim((string) stream_get_contents($pipes[2]));
+            fclose($pipes[2]);
+            $exitCode = proc_close($process);
+
+            if ($exitCode !== 0 || ! is_file($tempOut) || filesize($tempOut) === 0) {
+                throw new TeraboxException('FFmpeg conversion failed: '.($stderr !== '' ? $stderr : "exit code {$exitCode}"), 502, null, 'ffmpeg_failed');
+            }
+
+            $outputSize = (int) filesize($tempOut);
+        } catch (\Throwable $e) {
+            @unlink($tempIn);
+            @unlink($tempOut);
+            throw $e;
+        }
+
+        return new StreamedResponse(function () use ($tempIn, $tempOut): void {
+            try {
+                $handle = fopen($tempOut, 'rb');
+                if ($handle !== false) {
+                    while (! feof($handle)) {
+                        echo fread($handle, 65536);
+                        if (function_exists('flush')) {
+                            flush();
+                        }
+                    }
+                    fclose($handle);
+                }
+            } finally {
+                @unlink($tempIn);
+                @unlink($tempOut);
+            }
+        }, 200, [
+            'Content-Type' => $profile['mime'],
+            'Content-Length' => (string) $outputSize,
+            'X-Total-Bytes' => (string) $outputSize,
+            'Access-Control-Expose-Headers' => 'Content-Length, X-Total-Bytes',
+            'Content-Disposition' => "attachment; filename=\"{$safeFilename}\"",
+            'Cache-Control' => 'private, no-store',
+            'X-Accel-Buffering' => 'no',
+        ]);
+    }
+}

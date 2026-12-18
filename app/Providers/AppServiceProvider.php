@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Providers;
+
+use App\Services\SettingsService;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\ServiceProvider;
+
+class AppServiceProvider extends ServiceProvider
+{
+    /**
+     * Register any application services.
+     */
+    public function register(): void
+    {
+        //
+    }
+
+    /**
+     * Bootstrap any application services.
+     */
+    public function boot(SettingsService $settings): void
+    {
+        Schema::defaultStringLength(191);
+        $settings->applyToConfig();
+
+        RateLimiter::for('terabox-api', function (Request $request): Limit {
+            $perMinute = max(1, (int) config('terabox.rate_limit_per_minute', 60));
+            $key = $request->header('X-API-Key') ?: $request->ip();
+
+            return Limit::perMinute($perMinute)->by((string) $key);
+        });
+
+        RateLimiter::for('auth-login', function (Request $request): Limit {
+            $email = strtolower((string) $request->input('email', ''));
+
+            return Limit::perMinute(5)->by($email.'|'.$request->ip());
+        });
+
+        RateLimiter::for('auth-register', function (Request $request): Limit {
+            return Limit::perMinute(5)->by((string) $request->ip());
+        });
+    }
+}

@@ -1,0 +1,435 @@
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\TeraboxException;
+use Composer\CaBundle\CaBundle;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class StreamProxyService
+{
+    /**
+     * Build a Range-aware StreamedResponse that pipes bytes from TeraBox CDN via cURL
+     * without buffering the file in PHP memory, supporting HEAD requests and automatic
+     * 403/410 dlink self-healing retry.
+     *
+     * @param  array<string, string>  $headers
+     * @param  (callable(): array{url: string, headers: array<string, string>})|null  $onExpired
+     */
+    public function createStreamResponse(
+        string $sourceUrl,
+        string $filename,
+        string $mimeType,
+        array $headers,
+        ?string $rangeHeader = null,
+        bool $asAttachment = false,
+        bool $headOnly = false,
+        ?callable $onExpired = null,
+        ?int $contentLength = null,
+    ): StreamedResponse {
+        $disposition = $asAttachment ? 'attachment' : 'inline';
+        $safeFilename = str_replace(['"', "\r", "\n", '\\', '/'], '_', $filename);
+
+        $responseHeaders = [
+            'Content-Type' => $mimeType,
+            'Accept-Ranges' => 'bytes',
+            'Content-Disposition' => "{$disposition}; filename=\"{$safeFilename}\"",
+            'X-Accel-Buffering' => 'no',
+            'Cache-Control' => 'private, no-store',
+        ];
+
+        if ($contentLength !== null && $contentLength > 0) {
+            $responseHeaders['X-Total-Bytes'] = (string) $contentLength;
+            $responseHeaders['Access-Control-Expose-Headers'] = 'Content-Length, Content-Range, Accept-Ranges, X-Total-Bytes';
+        }
+
+        return new StreamedResponse(function () use (
+            $sourceUrl,
+            $headers,
+            $rangeHeader,
+            $disposition,
+            $safeFilename,
+            $mimeType,
+            $headOnly,
+            $onExpired
+        ): void {
+            if (function_exists('set_time_limit')) {
+                @set_time_limit(0);
+            }
+
+            while (ob_get_level() > 0) {
+                @ob_end_flush();
+            }
+
+            $status = $this->pipeViaCurl(
+                sourceUrl: $sourceUrl,
+                headers: $headers,
+                rangeHeader: $rangeHeader,
+                disposition: $disposition,
+                safeFilename: $safeFilename,
+                mimeType: $mimeType,
+                headOnly: $headOnly,
+                suppressOn403Or410: $onExpired !== null,
+            );
+
+            if (($status === 403 || $status === 404 || $status === 410) && $onExpired !== null) {
+                try {
+                    $refreshed = $onExpired();
+                    $this->pipeViaCurl(
+                        sourceUrl: (string) $refreshed['url'],
+                        headers: (array) ($refreshed['headers'] ?? $headers),
+                        rangeHeader: $rangeHeader,
+                        disposition: $disposition,
+                        safeFilename: $safeFilename,
+                        mimeType: $mimeType,
+                        headOnly: $headOnly,
+                        suppressOn403Or410: false,
+                    );
+                } catch (\Throwable) {
+                    if (! headers_sent()) {
+                        http_response_code(502);
+                    }
+                }
+            }
+        }, 200, $responseHeaders);
+    }
+
+    /**
+     * Stream a remote file directly to a local disk path (for Artisan CLI downloads).
+     *
+     * @param  array<string, string>  $headers
+     * @param  callable(int $downloadedBytes, int $totalBytes): void|null  $onProgress
+     */
+    public function downloadToFile(
+        string $sourceUrl,
+        string $destinationPath,
+        array $headers,
+        ?callable $onProgress = null,
+    ): int {
+        $directory = dirname($destinationPath);
+        if (! is_dir($directory) && ! mkdir($directory, 0755, true) && ! is_dir($directory)) {
+            throw new TeraboxException("Unable to create destination directory: {$directory}", 500);
+        }
+
+        $handle = fopen($destinationPath, 'wb');
+        if ($handle === false) {
+            throw new TeraboxException("Unable to open file for writing: {$destinationPath}", 500);
+        }
+
+        $relayPayload = $this->buildRelayStreamPayload($sourceUrl, $headers, false);
+        $ch = curl_init($relayPayload !== null ? $relayPayload['url'] : $sourceUrl);
+        if ($ch === false) {
+            fclose($handle);
+            throw new TeraboxException('Failed to initialize cURL.', 500);
+        }
+
+        $formattedHeaders = $this->formatCurlHeaders($relayPayload !== null ? $relayPayload['headers'] : $headers);
+
+        $verifySsl = (bool) config('terabox.verify_ssl', true);
+        $curlOptions = [
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 10,
+            CURLOPT_HTTPHEADER => $formattedHeaders,
+            CURLOPT_TIMEOUT => 0,
+            CURLOPT_CONNECTTIMEOUT => $relayPayload !== null
+                ? max(10, min(15, (int) config('terabox.connect_timeout', 5) + 5))
+                : max(3, min(15, (int) config('terabox.connect_timeout', 5))),
+            CURLOPT_FILE => $handle,
+            CURLOPT_NOPROGRESS => $onProgress === null,
+            CURLOPT_SSL_VERIFYPEER => $verifySsl,
+            CURLOPT_SSL_VERIFYHOST => $verifySsl ? 2 : 0,
+        ];
+        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
+            $curlOptions[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
+        }
+        if ($verifySsl) {
+            $caPath = $this->resolveCaBundlePath();
+            if ($caPath !== null) {
+                $curlOptions[CURLOPT_CAINFO] = $caPath;
+            }
+        }
+        curl_setopt_array($ch, $curlOptions);
+        if ($relayPayload !== null) {
+            curl_setopt($ch, CURLOPT_POST, true);
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $relayPayload['body']);
+        }
+
+        $proxy = config('terabox.http_proxy');
+        if (is_string($proxy) && trim($proxy) !== '') {
+            curl_setopt($ch, CURLOPT_PROXY, trim($proxy));
+        }
+
+        if ($onProgress !== null) {
+            curl_setopt($ch, CURLOPT_PROGRESSFUNCTION, static function (
+                mixed $resource,
+                int $downloadTotal,
+                int $downloaded,
+            ) use ($onProgress): int {
+                $onProgress($downloaded, $downloadTotal);
+
+                return 0;
+            });
+        }
+
+        $ok = curl_exec($ch);
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $contentType = (string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+        $curlError = curl_error($ch);
+        curl_close($ch);
+        fclose($handle);
+
+        if ($ok === false || $httpCode >= 400 || $this->isUnexpectedErrorContentType($contentType, 'application/octet-stream')) {
+            @unlink($destinationPath);
+            $detail = $curlError !== '' ? $curlError : ($httpCode >= 400 ? "HTTP {$httpCode}" : "Unexpected upstream content-type {$contentType}");
+            throw new TeraboxException("Download failed: {$detail}", 502);
+        }
+
+        return (int) (filesize($destinationPath) ?: 0);
+    }
+
+    /**
+     * @param  array<string, string>  $headers
+     */
+    private function pipeViaCurl(
+        string $sourceUrl,
+        array $headers,
+        ?string $rangeHeader,
+        string $disposition,
+        string $safeFilename,
+        string $mimeType,
+        bool $headOnly,
+        bool $suppressOn403Or410,
+    ): int {
+        $requestHeaders = $headers;
+        if ($rangeHeader !== null && trim($rangeHeader) !== '') {
+            $requestHeaders['Range'] = trim($rangeHeader);
+        }
+
+        $relayPayload = $this->buildRelayStreamPayload($sourceUrl, $requestHeaders, $headOnly);
+        $ch = curl_init($relayPayload !== null ? $relayPayload['url'] : $sourceUrl);
+        if ($ch === false) {
+            if (! headers_sent()) {
+                http_response_code(500);
+            }
+
+            return 500;
+        }
+
+        $headersSent = false;
+        $statusCode = 200;
+        $upstreamHeaders = [];
+
+        $verifySsl = (bool) config('terabox.verify_ssl', true);
+        $options = [
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 10,
+            CURLOPT_HTTPHEADER => $this->formatCurlHeaders($relayPayload !== null ? $relayPayload['headers'] : $requestHeaders),
+            CURLOPT_TIMEOUT => 0,
+            CURLOPT_CONNECTTIMEOUT => $relayPayload !== null
+                ? max(10, min(15, (int) config('terabox.connect_timeout', 5) + 5))
+                : max(3, min(15, (int) config('terabox.connect_timeout', 5))),
+            CURLOPT_RETURNTRANSFER => false,
+            CURLOPT_SSL_VERIFYPEER => $verifySsl,
+            CURLOPT_SSL_VERIFYHOST => $verifySsl ? 2 : 0,
+            CURLOPT_NOBODY => $relayPayload !== null ? false : $headOnly,
+            CURLOPT_HEADERFUNCTION => static function (mixed $curl, string $headerLine) use (&$statusCode, &$upstreamHeaders): int {
+                $len = strlen($headerLine);
+                $trimmed = trim($headerLine);
+
+                if (str_starts_with(strtoupper($trimmed), 'HTTP/')) {
+                    $parts = explode(' ', $trimmed, 3);
+                    if (isset($parts[1]) && is_numeric($parts[1])) {
+                        $statusCode = (int) $parts[1];
+                    }
+                    $upstreamHeaders = [];
+
+                    return $len;
+                }
+
+                if (str_contains($trimmed, ':')) {
+                    [$name, $value] = explode(':', $trimmed, 2);
+                    $upstreamHeaders[strtolower(trim($name))] = trim($value);
+                }
+
+                return $len;
+            },
+            CURLOPT_WRITEFUNCTION => function (mixed $curl, string $chunk) use (
+                &$headersSent,
+                &$statusCode,
+                &$upstreamHeaders,
+                $disposition,
+                $safeFilename,
+                $mimeType,
+                $suppressOn403Or410
+            ): int {
+                $isErrorPayload = $statusCode >= 400
+                    || $this->isUnexpectedErrorContentType((string) ($upstreamHeaders['content-type'] ?? ''), $mimeType);
+
+                if ($isErrorPayload) {
+                    if ($suppressOn403Or410 && ($statusCode === 403 || $statusCode === 404 || $statusCode === 410 || $statusCode < 400)) {
+                        $statusCode = 410;
+                    }
+
+                    return strlen($chunk);
+                }
+
+                if (! $headersSent) {
+                    $headersSent = true;
+                    if (! headers_sent()) {
+                        http_response_code($statusCode);
+                        header('Content-Type: '.($upstreamHeaders['content-type'] ?? $mimeType));
+                        header('Accept-Ranges: '.($upstreamHeaders['accept-ranges'] ?? 'bytes'));
+                        header("Content-Disposition: {$disposition}; filename=\"{$safeFilename}\"");
+                        if (! empty($upstreamHeaders['content-length'])) {
+                            header('Content-Length: '.$upstreamHeaders['content-length']);
+                        }
+                        if (! empty($upstreamHeaders['content-range'])) {
+                            header('Content-Range: '.$upstreamHeaders['content-range']);
+                        }
+                    }
+                }
+
+                echo $chunk;
+                flush();
+
+                return strlen($chunk);
+            },
+        ];
+
+        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
+            $options[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
+        }
+        if ($verifySsl) {
+            $caPath = $this->resolveCaBundlePath();
+            if ($caPath !== null) {
+                $options[CURLOPT_CAINFO] = $caPath;
+            }
+        }
+
+        curl_setopt_array($ch, $options);
+        if ($relayPayload !== null) {
+            curl_setopt($ch, CURLOPT_POST, true);
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $relayPayload['body']);
+        }
+
+        $proxy = config('terabox.http_proxy');
+        if (is_string($proxy) && trim($proxy) !== '') {
+            curl_setopt($ch, CURLOPT_PROXY, trim($proxy));
+        }
+
+        curl_exec($ch);
+        curl_close($ch);
+
+        if ($headOnly && ! $headersSent && ! ($suppressOn403Or410 && ($statusCode === 403 || $statusCode === 410))) {
+            if (! headers_sent()) {
+                http_response_code($statusCode);
+                header('Content-Type: '.($upstreamHeaders['content-type'] ?? $mimeType));
+                header('Accept-Ranges: '.($upstreamHeaders['accept-ranges'] ?? 'bytes'));
+                header("Content-Disposition: {$disposition}; filename=\"{$safeFilename}\"");
+                if (! empty($upstreamHeaders['content-length'])) {
+                    header('Content-Length: '.$upstreamHeaders['content-length']);
+                }
+            }
+        }
+
+        return $statusCode;
+    }
+
+    private function resolveCaBundlePath(): ?string
+    {
+        $customCa = config('terabox.ca_bundle');
+        if (is_string($customCa) && trim($customCa) !== '' && is_file(trim($customCa))) {
+            return trim($customCa);
+        }
+
+        $detected = CaBundle::getSystemCaRootBundlePath();
+
+        return is_file($detected) ? $detected : null;
+    }
+
+    /**
+     * @param  array<string, string>  $headers
+     * @return list<string>
+     */
+    private function formatCurlHeaders(array $headers): array
+    {
+        $formatted = [];
+        foreach ($headers as $name => $value) {
+            $formatted[] = "{$name}: {$value}";
+        }
+
+        return $formatted;
+    }
+
+    /**
+     * Route TeraBox CDN streams through Cloudflare Worker relay when enabled.
+     *
+     * @param  array<string, string>  $headers
+     * @return array{url: string, headers: array<string, string>, body: string}|null
+     */
+    private function buildRelayStreamPayload(string $sourceUrl, array $headers, bool $headOnly): ?array
+    {
+        if (! config('terabox.use_cloudflare_relay', false)) {
+            return null;
+        }
+
+        $relayUrl = trim((string) config('terabox.cloudflare_relay_url', ''));
+        if ($relayUrl === '' || ! $this->shouldRelayHost($sourceUrl)) {
+            return null;
+        }
+
+        $relayHeaders = [
+            'Content-Type' => 'application/json',
+            'Accept' => '*/*',
+        ];
+        $secret = trim((string) config('terabox.cloudflare_relay_secret', ''));
+        if ($secret !== '') {
+            $relayHeaders['X-Relay-Secret'] = $secret;
+        }
+
+        $body = json_encode([
+            'method' => $headOnly ? 'HEAD' : 'GET',
+            'url' => $sourceUrl,
+            'headers' => $headers,
+            'stream' => true,
+        ]);
+
+        return $body === false ? null : [
+            'url' => $relayUrl,
+            'headers' => $relayHeaders,
+            'body' => $body,
+        ];
+    }
+
+    private function shouldRelayHost(string $url): bool
+    {
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        if ($host === '') {
+            return false;
+        }
+
+        foreach ([
+            'terabox.com', 'teraboxcdn.com', 'teraboxcdn.net', 'terabox.fun',
+            '1024terabox.com', '1024terabox.app', '1024tera.com', 'teraboxapp.com',
+            'terabox.app', 'dubox.com', 'duboxcdn.com', 'baidupcs.com',
+        ] as $suffix) {
+            if ($host === $suffix || str_ends_with($host, '.'.$suffix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function isUnexpectedErrorContentType(string $upstreamContentType, string $expectedMime): bool
+    {
+        $upstreamMime = strtolower(trim(explode(';', $upstreamContentType)[0]));
+        $expected = strtolower(trim(explode(';', $expectedMime)[0]));
+
+        if ($upstreamMime === '' || str_starts_with($expected, 'text/') || str_contains($expected, 'json') || str_contains($expected, 'mpegurl')) {
+            return false;
+        }
+
+        return in_array($upstreamMime, ['application/json', 'text/plain', 'text/html'], true);
+    }
+}
