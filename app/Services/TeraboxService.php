@@ -38,6 +38,8 @@ class TeraboxService
 
     private const SEGMENT_CACHE_PREFIX = 'terabox:hls:seg:';
 
+    private const RESOLVED_COOKIE_CACHE_PREFIX = 'terabox:resolve_cookie:';
+
     public function __construct(
         private CookiePoolService $cookiePool,
     ) {}
@@ -212,6 +214,11 @@ class TeraboxService
 
                 if ($cacheTtl > 0 && $usingPool && $this->hasDownloadableLink($result['files'])) {
                     Cache::put($cacheKey, $result, $cacheTtl);
+                    if ($cookie !== '') {
+                        Cache::put(self::RESOLVED_COOKIE_CACHE_PREFIX.$cacheKey, $cookie, $cacheTtl);
+                    }
+                } elseif ($usingPool && $cookie !== '') {
+                    Cache::put(self::RESOLVED_COOKIE_CACHE_PREFIX.$cacheKey, $cookie, max(60, $cacheTtl));
                 }
 
                 return $result;
@@ -274,7 +281,9 @@ class TeraboxService
     {
         try {
             $parsed = $this->parseShareUrl($url);
-            Cache::forget($this->shareCacheKey($parsed['surl'], $dir, $page, $limit, $pwd));
+            $cacheKey = $this->shareCacheKey($parsed['surl'], $dir, $page, $limit, $pwd);
+            Cache::forget($cacheKey);
+            Cache::forget(self::RESOLVED_COOKIE_CACHE_PREFIX.$cacheKey);
         } catch (\Throwable) {
             // Ignore malformed URLs when invalidating cache.
         }
@@ -332,11 +341,12 @@ class TeraboxService
             $target ??= $candidates[0];
         }
 
-        $activeCookie = $this->cookiePool->nextCookie($cookie) ?? '';
+        $resolvedOrigin = $this->originFromUrl((string) ($resolved['resolved_url'] ?? ''));
+        $activeCookie = $this->resolveActiveCookieForShare($url, $dir, $pwd, $cookie);
 
         if (empty($target['direct_url']) && ! empty($target['dlink'])) {
             $redirectBudget = 1;
-            $target['direct_url'] = $this->resolveDirectRedirect((string) $target['dlink'], $activeCookie, $redirectBudget);
+            $target['direct_url'] = $this->resolveDirectRedirect((string) $target['dlink'], $activeCookie, $redirectBudget, $resolvedOrigin);
         }
 
         if (empty($target['direct_url']) && empty($target['dlink']) && ! $bypassCache && ! empty($resolved['cached'])) {
@@ -357,7 +367,7 @@ class TeraboxService
             throw new TeraboxException('Resolved download host is not in the trusted TeraBox CDN allowlist.', 502, null, 'upstream_unexpected');
         }
 
-        $target['stream_headers'] = $this->buildStreamHeaders($activeCookie);
+        $target['stream_headers'] = $this->buildStreamHeaders($activeCookie, $resolvedOrigin);
         $target['share'] = $resolved['share'];
 
         return $target;
@@ -422,7 +432,7 @@ class TeraboxService
             default => 'M3U8_AUTO_720',
         };
 
-        $activeCookie = $this->cookiePool->nextCookie($cookie) ?? '';
+        $activeCookie = $this->resolveActiveCookieForShare($url, $dir, $pwd, $cookie);
         $baseUrl = (string) config('terabox.api_base_url', 'https://www.terabox.com');
         $query = array_filter([
             'app_id' => '250528',
@@ -468,7 +478,7 @@ class TeraboxService
         }
 
         $segmentEndpoint = $segmentBaseUrl ?? url('/api/segment');
-        $headers = $this->buildStreamHeaders($activeCookie);
+        $headers = $this->buildStreamHeaders($activeCookie, $succeededOrigin);
 
         return $this->rewriteM3u8Playlist($body, "{$succeededOrigin}/share/streaming", $headers, $segmentEndpoint, $apiKey);
     }
@@ -507,9 +517,11 @@ class TeraboxService
      *
      * @return array<string, string>
      */
-    public function buildStreamHeaders(?string $cookie = null): array
+    public function buildStreamHeaders(?string $cookie = null, ?string $origin = null): array
     {
-        $baseUrl = (string) config('terabox.api_base_url', 'https://www.terabox.com');
+        $baseUrl = rtrim($origin !== null && trim($origin) !== ''
+            ? trim($origin)
+            : (string) config('terabox.api_base_url', 'https://www.terabox.com'), '/');
         $headers = [
             'User-Agent' => $this->pickUserAgent(),
             'Referer' => "{$baseUrl}/",
@@ -523,6 +535,38 @@ class TeraboxService
         }
 
         return $headers;
+    }
+
+    private function resolveActiveCookieForShare(string $url, string $dir, ?string $pwd, ?string $customCookie): string
+    {
+        if ($customCookie !== null && trim($customCookie) !== '') {
+            return $this->cookiePool->normalizeCookie($customCookie);
+        }
+
+        try {
+            $parsed = $this->parseShareUrl($url);
+            $cacheKey = $this->shareCacheKey($parsed['surl'], $dir, 1, 100, $pwd);
+            $cachedCookie = Cache::get(self::RESOLVED_COOKIE_CACHE_PREFIX.$cacheKey);
+            if (is_string($cachedCookie) && $cachedCookie !== '') {
+                return $cachedCookie;
+            }
+        } catch (\Throwable) {
+            // Fall through to pool selection.
+        }
+
+        return $this->cookiePool->nextCookie(null) ?? '';
+    }
+
+    private function originFromUrl(string $url): ?string
+    {
+        $parts = parse_url($url);
+        if (! is_array($parts) || empty($parts['host'])) {
+            return null;
+        }
+
+        $scheme = strtolower((string) ($parts['scheme'] ?? 'https'));
+
+        return "{$scheme}://".strtolower((string) $parts['host']);
     }
 
     /**
@@ -1704,7 +1748,7 @@ class TeraboxService
         }
     }
 
-    private function resolveDirectRedirect(string $dlink, string $cookie, int &$budget): string
+    private function resolveDirectRedirect(string $dlink, string $cookie, int &$budget, ?string $refererOrigin = null): string
     {
         if ($dlink === '' || $budget <= 0 || $this->shouldUseCloudflareRelay()) {
             return $dlink;
@@ -1712,7 +1756,8 @@ class TeraboxService
 
         try {
             $this->consumeBudget($budget);
-            $response = $this->httpClient($cookie, (string) config('terabox.api_base_url'))
+            $referer = rtrim($refererOrigin !== null && $refererOrigin !== '' ? $refererOrigin : (string) config('terabox.api_base_url'), '/').'/';
+            $response = $this->httpClient($cookie, $referer)
                 ->withOptions(['allow_redirects' => false])
                 ->head($dlink);
 

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\StreamProxyService;
+use App\Services\TeraboxService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -253,5 +254,54 @@ class TeraboxApiTest extends TestCase
 
         // Unsigned / invalid segment token rejected with 403
         $this->get('/api/segment?token=bad.signature')->assertStatus(403);
+    }
+
+    public function test_download_reuses_resolved_cookie_and_mirror_origin_and_relay_allowlist(): void
+    {
+        config()->set('terabox.cookies', ['ndus=cookie_alpha_1111', 'ndus=cookie_beta_2222']);
+        config()->set('terabox.rotation_strategy', 'round_robin');
+        config()->set('terabox.cache_ttl', 300);
+
+        Http::fake([
+            'https://dm.terabox.app/sharing/link*' => Http::response('{"jsToken":"ABCDEF1234567890ABCDEF12"}', 200),
+            'https://dm.terabox.app/share/list*' => Http::response([
+                'errno' => 0,
+                'share_id' => 101,
+                'uk' => 202,
+                'sign' => 'sig',
+                'timestamp' => 1700000000,
+                'list' => [[
+                    'fs_id' => '303',
+                    'server_filename' => 'mirror.mp4',
+                    'size' => 4096,
+                    'isdir' => 0,
+                    'category' => 1,
+                    'dlink' => 'https://d.terabox.com/file/mirror',
+                ]],
+            ], 200),
+            'https://d.terabox.com/*' => Http::response('', 200),
+            '*' => Http::response([], 404),
+        ]);
+
+        /** @var TeraboxService $terabox */
+        $terabox = app(TeraboxService::class);
+        $file = $terabox->resolveFileForDownload('https://dm.terabox.app/sharing/link?surl=1mirrorTest');
+
+        $this->assertSame('lang=en; ndus=cookie_alpha_1111', $file['stream_headers']['Cookie'] ?? null);
+        $this->assertStringNotContainsString('cookie_beta_2222', (string) ($file['stream_headers']['Cookie'] ?? ''));
+        $this->assertSame('https://dm.terabox.app/', $file['stream_headers']['Referer'] ?? null);
+        $this->assertSame('https://dm.terabox.app', $file['stream_headers']['Origin'] ?? null);
+
+        // Default buildStreamHeaders still respects api_base_url
+        config()->set('terabox.api_base_url', 'https://www.terabox.com');
+        $defaultHeaders = $terabox->buildStreamHeaders('ndus=rawtoken');
+        $this->assertSame('https://www.terabox.com/', $defaultHeaders['Referer']);
+
+        /** @var StreamProxyService $proxy */
+        $proxy = app(StreamProxyService::class);
+        $this->assertTrue($proxy->shouldRelayHost('https://d0.baidupcs.com/file/abc'));
+        $this->assertTrue($proxy->shouldRelayHost('https://cdn.terabox.fun/video.mp4'));
+        $this->assertTrue($proxy->shouldRelayHost('https://d.1024terabox.app/video.mp4'));
+        $this->assertFalse($proxy->shouldRelayHost('https://evil.example.com/video.mp4'));
     }
 }

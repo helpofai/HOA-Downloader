@@ -218,6 +218,7 @@ class StreamProxyService
         $headersSent = false;
         $statusCode = 200;
         $upstreamHeaders = [];
+        $errorSnippet = '';
 
         $verifySsl = (bool) config('terabox.verify_ssl', true);
         $options = [
@@ -257,6 +258,7 @@ class StreamProxyService
                 &$headersSent,
                 &$statusCode,
                 &$upstreamHeaders,
+                &$errorSnippet,
                 $disposition,
                 $safeFilename,
                 $mimeType,
@@ -266,6 +268,9 @@ class StreamProxyService
                     || $this->isUnexpectedErrorContentType((string) ($upstreamHeaders['content-type'] ?? ''), $mimeType);
 
                 if ($isErrorPayload) {
+                    if (strlen($errorSnippet) < 4096) {
+                        $errorSnippet .= substr($chunk, 0, 4096 - strlen($errorSnippet));
+                    }
                     if ($suppressOn403Or410 && ($statusCode === 403 || $statusCode === 404 || $statusCode === 410 || $statusCode < 400)) {
                         $statusCode = 410;
                     }
@@ -318,7 +323,47 @@ class StreamProxyService
         }
 
         curl_exec($ch);
+        $curlErrno = curl_errno($ch);
+        $curlError = curl_error($ch);
         curl_close($ch);
+
+        $upstreamContentType = (string) ($upstreamHeaders['content-type'] ?? '');
+        $isErrorResponse = $curlErrno !== 0
+            || $statusCode >= 400
+            || $this->isUnexpectedErrorContentType($upstreamContentType, $mimeType);
+
+        if ($isErrorResponse && ! $headersSent && ! ($suppressOn403Or410 && ($statusCode === 403 || $statusCode === 404 || $statusCode === 410))) {
+            if (! headers_sent()) {
+                $httpStatus = $statusCode >= 400 ? $statusCode : 502;
+                http_response_code($httpStatus);
+                header('Content-Type: application/json');
+                header('Cache-Control: private, no-store');
+                if ($headOnly) {
+                    return $httpStatus;
+                }
+
+                $detail = $curlError !== ''
+                    ? $curlError
+                    : trim(preg_replace('/\s+/', ' ', strip_tags($errorSnippet)) ?? '');
+                if (strlen($detail) > 400) {
+                    $detail = substr($detail, 0, 400);
+                }
+
+                echo json_encode([
+                    'success' => false,
+                    'status' => 'error',
+                    'error_code' => 'upstream_stream_failed',
+                    'error' => $detail !== ''
+                        ? "Upstream stream failed (HTTP {$httpStatus}): {$detail}"
+                        : "Upstream stream failed (HTTP {$httpStatus}).",
+                    'upstream_status' => $statusCode,
+                    'upstream_content_type' => $upstreamContentType !== '' ? $upstreamContentType : null,
+                ]);
+                flush();
+            }
+
+            return $statusCode >= 400 ? $statusCode : 502;
+        }
 
         if ($headOnly && ! $headersSent && ! ($suppressOn403Or410 && ($statusCode === 403 || $statusCode === 410))) {
             if (! headers_sent()) {
@@ -401,19 +446,27 @@ class StreamProxyService
         ];
     }
 
-    private function shouldRelayHost(string $url): bool
+    public function shouldRelayHost(string $url): bool
     {
         $host = strtolower((string) parse_url($url, PHP_URL_HOST));
         if ($host === '') {
             return false;
         }
 
-        foreach ([
-            'terabox.com', 'teraboxcdn.com', 'teraboxcdn.net', 'terabox.fun',
-            '1024terabox.com', '1024terabox.app', '1024tera.com', 'teraboxapp.com',
-            'terabox.app', 'dubox.com', 'duboxcdn.com', 'baidupcs.com',
-        ] as $suffix) {
-            if ($host === $suffix || str_ends_with($host, '.'.$suffix)) {
+        $suffixes = array_unique(array_merge(
+            [
+                'terabox.com', 'teraboxcdn.com', 'teraboxcdn.net', 'terabox.fun',
+                '1024terabox.com', '1024terabox.app', '1024tera.com', 'teraboxapp.com',
+                'terabox.app', 'dubox.com', 'duboxcdn.com', 'baidupcs.com',
+                'nephobox.com', 'mirrobox.com', 'freeterabox.com', '4funbox.com',
+                'gibibox.com', 'terasharelink.com', 'terasharefile.com', 'terafileshare.com',
+            ],
+            array_map('strtolower', (array) config('terabox.supported_domains', [])),
+        ));
+
+        foreach ($suffixes as $suffix) {
+            $suffix = trim((string) $suffix);
+            if ($suffix !== '' && ($host === $suffix || str_ends_with($host, '.'.$suffix))) {
                 return true;
             }
         }
