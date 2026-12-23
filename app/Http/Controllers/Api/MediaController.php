@@ -8,6 +8,7 @@ use App\Models\MediaActivity;
 use App\Services\FfmpegService;
 use App\Services\HumanVerificationService;
 use App\Services\MediaExtractorService;
+use App\Services\PlayerEmbedService;
 use App\Services\StreamProxyService;
 use App\Services\TeraboxService;
 use Illuminate\Http\JsonResponse;
@@ -88,7 +89,7 @@ class MediaController extends Controller
         $request->merge(['url' => $shareUrl]);
         $validated = $request->validate([
             'url' => ['required', 'string', 'max:2048'],
-            'platform' => ['nullable', 'in:auto,terabox,youtube,facebook,instagram,tiktok,twitter'],
+            'platform' => ['nullable', 'in:auto,terabox,youtube,facebook,instagram,tiktok,twitter,xhamster'],
             'dir' => ['nullable', 'string', 'max:512'],
             'pwd' => ['nullable', 'string', 'max:32'],
             'password' => ['nullable', 'string', 'max:32'],
@@ -205,6 +206,33 @@ class MediaController extends Controller
                 return $q;
             }
 
+            if (($q['source_type'] ?? '') === 'xhamster_hls' && ! empty($q['url'])) {
+                $xhId = Str::random(24);
+                Cache::put('terabox:xh:tok:'.$xhId, [
+                    'url' => (string) $q['url'],
+                    'is_hls' => true,
+                    'filename' => "{$safeBase}_{$q['quality']}.{$q['format']}",
+                    'mime_type' => 'application/vnd.apple.mpegurl',
+                    'referer' => $result['url'],
+                    'user_id' => $userId,
+                    'platform' => 'xhamster',
+                    'platform_label' => 'xHamster',
+                    'title' => (string) ($result['metadata']['title'] ?? $safeBase),
+                    'thumbnail' => $result['metadata']['thumbnail'] ?? null,
+                    'quality' => (string) ($q['quality'] ?? '720p'),
+                    'format' => 'm3u8',
+                    'size_formatted' => $q['size_formatted'] ?? null,
+                ], 3600);
+                $xhSig = hash_hmac('sha256', $xhId, (string) config('app.key'));
+                $xhParams = http_build_query(array_filter(['token' => "{$xhId}.{$xhSig}", 'api_key' => $apiKey]));
+                $q['hls_url'] = url('/api/xhamster/hls').'?'.$xhParams;
+                $q['stream_url'] = $q['hls_url'];
+                $q['download_url'] = url('/api/xhamster/download').'?'.$xhParams;
+                unset($q['url']);
+
+                return $q;
+            }
+
             if (! empty($q['url'])) {
                 $token = $this->mintMediaToken([
                     'url' => (string) $q['url'],
@@ -231,17 +259,21 @@ class MediaController extends Controller
         }, $result['video_qualities']);
 
         $primarySourceDownloadUrl = null;
+        $primaryAudioSourceUrl = null;
         foreach ($result['video_qualities'] as $vq) {
             if (! empty($vq['download_url']) && ($vq['source_type'] ?? '') !== 'terabox_hls') {
-                $primarySourceDownloadUrl = (string) $vq['download_url'];
-                break;
+                $primarySourceDownloadUrl ??= (string) $vq['download_url'];
+                if (! empty($vq['has_audio']) && $primaryAudioSourceUrl === null) {
+                    $primaryAudioSourceUrl = (string) $vq['download_url'];
+                }
             }
         }
+        $primaryAudioSourceUrl ??= $primarySourceDownloadUrl;
         $primaryFsId = $result['platform'] === 'terabox'
             ? (string) ($result['files'][0]['fs_id'] ?? '')
             : '';
 
-        $result['audio_formats'] = array_map(function (array $a) use ($apiKey, $safeBase, $result, $userId, $primarySourceDownloadUrl, $primaryFsId, $validated, $pwd): array {
+        $result['audio_formats'] = array_map(function (array $a) use ($apiKey, $safeBase, $result, $userId, $primaryAudioSourceUrl, $primaryFsId, $validated, $pwd): array {
             if (! empty($a['url']) && empty($a['requires_ffmpeg'])) {
                 $token = $this->mintMediaToken([
                     'url' => (string) $a['url'],
@@ -283,9 +315,9 @@ class MediaController extends Controller
                 ]);
                 $params = http_build_query(array_filter(['token' => $token, 'api_key' => $apiKey]));
                 $a['download_url'] = url('/api/media/transcode').'?'.$params;
-            } elseif (! empty($a['requires_ffmpeg']) && ! empty($a['available']) && ($a['transcode_mode'] ?? '') === 'browser_wasm' && $primarySourceDownloadUrl !== null) {
+            } elseif (! empty($a['requires_ffmpeg']) && ! empty($a['available']) && ($a['transcode_mode'] ?? '') === 'browser_wasm' && $primaryAudioSourceUrl !== null) {
                 $a['download_url'] = null;
-                $a['source_download_url'] = $primarySourceDownloadUrl;
+                $a['source_download_url'] = $primaryAudioSourceUrl;
                 $a['target_format'] = (string) ($a['format'] ?? 'mp3');
                 $a['filename'] = "{$safeBase}_{$a['bitrate']}.{$a['format']}";
             } else {
@@ -332,6 +364,13 @@ class MediaController extends Controller
             }, $result['video_containers']);
         }
 
+        $result['player'] = app(PlayerEmbedService::class)->mintFromMediaQualities(
+            title: $title,
+            qualities: $result['video_qualities'],
+            platformLabel: (string) ($result['platform_label'] ?? ucfirst((string) $result['platform'])),
+            poster: $result['metadata']['thumbnail'] ?? null,
+        );
+
         MediaActivity::recordSafe([
             'user_id' => $userId,
             'platform' => $result['platform'],
@@ -377,6 +416,7 @@ class MediaController extends Controller
         ]);
 
         $userId = $request->user()?->id;
+
         MediaActivity::recordSafe([
             ...$validated,
             'user_id' => $userId,

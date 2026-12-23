@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DeveloperPortalController;
+use App\Http\Controllers\PlayerController;
 use App\Models\MediaActivity;
 use App\Services\CookiePoolService;
 use App\Services\HumanVerificationService;
@@ -33,6 +34,61 @@ Route::get('/', function (
 })->name('home');
 
 Route::view('/welcome', 'welcome')->name('welcome');
+
+Route::get('/facebook', function (
+    Request $request,
+    MediaExtractorService $mediaExtractor,
+    HumanVerificationService $humanVerify
+) {
+    $user = $request->user();
+    $requireHuman = (bool) config('terabox.require_guest_human_verify', true) && $user === null;
+
+    return view('facebook.index', [
+        'apiKeyRequired' => (bool) config('terabox.require_api_key', false),
+        'ffmpegStatus' => $mediaExtractor->ffmpegStatus(),
+        'requireHumanVerify' => $requireHuman,
+        'humanChallenge' => $requireHuman ? $humanVerify->issueChallenge() : null,
+    ]);
+})->name('facebook.index');
+
+Route::get('/xhamster', function (
+    Request $request,
+    MediaExtractorService $mediaExtractor,
+    HumanVerificationService $humanVerify
+) {
+    $user = $request->user();
+    $requireHuman = (bool) config('terabox.require_guest_human_verify', true) && $user === null;
+
+    return view('xhamster.xhamster', [
+        'apiKeyRequired' => (bool) config('terabox.require_api_key', false),
+        'ffmpegStatus' => $mediaExtractor->ffmpegStatus(),
+        'requireHumanVerify' => $requireHuman,
+        'humanChallenge' => $requireHuman ? $humanVerify->issueChallenge() : null,
+    ]);
+})->name('xhamster.index');
+
+Route::get('/player', [PlayerController::class, 'show'])->name('player.show');
+Route::get('/embed', [PlayerController::class, 'show'])->name('player.embed');
+
+Route::get('/docs', function () {
+    return view('docs.api', [
+        'apiKeyRequired' => (bool) config('terabox.require_api_key', false),
+        'allowCustomCookie' => (bool) config('terabox.allow_custom_cookie', true),
+        'rateLimitPerMinute' => (int) config('terabox.rate_limit_per_minute', 60),
+        'defaultDailyQuota' => (int) config('terabox.default_app_daily_quota', 1000),
+        'facebookEnabled' => (bool) config('terabox.facebook.enabled', true),
+        'facebookReelsEnabled' => (bool) config('terabox.facebook.enable_reels', true),
+        'facebookRequireApiKey' => (bool) config('terabox.facebook.require_api_key', false),
+        'facebookRateLimit' => (int) config('terabox.facebook.rate_limit_per_minute', 60),
+        'facebookAllowedHosts' => (array) config('terabox.facebook.allowed_hosts', []),
+        'xhamsterEnabled' => (bool) config('terabox.xhamster.enabled', true),
+        'xhamsterHlsEnabled' => (bool) config('terabox.xhamster.enable_hls', true),
+        'xhamsterRequireApiKey' => (bool) config('terabox.xhamster.require_api_key', false),
+        'xhamsterRateLimit' => (int) config('terabox.xhamster.rate_limit_per_minute', 60),
+        'xhamsterAllowedHosts' => (array) config('terabox.xhamster.allowed_hosts', []),
+    ]);
+})->name('docs');
+Route::get('/api-docs', fn () => redirect()->route('docs'))->name('api.docs');
 
 // User Authentication Routes
 Route::get('/login', [AuthController::class, 'showLogin'])->name('auth.login');
@@ -105,12 +161,26 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::post('/settings/password', [AdminController::class, 'changePassword'])->name('settings.password');
         Route::post('/test-share', [AdminController::class, 'testShare'])->name('test_share');
 
-        // Multi-domain & mirror management
+        // Multi-domain & mirror management (auto-syncs cloudflare-worker/relay.js)
         Route::post('/domains', [AdminController::class, 'addDomain'])->name('domains.add');
         Route::post('/domains/delete', [AdminController::class, 'deleteDomain'])->name('domains.delete');
         Route::post('/domains/reset', [AdminController::class, 'resetDomains'])->name('domains.reset');
+        Route::post('/platform-domains', [AdminController::class, 'addPlatformDomain'])->name('platform_domains.add');
+        Route::post('/platform-domains/delete', [AdminController::class, 'deletePlatformDomain'])->name('platform_domains.delete');
+        Route::post('/platform-domains/reset', [AdminController::class, 'resetPlatformDomains'])->name('platform_domains.reset');
+        Route::post('/relay/sync', [AdminController::class, 'syncRelayWorker'])->name('relay.sync');
         Route::post('/mirrors', [AdminController::class, 'addMirror'])->name('mirrors.add');
         Route::post('/mirrors/delete', [AdminController::class, 'deleteMirror'])->name('mirrors.delete');
         Route::post('/mirrors/reset', [AdminController::class, 'resetMirrors'])->name('mirrors.reset');
+
+        // Facebook Video & Reels API Control
+        Route::post('/facebook/settings', [AdminController::class, 'saveFacebookSettings'])->name('facebook.settings');
+        Route::post('/facebook/reset', [AdminController::class, 'resetFacebookSettings'])->name('facebook.reset');
+        Route::post('/facebook/test', [AdminController::class, 'testFacebookUrl'])->name('facebook.test');
+
+        // xHamster Hybrid Video & HLS API Control
+        Route::post('/xhamster/settings', [AdminController::class, 'saveXhamsterSettings'])->name('xhamster.settings');
+        Route::post('/xhamster/reset', [AdminController::class, 'resetXhamsterSettings'])->name('xhamster.reset');
+        Route::post('/xhamster/test', [AdminController::class, 'testXhamsterUrl'])->name('xhamster.test');
     });
 });

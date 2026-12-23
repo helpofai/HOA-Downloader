@@ -34,6 +34,20 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute($perMinute)->by((string) $key);
         });
 
+        RateLimiter::for('facebook-api', function (Request $request): Limit {
+            $perMinute = max(1, (int) config('terabox.facebook.rate_limit_per_minute', 60));
+            $key = $request->header('X-API-Key') ?: $request->ip();
+
+            return Limit::perMinute($perMinute)->by('fb|'.(string) $key);
+        });
+
+        RateLimiter::for('xhamster-api', function (Request $request): Limit {
+            $perMinute = max(1, (int) config('terabox.xhamster.rate_limit_per_minute', 60));
+            $key = $request->header('X-API-Key') ?: $request->ip();
+
+            return Limit::perMinute($perMinute)->by('xh|'.(string) $key);
+        });
+
         RateLimiter::for('auth-login', function (Request $request): Limit {
             $email = strtolower((string) $request->input('email', ''));
 

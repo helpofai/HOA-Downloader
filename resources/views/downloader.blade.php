@@ -146,23 +146,51 @@
         .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
         .topbar {
             display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
-            padding: 14px 28px; border-bottom: 1px solid var(--border);
-            background: rgba(9, 14, 27, 0.78); backdrop-filter: blur(12px);
+            padding: 12px 24px; border-bottom: 1px solid var(--border);
+            background: rgba(9, 14, 27, 0.84); backdrop-filter: blur(12px);
             position: sticky; top: 0; z-index: 20;
         }
-        .topbar-left { display: flex; align-items: center; gap: 12px; }
+        .topbar-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+        .brand-link { text-decoration: none; color: inherit; display: flex; align-items: center; gap: 10px; min-width: 0; }
         .mobile-menu-btn {
             display: none; background: var(--surface-2); border: 1px solid var(--border);
             color: var(--text); border-radius: 9px; padding: 7px 11px; cursor: pointer;
         }
-        .brand-title { margin: 0; font-size: 1.12rem; font-weight: 700; letter-spacing: -0.01em; }
-        .brand-sub { color: var(--muted); font-size: 0.78rem; }
-        .topbar-right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .brand-title { margin: 0; font-size: 1.08rem; font-weight: 800; letter-spacing: -0.01em; }
+        .brand-sub { color: var(--muted); font-size: 0.76rem; }
+        .topbar-right { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: flex-end; }
+        .topbar-status-group { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
         .status-chip {
-            display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px;
-            font-size: 0.75rem; font-weight: 600; background: var(--surface-solid);
-            border: 1px solid var(--border); color: var(--muted);
+            display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px;
+            font-size: 0.74rem; font-weight: 600; background: var(--surface-solid);
+            border: 1px solid var(--border); color: var(--muted); text-decoration: none;
         }
+        .header-auth-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+        .user-chip {
+            display: inline-flex; align-items: center; gap: 7px;
+            padding: 4px 10px 4px 5px; border-radius: 999px;
+            background: var(--surface-2); border: 1px solid var(--border-strong);
+            font-size: 0.78rem; font-weight: 600; color: var(--text); text-decoration: none;
+        }
+        .user-avatar {
+            width: 24px; height: 24px; border-radius: 50%;
+            background: linear-gradient(135deg, var(--accent), var(--ok));
+            display: inline-flex; align-items: center; justify-content: center;
+            font-size: 0.72rem; font-weight: 800; color: #fff;
+        }
+        .header-btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+            padding: 6px 12px; border-radius: 9px; font-size: 0.8rem; font-weight: 600;
+            text-decoration: none; border: 1px solid var(--border);
+            background: var(--surface-2); color: var(--text); cursor: pointer;
+            line-height: 1.2; min-height: 34px;
+        }
+        .header-btn:hover { background: var(--surface-3); border-color: var(--border-strong); filter: none; }
+        .header-btn-primary {
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            border-color: transparent; color: #fff;
+        }
+        .header-btn-primary:hover { filter: brightness(1.08); background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
         .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
         .dot.warn { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
 
@@ -371,13 +399,103 @@
 
         .player-meta-grid {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-            gap: 20px;
+            grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+            gap: 22px;
             align-items: start;
         }
-        .player-wrap { display: none; }
-        .player-wrap.active { display: block; }
-        .player-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+        .player-stage-card {
+            background: rgba(8, 13, 26, 0.72);
+            border: 1px solid rgba(96, 165, 250, 0.2);
+            border-radius: 14px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            min-width: 0;
+        }
+        .player-wrap { display: none; flex-direction: column; gap: 10px; }
+        .player-wrap.active { display: flex; }
+        .player-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--border);
+            flex-wrap: wrap;
+        }
+        .player-title-wrap { min-width: 0; flex: 1; display: flex; align-items: center; gap: 8px; }
+        .player-title-text { font-weight: 700; font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .player-idle-banner {
+            position: relative;
+            aspect-ratio: 16 / 9;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid var(--border);
+            background: radial-gradient(600px 260px at 70% 20%, rgba(59, 130, 246, 0.22), transparent 60%), #050a16;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+        .player-idle-banner.hidden { display: none; }
+        .player-idle-banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.55; transition: transform 0.35s ease, opacity 0.25s ease; }
+        .player-idle-banner:hover img { transform: scale(1.03); opacity: 0.72; }
+        .player-idle-overlay {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            text-align: center;
+            padding: 16px;
+        }
+        .player-idle-play {
+            width: 64px; height: 64px; border-radius: 999px;
+            background: linear-gradient(135deg, rgba(59, 130, 246, 0.95), rgba(16, 185, 129, 0.95));
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            color: #fff; display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 12px 32px rgba(37, 99, 235, 0.45);
+            transition: transform 0.18s ease;
+        }
+        .player-idle-banner:hover .player-idle-play { transform: scale(1.08); }
+        .player-idle-caption { font-size: 0.8rem; font-weight: 700; color: #f1f5f9; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85); }
+        .meta-inspector-col {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            min-width: 0;
+        }
+        .embed-share-box {
+            display: none;
+            background: rgba(15, 23, 42, 0.82);
+            border: 1px solid rgba(99, 102, 241, 0.34);
+            border-radius: 12px;
+            padding: 11px 12px;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .embed-share-box.active { display: flex; }
+        .embed-share-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+        .embed-share-code {
+            width: 100%;
+            background: #050914;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 7px 9px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.72rem;
+            color: #93c5fd;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .player-features-strip {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
         video { width: 100%; max-height: 360px; border-radius: 12px; background: #000; border: 1px solid var(--border); }
 
         .meta-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 12px; }
@@ -634,6 +752,48 @@
         }
         .dlm-item.is-done .dlm-progress-fill { background: linear-gradient(90deg, #10b981, #34d399); }
         .dlm-item.is-error .dlm-progress-fill { background: linear-gradient(90deg, #ef4444, #f87171); }
+        .dlm-ffmpeg-wrap {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            padding: 6px 8px;
+            border-radius: 8px;
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(168, 85, 247, 0.28);
+        }
+        .dlm-ffmpeg-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 0.72rem;
+            color: #d8b4fe;
+        }
+        .dlm-ffmpeg-track {
+            width: 100%;
+            height: 7px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.95);
+            border: 1px solid rgba(168, 85, 247, 0.28);
+            overflow: hidden;
+        }
+        .dlm-ffmpeg-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #f59e0b, #a855f7, #ec4899);
+            transition: width 0.16s ease-out;
+        }
+        .dlm-ffmpeg-fill.indeterminate {
+            width: 38%;
+            animation: dlmIndet 1.25s ease-in-out infinite;
+        }
+        .dlm-item.is-done .dlm-ffmpeg-fill {
+            background: linear-gradient(90deg, #10b981, #34d399);
+        }
+        .dlm-item.is-error .dlm-ffmpeg-fill {
+            background: linear-gradient(90deg, #ef4444, #f87171);
+        }
         @keyframes dlmIndet {
             0% { transform: translateX(-100%); }
             100% { transform: translateX(300%); }
@@ -699,13 +859,27 @@
             .brand-sub { display: none; }
             .topbar-right {
                 width: 100%;
+                flex-direction: column;
+                align-items: stretch;
+                gap: 8px;
+            }
+            .topbar-status-group {
+                display: flex;
                 flex-wrap: nowrap;
                 overflow-x: auto;
                 scrollbar-width: none;
+                gap: 6px;
                 padding-bottom: 2px;
             }
-            .topbar-right::-webkit-scrollbar { display: none; }
+            .topbar-status-group::-webkit-scrollbar { display: none; }
             .status-chip { flex: 0 0 auto; font-size: 0.72rem; padding: 4px 9px; }
+            .header-auth-bar {
+                width: 100%;
+                justify-content: flex-start;
+                flex-wrap: wrap;
+                gap: 6px;
+            }
+            .header-btn { min-height: 36px; padding: 6px 11px; font-size: 0.78rem; }
             .card, .dl-col { padding: 14px; border-radius: 13px; }
             .hero-heading { font-size: 1.24rem; }
             .hero-desc { font-size: 0.84rem; margin-bottom: 10px; }
@@ -798,6 +972,12 @@
                         <span class="plat-left"><span class="plat-badge">ADM</span><span class="sb-label">Admin Dashboard</span></span>
                     </a>
                 @endif
+                <form method="POST" action="{{ route('auth.logout') }}">
+                    @csrf
+                    <button type="submit" class="plat-btn">
+                        <span class="plat-left"><span class="plat-badge">OUT</span><span class="sb-label">Log Out</span></span>
+                    </button>
+                </form>
             @else
                 <a href="{{ route('auth.login') }}" class="plat-btn">
                     <span class="plat-left"><span class="plat-badge">IN</span><span class="sb-label">Sign In</span></span>
@@ -815,27 +995,53 @@
     {{-- Main Area --}}
     <div class="main">
         <header class="topbar">
-            <div class="topbar-left">
+            <div class="topbar-left" style="flex-wrap:wrap; flex:1; min-width:0;">
                 <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu" aria-expanded="false">&#9776;</button>
-                <div>
-                    <div class="brand-title">{{ config('app.name', 'HOA Downloader') }}</div>
-                    <div class="brand-sub">{{ config('app.description') }}</div>
+                <div class="topbar-status-group">
+                    <span class="status-chip" id="activePlatformBadge">Platform: Auto Detect</span>
+                    <span class="status-chip" id="cookieBadge">
+                        <span class="dot {{ ($cookieStatus['healthy'] ?? 0) > 0 ? '' : 'warn' }}"></span>
+                        Cookies: {{ $cookieStatus['healthy'] ?? 0 }}/{{ $cookieStatus['total'] ?? 0 }}
+                    </span>
+                    <span class="status-chip">
+                        <span class="dot {{ $apiKeyRequired ? 'warn' : '' }}"></span>
+                        API Auth: {{ $apiKeyRequired ? 'Required' : 'Open' }}
+                    </span>
+                    <button type="button" class="status-chip" id="openDownloadManagerBtn" style="cursor:pointer; display:none;" title="Open Download Manager">
+                        <span class="dot"></span>
+                        Downloads: <strong id="topbarDlCount">0</strong>
+                    </button>
                 </div>
             </div>
             <div class="topbar-right">
-                <span class="status-chip" id="activePlatformBadge">Platform: Auto Detect</span>
-                <span class="status-chip" id="cookieBadge">
-                    <span class="dot {{ ($cookieStatus['healthy'] ?? 0) > 0 ? '' : 'warn' }}"></span>
-                    Cookies: {{ $cookieStatus['healthy'] ?? 0 }}/{{ $cookieStatus['total'] ?? 0 }}
-                </span>
-                <span class="status-chip">
-                    <span class="dot {{ $apiKeyRequired ? 'warn' : '' }}"></span>
-                    API Auth: {{ $apiKeyRequired ? 'Required' : 'Open' }}
-                </span>
-                <button type="button" class="status-chip" id="openDownloadManagerBtn" style="cursor:pointer; display:none;" title="Open Download Manager">
-                    <span class="dot"></span>
-                    Downloads: <strong id="topbarDlCount">0</strong>
-                </button>
+                <nav class="header-auth-bar" aria-label="Account and Header Actions">
+                    <a href="{{ route('facebook.index') }}" class="header-btn">FB Reels</a>
+                    <a href="{{ route('xhamster.index') }}" class="header-btn">xHamster</a>
+                    <a href="{{ route('welcome') }}" class="header-btn">Guide</a>
+                    <a href="{{ route('docs') }}" class="header-btn">API Docs</a>
+                    @auth
+                        <span class="user-chip" title="{{ auth()->user()->email }}">
+                            <span class="user-avatar" aria-hidden="true">{{ strtoupper(substr((string) auth()->user()->name, 0, 1)) }}</span>
+                            <span>{{ auth()->user()->name }}</span>
+                        </span>
+                        @if (auth()->user()->isActive())
+                            <a href="{{ route('portal.index') }}" class="header-btn header-btn-primary">My Account</a>
+                            <a href="{{ route('portal.index') }}#history" class="header-btn">History</a>
+                        @else
+                            <a href="{{ route('auth.pending') }}" class="header-btn">Account Pending</a>
+                        @endif
+                        @if (auth()->user()->isAdmin())
+                            <a href="{{ route('admin.dashboard') }}" class="header-btn">Admin</a>
+                        @endif
+                        <form method="POST" action="{{ route('auth.logout') }}" style="display:inline-flex; margin:0;">
+                            @csrf
+                            <button type="submit" class="header-btn">Log Out</button>
+                        </form>
+                    @else
+                        <a href="{{ route('auth.login') }}" class="header-btn">Sign In</a>
+                        <a href="{{ route('auth.register') }}" class="header-btn header-btn-primary">Register Free</a>
+                    @endauth
+                </nav>
             </div>
         </header>
 
@@ -974,13 +1180,16 @@
 
             {{-- ROW 2: Resolved Player, Metadata & List-Wise 3-Column Download Section --}}
             <div class="studio-section" id="studioSection">
-                {{-- Top 2-Column: Video Player + Metadata Inspector --}}
+                {{-- Top 2-Column: Pro Video Player + Metadata & Embed Inspector --}}
                 <div class="card">
                     <div class="player-meta-grid">
-                        <div>
+                        <div class="player-stage-card">
                             <div class="player-wrap" id="playerWrap">
                                 <div class="player-header">
-                                    <div style="font-weight:600; font-size:0.93rem; word-break:break-all;" id="playerTitle">Video Player</div>
+                                    <div class="player-title-wrap">
+                                        <span class="pill ok">PRO PLAYER</span>
+                                        <div class="player-title-text" id="playerTitle">Video Player</div>
+                                    </div>
                                     <div class="dl-row-actions">
                                         <a href="#" id="playerDownloadBtn" class="btn btn-success btn-sm btn-dl" rel="noopener">
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -989,8 +1198,29 @@
                                         <button type="button" id="closePlayerBtn" class="btn btn-secondary btn-sm">Close</button>
                                     </div>
                                 </div>
-                                <video id="videoPlayer" controls playsinline preload="metadata"></video>
+                                <div id="hoaPlayerContainer"></div>
                             </div>
+
+                            <div class="player-idle-banner" id="playerIdleBanner" role="button" tabindex="0" aria-label="Play video preview">
+                                <img id="playerIdleImg" alt="" style="display:none;" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+                                <div class="player-idle-overlay">
+                                    <div class="player-idle-play" aria-hidden="true">
+                                        <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                                    </div>
+                                    <div class="player-idle-caption">Click to Play in Pro HLS / MP4 Player</div>
+                                </div>
+                            </div>
+
+                            <div class="player-features-strip">
+                                <span class="pill ok">HLS.js Adaptive</span>
+                                <span class="pill">Quality Switcher</span>
+                                <span class="pill">0.5x – 2x Speed</span>
+                                <span class="pill">PiP &amp; Fullscreen</span>
+                                <span class="pill">Keyboard Shortcuts</span>
+                            </div>
+                        </div>
+
+                        <div class="meta-inspector-col">
                             <div id="playerPlaceholder" class="meta-head" style="margin-bottom:0;">
                                 <div id="metaThumbWrap"></div>
                                 <div style="min-width:0; flex:1;">
@@ -999,9 +1229,20 @@
                                     <div class="muted" id="metaDesc"></div>
                                 </div>
                             </div>
-                        </div>
 
-                        <div class="meta-kv" id="metaKv"></div>
+                            <div class="meta-kv" id="metaKv"></div>
+
+                            <div class="embed-share-box" id="embedShareBox">
+                                <div class="embed-share-head">
+                                    <strong style="font-size:0.8rem; color:#c7d2fe;">Developer Embed Player (<code>&lt;iframe&gt;</code>)</strong>
+                                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                        <button type="button" class="btn btn-secondary btn-sm" id="copyEmbedBtn">Copy Iframe</button>
+                                        <a href="#" id="openEmbedLink" target="_blank" rel="noopener" class="btn btn-sm">Open Player</a>
+                                    </div>
+                                </div>
+                                <div class="embed-share-code" id="embedIframePreview"></div>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -1100,6 +1341,7 @@
                         <div class="plat-support-row"><span><strong>TeraBox</strong> (all mirrors + dm.terabox.app)</span><span class="pill ok">3-Strategy + HLS</span></div>
                         <div class="plat-support-row"><span><strong>YouTube</strong> (watch, shorts, live)</span><span class="pill ok">240p–8K + M4A</span></div>
                         <div class="plat-support-row"><span><strong>Facebook</strong> (watch, reels)</span><span class="pill ok">HD / SD MP4</span></div>
+                        <div class="plat-support-row"><span><strong>xHamster</strong> (mirrors + embed)</span><span class="pill ok">MP4 + HLS</span></div>
                         <div class="plat-support-row"><span><strong>Instagram / TikTok / X</strong></span><span class="pill ok">Public MP4</span></div>
                     </div>
                 </div>
@@ -1160,6 +1402,7 @@ GET {{ url('/api/openapi.json') }}</pre>
     </div>
 </div>
 
+<script src="/js/hoa-player.js"></script>
 <script>
 (() => {
     const sidebar = document.getElementById('landingSidebar');
@@ -1209,10 +1452,57 @@ GET {{ url('/api/openapi.json') }}</pre>
     const fileList = document.getElementById('fileList');
 
     const playerWrap = document.getElementById('playerWrap');
-    const videoPlayer = document.getElementById('videoPlayer');
+    const hoaPlayerContainer = document.getElementById('hoaPlayerContainer');
+    const playerIdleBanner = document.getElementById('playerIdleBanner');
+    const playerIdleImg = document.getElementById('playerIdleImg');
     const playerTitle = document.getElementById('playerTitle');
     const playerDownloadBtn = document.getElementById('playerDownloadBtn');
     const closePlayerBtn = document.getElementById('closePlayerBtn');
+    const embedShareBox = document.getElementById('embedShareBox');
+    const embedIframePreview = document.getElementById('embedIframePreview');
+    const copyEmbedBtn = document.getElementById('copyEmbedBtn');
+    const openEmbedLink = document.getElementById('openEmbedLink');
+    let proPlayer = null;
+    let activeEmbedHtml = '';
+
+    function getProPlayer() {
+        if (!proPlayer && hoaPlayerContainer && typeof window.HoaProPlayer === 'function') {
+            proPlayer = new window.HoaProPlayer(hoaPlayerContainer, {
+                onDownload: (activeItem) => {
+                    if (!activeItem) return;
+                    const dlTarget = appendCustomParams(activeItem.download_url || activeItem.stream_url || '');
+                    const baseName = currentData?.metadata?.title || playerTitle.textContent || 'video';
+                    const qLabel = activeItem.quality || 'original';
+                    const isXhHls = activeItem.source_type === 'xhamster_hls';
+                    const isWasmRemux = isXhHls && !currentData?.ffmpeg_status?.server_ready && Boolean(currentData?.ffmpeg_status?.browser_wasm_ready);
+                    if (isWasmRemux) {
+                        startManagedTranscodeDownload({
+                            sourceUrl: dlTarget,
+                            title: baseName,
+                            filename: sanitizeDownloadFilename(`${baseName}_${qLabel}`, 'mp4'),
+                            quality: qLabel,
+                            format: 'mp4',
+                            sizeBytes: activeItem.size_bytes || 0,
+                            sizeFormatted: activeItem.size_formatted || '',
+                            button: playerDownloadBtn,
+                        });
+                    } else if (dlTarget) {
+                        startManagedDownload({
+                            url: dlTarget,
+                            title: baseName,
+                            filename: sanitizeDownloadFilename(`${baseName}_${qLabel}`, activeItem.format || 'mp4'),
+                            quality: qLabel,
+                            format: activeItem.format || 'mp4',
+                            sizeBytes: activeItem.size_bytes || 0,
+                            sizeFormatted: activeItem.size_formatted || '',
+                            button: playerDownloadBtn,
+                        });
+                    }
+                },
+            });
+        }
+        return proPlayer;
+    }
 
     const platformCardsGrid = document.getElementById('platformCardsGrid');
     const platformDrawer = document.getElementById('platformDrawer');
@@ -1340,11 +1630,48 @@ GET {{ url('/api/openapi.json') }}</pre>
     optionsToggle.addEventListener('click', () => optionsGrid.classList.toggle('open'));
 
     closePlayerBtn.addEventListener('click', () => {
-        videoPlayer.pause();
-        videoPlayer.removeAttribute('src');
-        videoPlayer.load();
+        if (proPlayer) proPlayer.stop();
         playerWrap.classList.remove('active');
+        if (playerIdleBanner) playerIdleBanner.classList.remove('hidden');
     });
+
+    if (playerIdleBanner) {
+        const launchFirstPlayable = () => {
+            if (!currentData) return;
+            const list = (currentData.video_qualities || []).filter((q) => q && (q.stream_url || q.hls_url));
+            if (list.length > 0) {
+                const first = list[0];
+                playStream(
+                    currentData.metadata?.title || 'Video',
+                    appendCustomParams(first.hls_url || first.stream_url),
+                    appendCustomParams(first.download_url || first.stream_url),
+                    currentData.metadata?.thumbnail,
+                    first.quality || 'original',
+                    first.format || 'mp4',
+                    first.size_bytes || 0,
+                    first.size_formatted || ''
+                );
+            }
+        };
+        playerIdleBanner.addEventListener('click', launchFirstPlayable);
+        playerIdleBanner.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                launchFirstPlayable();
+            }
+        });
+    }
+
+    if (copyEmbedBtn) {
+        copyEmbedBtn.addEventListener('click', async () => {
+            if (!activeEmbedHtml) return;
+            try {
+                await navigator.clipboard.writeText(activeEmbedHtml);
+                copyEmbedBtn.textContent = 'Copied!';
+                setTimeout(() => { copyEmbedBtn.textContent = 'Copy Iframe'; }, 1400);
+            } catch {}
+        });
+    }
 
     closeDrawerBtn.addEventListener('click', () => {
         activeDrawerPlatform = null;
@@ -1697,6 +2024,9 @@ GET {{ url('/api/openapi.json') }}</pre>
         const sizeEl = itemEl.querySelector('[data-field="size"]');
         const pctEl = itemEl.querySelector('[data-field="pct"]');
         const etaEl = itemEl.querySelector('[data-field="eta"]');
+        const ffmpegLabelEl = itemEl.querySelector('[data-field="ffmpeg-label"]');
+        const ffmpegPctEl = itemEl.querySelector('[data-field="ffmpeg-pct"]');
+        const ffmpegFillEl = itemEl.querySelector('[data-field="ffmpeg-fill"]');
         const actionsEl = itemEl.querySelector('.dlm-item-actions');
 
         nameEl.textContent = filename;
@@ -1749,19 +2079,24 @@ GET {{ url('/api/openapi.json') }}</pre>
             job.speedBps = smoothedSpeed;
 
             speedEl.textContent = formatSpeed(smoothedSpeed);
-            const totalText = totalBytes > 0
-                ? formatBytes(totalBytes)
+            const effectiveTotal = totalBytes > 0
+                ? (receivedBytes > totalBytes ? receivedBytes : totalBytes)
+                : 0;
+            const totalText = effectiveTotal > 0
+                ? ((receivedBytes > totalBytes ? '~' : '') + formatBytes(effectiveTotal))
                 : (opts.sizeFormatted || 'Unknown');
             sizeEl.textContent = `${formatBytes(receivedBytes)} / ${totalText}`;
 
             if (totalBytes > 0) {
-                const pct = Math.min(100, (receivedBytes / totalBytes) * 100);
+                const cappedPct = receivedBytes > totalBytes ? 99.0 : Math.min(99.5, (receivedBytes / totalBytes) * 100);
                 fillEl.classList.remove('indeterminate');
-                fillEl.style.width = `${pct.toFixed(1)}%`;
-                pctEl.textContent = `${pct.toFixed(1)}%`;
+                fillEl.style.width = `${cappedPct.toFixed(1)}%`;
+                pctEl.textContent = `${cappedPct.toFixed(1)}%`;
                 const remainingBytes = Math.max(0, totalBytes - receivedBytes);
-                etaEl.textContent = smoothedSpeed > 0 ? formatEta(remainingBytes / smoothedSpeed) : 'Calculating ETA...';
-                setDownloadButtonState(opts.button, 'downloading', pct);
+                etaEl.textContent = receivedBytes > totalBytes
+                    ? 'Finalizing stream...'
+                    : (smoothedSpeed > 0 ? formatEta(remainingBytes / smoothedSpeed) : 'Calculating ETA...');
+                setDownloadButtonState(opts.button, 'downloading', cappedPct);
             } else {
                 fillEl.classList.add('indeterminate');
                 pctEl.textContent = formatBytes(receivedBytes);
@@ -1972,6 +2307,8 @@ GET {{ url('/api/openapi.json') }}</pre>
                 return ['-y', '-i', inputName, '-vn', '-c:a', 'libopus', '-b:a', '160k', outputName];
             case 'wav':
                 return ['-y', '-i', inputName, '-vn', '-c:a', 'pcm_s16le', outputName];
+            case 'mp4':
+                return ['-y', '-i', inputName, '-c', 'copy', '-bsf:a', 'aac_adtstoasc', '-movflags', '+faststart', outputName];
             case 'mkv':
             case 'mov':
                 return ['-y', '-i', inputName, '-c', 'copy', outputName];
@@ -2023,6 +2360,13 @@ GET {{ url('/api/openapi.json') }}</pre>
                 <span class="dlm-status-pill downloading">Fetching source...</span>
             </div>
             <div class="dlm-progress-track"><div class="dlm-progress-fill indeterminate"></div></div>
+            <div class="dlm-ffmpeg-wrap" data-field="ffmpeg-box">
+                <div class="dlm-ffmpeg-head">
+                    <span data-field="ffmpeg-label">FFmpeg: Waiting for download...</span>
+                    <strong data-field="ffmpeg-pct">0%</strong>
+                </div>
+                <div class="dlm-ffmpeg-track"><div class="dlm-ffmpeg-fill" data-field="ffmpeg-fill"></div></div>
+            </div>
             <div class="dlm-stats">
                 <div class="dlm-stat-box">
                     <span class="dlm-stat-label">Speed</span>
@@ -2051,6 +2395,9 @@ GET {{ url('/api/openapi.json') }}</pre>
         const sizeEl = itemEl.querySelector('[data-field="size"]');
         const pctEl = itemEl.querySelector('[data-field="pct"]');
         const etaEl = itemEl.querySelector('[data-field="eta"]');
+        const ffmpegLabelEl = itemEl.querySelector('[data-field="ffmpeg-label"]');
+        const ffmpegPctEl = itemEl.querySelector('[data-field="ffmpeg-pct"]');
+        const ffmpegFillEl = itemEl.querySelector('[data-field="ffmpeg-fill"]');
         const actionsEl = itemEl.querySelector('.dlm-item-actions');
 
         nameEl.textContent = filename;
@@ -2112,13 +2459,17 @@ GET {{ url('/api/openapi.json') }}</pre>
                             lastSampleBytes = receivedBytes;
                             job.speedBps = smoothedSpeed;
                             speedEl.textContent = formatSpeed(smoothedSpeed);
-                            sizeEl.textContent = `${formatBytes(receivedBytes)} / ${totalBytes > 0 ? formatBytes(totalBytes) : 'Checking...'}`;
+                            const displayTotal = totalBytes > 0
+                                ? (receivedBytes > totalBytes ? `~${formatBytes(receivedBytes)}+` : formatBytes(totalBytes))
+                                : 'Checking...';
+                            sizeEl.textContent = `${formatBytes(receivedBytes)} / ${displayTotal}`;
                             if (totalBytes > 0) {
-                                const overallPct = Math.min(55, (receivedBytes / totalBytes) * 55);
+                                const rawRatio = Math.min(0.99, receivedBytes / Math.max(totalBytes, receivedBytes));
+                                const dlPct = Math.min(99, rawRatio * 100);
                                 fillEl.classList.remove('indeterminate');
-                                fillEl.style.width = `${overallPct.toFixed(1)}%`;
-                                pctEl.textContent = `Fetch ${Math.round((receivedBytes / totalBytes) * 100)}%`;
-                                setDownloadButtonState(opts.button, 'downloading', overallPct);
+                                fillEl.style.width = `${dlPct.toFixed(1)}%`;
+                                pctEl.textContent = `${Math.round(dlPct)}%`;
+                                setDownloadButtonState(opts.button, 'downloading', dlPct * 0.55);
                             }
                             refreshDownloadManagerSummary();
                         }
@@ -2142,32 +2493,99 @@ GET {{ url('/api/openapi.json') }}</pre>
 
             if (abortController.signal.aborted) throw new DOMException('Aborted', 'AbortError');
 
+            if (targetFormat === 'mp4' && contentType.includes('video/mp4')) {
+                const directBlob = new Blob([merged.buffer], { type: 'video/mp4' });
+                const directBlobUrl = URL.createObjectURL(directBlob);
+                const elapsedDirect = Math.max((performance.now() - startedAt) / 1000, 0.1);
+
+                job.status = 'done';
+                job.blobUrl = directBlobUrl;
+                job.receivedBytes = receivedBytes;
+                job.totalBytes = receivedBytes;
+                job.speedBps = 0;
+
+                statusEl.textContent = 'Completed';
+                statusEl.className = 'dlm-status-pill done';
+                speedEl.textContent = formatSpeed(receivedBytes / elapsedDirect);
+                sizeEl.textContent = `${formatBytes(receivedBytes)} / ${formatBytes(receivedBytes)}`;
+                pctEl.textContent = '100%';
+                fillEl.style.width = '100%';
+                if (ffmpegFillEl) {
+                    ffmpegFillEl.classList.remove('indeterminate');
+                    ffmpegFillEl.style.width = '100%';
+                }
+                if (ffmpegPctEl) ffmpegPctEl.textContent = '100%';
+                if (ffmpegLabelEl) ffmpegLabelEl.textContent = 'FFmpeg: Server Muxed MP4 ✓';
+                etaEl.textContent = 'Saved real MP4 video';
+                actionsEl.innerHTML = '';
+                const saveDirectBtn = document.createElement('button');
+                saveDirectBtn.type = 'button';
+                saveDirectBtn.className = 'dlm-icon-btn';
+                saveDirectBtn.textContent = 'Save Again';
+                saveDirectBtn.onclick = () => triggerBrowserSave(directBlobUrl, filename);
+                actionsEl.appendChild(saveDirectBtn);
+                setDownloadButtonState(opts.button, 'done', 100);
+                triggerBrowserSave(directBlobUrl, filename);
+                refreshDownloadManagerSummary();
+                trackActivity('downloaded', { title: opts.title || filename, quality: opts.quality || '720p', format: targetFormat, size_formatted: formatBytes(receivedBytes) });
+                return;
+            }
+
+            // Download complete -> lock Download bar at 100% and activate FFmpeg bar below it
+            fillEl.classList.remove('indeterminate');
+            fillEl.style.width = '100%';
+            sizeEl.textContent = `${formatBytes(receivedBytes)} / ${formatBytes(receivedBytes)}`;
+            pctEl.textContent = '100%';
+
             job.speedBps = 0;
             speedEl.textContent = 'WASM CPU';
             statusEl.textContent = 'Loading FFmpeg...';
             etaEl.textContent = 'Step 2/2: Loading self-hosted FFmpeg WASM...';
-            fillEl.classList.remove('indeterminate');
-            fillEl.style.width = '58%';
-            pctEl.textContent = '58%';
+            if (ffmpegLabelEl) ffmpegLabelEl.textContent = 'FFmpeg: Loading WASM core...';
+            if (ffmpegPctEl) ffmpegPctEl.textContent = '...';
+            if (ffmpegFillEl) ffmpegFillEl.classList.add('indeterminate');
             refreshDownloadManagerSummary();
 
             const ffmpeg = await loadBrowserFfmpeg();
             if (abortController.signal.aborted) throw new DOMException('Aborted', 'AbortError');
 
-            const inName = `in_${jobId}.mp4`;
+            const inExt = contentType.includes('mp2t') ? 'ts' : 'mp4';
+            const inName = `in_${jobId}.${inExt}`;
             const outName = `out_${jobId}.${targetFormat}`;
 
-            const onProgress = ({ progress }) => {
+            const onProgress = ({ progress, time }) => {
                 const p = Math.max(0, Math.min(1, Number(progress) || 0));
-                const overall = 60 + p * 38;
-                fillEl.style.width = `${overall.toFixed(1)}%`;
-                pctEl.textContent = `Convert ${Math.round(p * 100)}%`;
-                setDownloadButtonState(opts.button, 'downloading', overall);
+                const ffPct = p * 100;
+                const secProcessed = Number(time) > 0 ? Math.floor(Number(time) / 1000000) : 0;
+                const timeHint = secProcessed > 0 ? ` (${Math.floor(secProcessed / 60)}:${String(secProcessed % 60).padStart(2, '0')})` : '';
+                if (ffmpegFillEl) {
+                    ffmpegFillEl.classList.remove('indeterminate');
+                    ffmpegFillEl.style.width = `${ffPct.toFixed(1)}%`;
+                }
+                if (ffmpegPctEl) ffmpegPctEl.textContent = `${Math.round(ffPct)}%`;
+                if (ffmpegLabelEl) ffmpegLabelEl.textContent = `FFmpeg ${targetFormat.toUpperCase()}: Processing${timeHint}`;
+                pctEl.textContent = `FFmpeg ${Math.round(ffPct)}%`;
+                setDownloadButtonState(opts.button, 'downloading', 55 + p * 43);
+            };
+            const onLog = ({ message }) => {
+                if (typeof message === 'string' && message.includes('time=') && ffmpegLabelEl) {
+                    const tm = message.match(/time=(\d+:\d+:\d+(?:\.\d+)?)/);
+                    if (tm) {
+                        ffmpegLabelEl.textContent = `FFmpeg ${targetFormat.toUpperCase()}: ${tm[1]}`;
+                    }
+                }
             };
 
             ffmpeg.on('progress', onProgress);
+            ffmpeg.on('log', onLog);
             statusEl.textContent = 'Converting...';
             etaEl.textContent = `Converting to ${targetFormat.toUpperCase()} in browser...`;
+            if (ffmpegFillEl) {
+                ffmpegFillEl.classList.remove('indeterminate');
+                ffmpegFillEl.style.width = '5%';
+            }
+            if (ffmpegPctEl) ffmpegPctEl.textContent = '5%';
+            if (ffmpegLabelEl) ffmpegLabelEl.textContent = `FFmpeg ${targetFormat.toUpperCase()}: Starting...`;
 
             try {
                 await ffmpeg.writeFile(inName, merged);
@@ -2187,6 +2605,12 @@ GET {{ url('/api/openapi.json') }}</pre>
                 statusEl.className = 'dlm-status-pill done';
                 statusEl.textContent = 'Converted';
                 fillEl.style.width = '100%';
+                if (ffmpegFillEl) {
+                    ffmpegFillEl.classList.remove('indeterminate');
+                    ffmpegFillEl.style.width = '100%';
+                }
+                if (ffmpegPctEl) ffmpegPctEl.textContent = '100%';
+                if (ffmpegLabelEl) ffmpegLabelEl.textContent = `FFmpeg ${targetFormat.toUpperCase()}: Done (${formatBytes(outBlob.size)})`;
                 speedEl.textContent = 'Browser WASM';
                 sizeEl.textContent = `${formatBytes(outBlob.size)} output`;
                 pctEl.textContent = '100%';
@@ -2224,6 +2648,7 @@ GET {{ url('/api/openapi.json') }}</pre>
                 });
             } finally {
                 ffmpeg.off('progress', onProgress);
+                ffmpeg.off('log', onLog);
                 ffmpeg.deleteFile(inName).catch(() => {});
                 ffmpeg.deleteFile(outName).catch(() => {});
             }
@@ -2236,6 +2661,8 @@ GET {{ url('/api/openapi.json') }}</pre>
             statusEl.className = `dlm-status-pill ${isAborted ? 'cancelled' : 'error'}`;
             statusEl.textContent = isAborted ? 'Cancelled' : 'Failed';
             fillEl.classList.remove('indeterminate');
+            if (ffmpegFillEl) ffmpegFillEl.classList.remove('indeterminate');
+            if (ffmpegLabelEl) ffmpegLabelEl.textContent = isAborted ? 'FFmpeg: Cancelled' : 'FFmpeg: Stopped';
             speedEl.textContent = '0 B/s';
             etaEl.textContent = isAborted ? 'Stopped by user' : (err?.message || 'Conversion failed');
 
@@ -2284,10 +2711,48 @@ GET {{ url('/api/openapi.json') }}</pre>
             sizeFormatted,
             button: playerDownloadBtn,
         };
-        if (poster) videoPlayer.poster = poster;
-        videoPlayer.src = streamUrl;
+
+        const instance = getProPlayer();
+        const availableQualities = (currentData?.video_qualities || [])
+            .filter((q) => q && (q.stream_url || q.hls_url))
+            .map((q) => ({
+                ...q,
+                stream_url: q.stream_url ? appendCustomParams(q.stream_url) : null,
+                hls_url: q.hls_url ? appendCustomParams(q.hls_url) : null,
+                download_url: q.download_url ? appendCustomParams(q.download_url) : null,
+            }));
+
+        if (availableQualities.length === 0) {
+            availableQualities.push({
+                quality,
+                label: String(quality || format || 'Stream').toUpperCase(),
+                format,
+                stream_url: streamUrl,
+                hls_url: /\.m3u8|\/hls\b/i.test(streamUrl) ? streamUrl : null,
+                download_url: resolvedUrl,
+                size_bytes: sizeBytes,
+                size_formatted: sizeFormatted,
+            });
+        }
+
+        let matchIdx = availableQualities.findIndex(
+            (q) => q.hls_url === streamUrl || q.stream_url === streamUrl || String(q.quality).toLowerCase() === String(quality).toLowerCase()
+        );
+        if (matchIdx < 0) matchIdx = 0;
+
+        if (playerIdleBanner) playerIdleBanner.classList.add('hidden');
         playerWrap.classList.add('active');
-        videoPlayer.play().catch(() => {});
+        if (instance) {
+            instance.load({
+                title,
+                platform: currentData?.platform_label || currentData?.platform || 'Video',
+                poster,
+                qualities: availableQualities,
+                preferredIndex: matchIdx,
+                autoplay: true,
+                showDownload: true,
+            });
+        }
         playerWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
         trackActivity('played', { title, quality, format, size_formatted: sizeFormatted });
     }
@@ -2439,7 +2904,15 @@ GET {{ url('/api/openapi.json') }}</pre>
                 }
             }
 
-            const res = await fetch('/api/media/resolve', {
+            const isFacebookTarget = selectedPlatform === 'facebook'
+                || (selectedPlatform === 'auto' && /(?:facebook\.com|fb\.watch|fb\.com)/i.test(targetUrl));
+            const isXhamsterTarget = selectedPlatform === 'xhamster'
+                || (selectedPlatform === 'auto' && /(?:xhamster\d*\.(?:com|desi|name|tv|pro)|xh\.video)/i.test(targetUrl));
+            const endpoint = isFacebookTarget
+                ? '/api/facebook/resolve'
+                : (isXhamsterTarget ? '/api/xhamster/resolve' : '/api/media/resolve');
+
+            const res = await fetch(endpoint, {
                 method: 'POST',
                 headers,
                 body: JSON.stringify(payload),
@@ -2480,6 +2953,31 @@ GET {{ url('/api/openapi.json') }}</pre>
             }
 
             renderMetadata(data);
+            if (proPlayer) proPlayer.stop();
+            playerWrap.classList.remove('active');
+            if (playerIdleBanner) {
+                playerIdleBanner.classList.remove('hidden');
+                if (playerIdleImg) {
+                    if (data.metadata?.thumbnail) {
+                        playerIdleImg.src = data.metadata.thumbnail;
+                        playerIdleImg.style.display = '';
+                    } else {
+                        playerIdleImg.removeAttribute('src');
+                        playerIdleImg.style.display = 'none';
+                    }
+                }
+            }
+            if (embedShareBox) {
+                if (data.player?.iframe_html && data.player?.embed_url) {
+                    activeEmbedHtml = data.player.iframe_html;
+                    if (embedIframePreview) embedIframePreview.textContent = data.player.iframe_html;
+                    if (openEmbedLink) openEmbedLink.href = data.player.embed_url;
+                    embedShareBox.classList.add('active');
+                } else {
+                    activeEmbedHtml = '';
+                    embedShareBox.classList.remove('active');
+                }
+            }
             renderQualityList(data);
             renderContainerList(data);
             renderAudioList(data);
@@ -2592,27 +3090,55 @@ GET {{ url('/api/openapi.json') }}</pre>
             if (match) {
                 const dlUrl = appendCustomParams(match.download_url);
                 const stUrl = appendCustomParams(match.stream_url);
+                const hlsCopyUrl = match.hls_url ? appendCustomParams(match.hls_url) : stUrl;
                 const baseTitle = data.metadata?.title || title;
-                const itemFormat = match.source_type === 'terabox_hls' ? 'm3u8' : (match.format || 'mp4');
-                if (match.source_type !== 'terabox_hls' && stUrl !== '#') {
+                const isTbHls = match.source_type === 'terabox_hls';
+                const isXhHls = match.source_type === 'xhamster_hls';
+                const isWasmRemux = isXhHls && !data.ffmpeg_status?.server_ready && Boolean(data.ffmpeg_status?.browser_wasm_ready);
+                const itemFormat = isTbHls ? 'm3u8' : (isXhHls ? 'mp4' : (match.format || 'mp4'));
+
+                const playTarget = (isTbHls || isXhHls)
+                    ? (isXhHls && data.ffmpeg_status?.server_ready ? dlUrl.replace('/api/xhamster/download', '/api/xhamster/stream') : hlsCopyUrl)
+                    : stUrl;
+                if (playTarget && playTarget !== '#') {
                     const playBtn = document.createElement('button');
                     playBtn.type = 'button';
                     playBtn.className = 'btn btn-sm';
                     playBtn.textContent = 'Play';
-                    playBtn.onclick = () => playStream(baseTitle, stUrl, dlUrl, data.metadata?.thumbnail, title, itemFormat, match.size_bytes || 0, match.size_formatted || '');
+                    playBtn.onclick = () => playStream(baseTitle, playTarget, dlUrl, data.metadata?.thumbnail, title, itemFormat, match.size_bytes || 0, match.size_formatted || '');
                     actions.appendChild(playBtn);
                 }
-                const dlBtn = createDownloadButton({
-                    url: dlUrl,
-                    title: baseTitle,
-                    filename: sanitizeDownloadFilename(`${baseTitle}_${title}`, itemFormat),
-                    quality: title,
-                    format: itemFormat,
-                    sizeBytes: match.size_bytes || 0,
-                    sizeFormatted: match.size_formatted || '',
-                    label: match.source_type === 'terabox_hls' ? 'HLS' : 'Download',
-                });
-                actions.appendChild(dlBtn);
+
+                if (isWasmRemux) {
+                    const dlBtn = document.createElement('button');
+                    dlBtn.type = 'button';
+                    dlBtn.className = 'btn btn-success btn-sm btn-dl';
+                    dlBtn.dataset.defaultLabel = 'Download MP4';
+                    dlBtn.innerHTML = `${DOWNLOAD_ICON_SVG}<span class="dl-btn-label">Download MP4</span>`;
+                    dlBtn.onclick = () => startManagedTranscodeDownload({
+                        sourceUrl: dlUrl,
+                        title: baseTitle,
+                        filename: sanitizeDownloadFilename(`${baseTitle}_${title}`, 'mp4'),
+                        quality: title,
+                        format: 'mp4',
+                        sizeBytes: match.size_bytes || 0,
+                        sizeFormatted: match.size_formatted || '',
+                        button: dlBtn,
+                    });
+                    actions.appendChild(dlBtn);
+                } else {
+                    const dlBtn = createDownloadButton({
+                        url: dlUrl,
+                        title: baseTitle,
+                        filename: sanitizeDownloadFilename(`${baseTitle}_${title}`, itemFormat),
+                        quality: title,
+                        format: itemFormat,
+                        sizeBytes: match.size_bytes || 0,
+                        sizeFormatted: match.size_formatted || '',
+                        label: isTbHls ? 'HLS' : 'Download',
+                    });
+                    actions.appendChild(dlBtn);
+                }
             } else {
                 const badge = document.createElement('span');
                 badge.className = 'pill off';
@@ -2647,17 +3173,36 @@ GET {{ url('/api/openapi.json') }}</pre>
             `;
             const actions = row.querySelector('.dl-row-actions');
             if (c.native && firstDownload) {
-                const a = createDownloadButton({
-                    url: appendCustomParams(firstDownload),
-                    title: baseTitle,
-                    filename: sanitizeDownloadFilename(baseTitle, c.format || 'mp4'),
-                    quality: firstQ.quality || 'original',
-                    format: c.format || 'mp4',
-                    sizeBytes: firstQ.size_bytes || data.metadata?.size_bytes || 0,
-                    sizeFormatted: firstQ.size_formatted || data.metadata?.size_formatted || '',
-                    label: 'Download',
-                });
-                actions.appendChild(a);
+                if (firstQ.source_type === 'xhamster_hls' && !data.ffmpeg_status?.server_ready && data.ffmpeg_status?.browser_wasm_ready) {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'btn btn-success btn-sm btn-dl';
+                    btn.dataset.defaultLabel = 'Download MP4';
+                    btn.innerHTML = `${DOWNLOAD_ICON_SVG}<span class="dl-btn-label">Download MP4</span>`;
+                    btn.onclick = () => startManagedTranscodeDownload({
+                        sourceUrl: appendCustomParams(firstDownload),
+                        title: baseTitle,
+                        filename: sanitizeDownloadFilename(baseTitle, c.format || 'mp4'),
+                        quality: firstQ.quality || '720p',
+                        format: c.format || 'mp4',
+                        sizeBytes: firstQ.size_bytes || data.metadata?.size_bytes || 0,
+                        sizeFormatted: firstQ.size_formatted || data.metadata?.size_formatted || '',
+                        button: btn,
+                    });
+                    actions.appendChild(btn);
+                } else {
+                    const a = createDownloadButton({
+                        url: appendCustomParams(firstDownload),
+                        title: baseTitle,
+                        filename: sanitizeDownloadFilename(baseTitle, c.format || 'mp4'),
+                        quality: firstQ.quality || 'original',
+                        format: c.format || 'mp4',
+                        sizeBytes: firstQ.size_bytes || data.metadata?.size_bytes || 0,
+                        sizeFormatted: firstQ.size_formatted || data.metadata?.size_formatted || '',
+                        label: 'Download',
+                    });
+                    actions.appendChild(a);
+                }
             } else if (isServer) {
                 const a = createDownloadButton({
                     url: appendCustomParams(c.download_url),

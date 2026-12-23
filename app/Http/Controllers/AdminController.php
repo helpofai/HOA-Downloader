@@ -4,9 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\ApiApp;
 use App\Models\AuthAuditLog;
+use App\Models\MediaActivity;
 use App\Models\User;
 use App\Services\CookiePoolService;
 use App\Services\FfmpegService;
+use App\Services\MediaExtractorService;
+use App\Services\RelaySyncService;
 use App\Services\SettingsService;
 use App\Services\TeraboxService;
 use Illuminate\Http\RedirectResponse;
@@ -190,6 +193,20 @@ class AdminController extends Controller
             'supportedDomains' => $this->settings->getSupportedDomains(),
             'mirrorOrigins' => $this->settings->getMirrorOrigins(),
             'ffmpegStatus' => app(FfmpegService::class)->status(),
+            'platformDomains' => $this->settings->getPlatformDomains(),
+            'relaySuffixCount' => count(app(RelaySyncService::class)->collectAllRelaySuffixes()),
+            'facebookSettings' => $this->settings->getFacebookSettings(),
+            'facebookStats' => [
+                'resolved' => MediaActivity::query()->where('platform', 'facebook')->where('action_type', MediaActivity::ACTION_RESOLVED)->count(),
+                'played' => MediaActivity::query()->where('platform', 'facebook')->where('action_type', MediaActivity::ACTION_PLAYED)->count(),
+                'downloaded' => MediaActivity::query()->where('platform', 'facebook')->where('action_type', MediaActivity::ACTION_DOWNLOADED)->count(),
+            ],
+            'xhamsterSettings' => $this->settings->getXhamsterSettings(),
+            'xhamsterStats' => [
+                'resolved' => MediaActivity::query()->where('platform', 'xhamster')->where('action_type', MediaActivity::ACTION_RESOLVED)->count(),
+                'played' => MediaActivity::query()->where('platform', 'xhamster')->where('action_type', MediaActivity::ACTION_PLAYED)->count(),
+                'downloaded' => MediaActivity::query()->where('platform', 'xhamster')->where('action_type', MediaActivity::ACTION_DOWNLOADED)->count(),
+            ],
         ]);
     }
 
@@ -442,6 +459,7 @@ class AdminController extends Controller
             'timeout' => ['required', 'integer', 'min:5', 'max:120'],
             'http_proxy' => ['nullable', 'string', 'max:512'],
             'download_dir' => ['nullable', 'string', 'max:512'],
+            'ffmpeg_mode' => ['nullable', 'in:auto,server,browser_wasm'],
         ]);
 
         $this->settings->saveGeneralSettings([
@@ -462,6 +480,7 @@ class AdminController extends Controller
             'timeout' => (int) $validated['timeout'],
             'http_proxy' => isset($validated['http_proxy']) && trim($validated['http_proxy']) !== '' ? trim($validated['http_proxy']) : null,
             'download_dir' => isset($validated['download_dir']) && trim($validated['download_dir']) !== '' ? trim($validated['download_dir']) : storage_path('app/terabox-downloads'),
+            'ffmpeg_mode' => (string) ($validated['ffmpeg_mode'] ?? 'auto'),
         ]);
 
         return redirect()->route('admin.dashboard')->with('status', 'Settings saved and applied.');
@@ -530,7 +549,133 @@ class AdminController extends Controller
     {
         $this->settings->resetSupportedDomains();
 
-        return redirect()->route('admin.dashboard')->with('status', 'Supported domains reset to defaults.');
+        return redirect()->route('admin.dashboard')->with('status', 'Supported domains reset to defaults & synced to cloudflare-worker/relay.js.');
+    }
+
+    public function addPlatformDomain(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'platform' => ['required', 'in:terabox,youtube,facebook,instagram,tiktok,twitter,xhamster'],
+            'domain' => ['required', 'string', 'max:2048'],
+        ]);
+
+        $platform = $validated['platform'];
+        $chunks = preg_split('/[\s,]+/', trim($validated['domain'])) ?: [];
+        $hosts = [];
+        foreach ($chunks as $chunk) {
+            $host = $this->extractHostname($chunk);
+            if ($host !== '' && ! in_array($host, $hosts, true)) {
+                $hosts[] = $host;
+            }
+        }
+
+        if ($hosts === []) {
+            return redirect()->to(route('admin.dashboard').'#domains')->with('error', 'Please enter a valid domain or subdomain.');
+        }
+
+        $added = 0;
+        if ($platform === 'terabox') {
+            $list = $this->settings->getSupportedDomains();
+            foreach ($hosts as $h) {
+                if (! in_array($h, $list, true)) {
+                    $list[] = $h;
+                    $added++;
+                }
+            }
+            $this->settings->saveSupportedDomains($list);
+        } elseif ($platform === 'facebook') {
+            $fb = $this->settings->getFacebookSettings();
+            $list = is_array($fb['allowed_hosts'] ?? null) ? $fb['allowed_hosts'] : [];
+            foreach ($hosts as $h) {
+                if (! in_array($h, $list, true)) {
+                    $list[] = $h;
+                    $added++;
+                }
+            }
+            $fb['allowed_hosts'] = $list;
+            $this->settings->saveFacebookSettings($fb);
+        } elseif ($platform === 'xhamster') {
+            $xh = $this->settings->getXhamsterSettings();
+            $list = is_array($xh['allowed_hosts'] ?? null) ? $xh['allowed_hosts'] : [];
+            foreach ($hosts as $h) {
+                if (! in_array($h, $list, true)) {
+                    $list[] = $h;
+                    $added++;
+                }
+            }
+            $xh['allowed_hosts'] = $list;
+            $this->settings->saveXhamsterSettings($xh);
+        } else {
+            $map = $this->settings->getPlatformDomains();
+            $list = $map[$platform] ?? [];
+            foreach ($hosts as $h) {
+                if (! in_array($h, $list, true)) {
+                    $list[] = $h;
+                    $added++;
+                }
+            }
+            $map[$platform] = $list;
+            $this->settings->savePlatformDomains($map);
+        }
+
+        $sync = $this->settings->syncRelayWorker();
+
+        return redirect()->to(route('admin.dashboard').'#domains')
+            ->with('status', "Added {$added} domain(s) to ".strtoupper($platform)." & auto-synced {$sync['count']} hosts to cloudflare-worker/relay.js.");
+    }
+
+    public function deletePlatformDomain(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'platform' => ['required', 'in:terabox,youtube,facebook,instagram,tiktok,twitter,xhamster'],
+            'domain' => ['required', 'string', 'max:255'],
+        ]);
+
+        $platform = $validated['platform'];
+        $target = strtolower(trim($validated['domain']));
+        $filterFn = static fn (string $d): bool => $d !== $target;
+
+        if ($platform === 'terabox') {
+            $this->settings->saveSupportedDomains(array_values(array_filter($this->settings->getSupportedDomains(), $filterFn)));
+        } elseif ($platform === 'facebook') {
+            $fb = $this->settings->getFacebookSettings();
+            $fb['allowed_hosts'] = array_values(array_filter((array) ($fb['allowed_hosts'] ?? []), $filterFn));
+            $this->settings->saveFacebookSettings($fb);
+        } elseif ($platform === 'xhamster') {
+            $xh = $this->settings->getXhamsterSettings();
+            $xh['allowed_hosts'] = array_values(array_filter((array) ($xh['allowed_hosts'] ?? []), $filterFn));
+            $this->settings->saveXhamsterSettings($xh);
+        } else {
+            $map = $this->settings->getPlatformDomains();
+            $map[$platform] = array_values(array_filter($map[$platform] ?? [], $filterFn));
+            $this->settings->savePlatformDomains($map);
+        }
+
+        $sync = $this->settings->syncRelayWorker();
+
+        return redirect()->to(route('admin.dashboard').'#domains')
+            ->with('status', "Removed {$target} from ".strtoupper($platform)." & updated cloudflare-worker/relay.js ({$sync['count']} hosts).");
+    }
+
+    public function resetPlatformDomains(): RedirectResponse
+    {
+        $this->settings->resetPlatformDomains();
+        $sync = $this->settings->syncRelayWorker();
+
+        return redirect()->to(route('admin.dashboard').'#domains')
+            ->with('status', "Platform domains (YT, IG, TT, X) reset to defaults & synced {$sync['count']} hosts to cloudflare-worker/relay.js.");
+    }
+
+    public function syncRelayWorker(): RedirectResponse
+    {
+        $sync = $this->settings->syncRelayWorker();
+
+        return redirect()->to(route('admin.dashboard').'#domains')->with(
+            $sync['synced'] ? 'status' : 'error',
+            $sync['synced']
+                ? "Synchronized {$sync['count']} domain/subdomain suffixes across all 7 platforms into cloudflare-worker/relay.js."
+                : "Could not write to {$sync['path']} (check file permissions)."
+        );
     }
 
     public function addMirror(Request $request): RedirectResponse
@@ -630,6 +775,177 @@ class AdminController extends Controller
             return redirect()->route('admin.dashboard')->with('status', "Live test succeeded: resolved {$count} item(s) from {$result['surl']}.");
         } catch (\Throwable $e) {
             return redirect()->route('admin.dashboard')->with('error', 'Live test failed: '.$e->getMessage());
+        }
+    }
+
+    public function saveFacebookSettings(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'rate_limit_per_minute' => ['required', 'integer', 'min:1', 'max:10000'],
+            'cookie' => ['nullable', 'string', 'max:4096'],
+            'user_agent' => ['nullable', 'string', 'max:512'],
+            'allowed_hosts' => ['nullable', 'string', 'max:4096'],
+        ]);
+
+        $current = $this->settings->getFacebookSettings();
+
+        $cookie = $current['cookie'] ?? null;
+        if ($request->boolean('clear_cookie')) {
+            $cookie = null;
+        } elseif (isset($validated['cookie']) && trim($validated['cookie']) !== '') {
+            $cookie = trim($validated['cookie']);
+        }
+
+        $hostsRaw = preg_split('/[\s,]+/', trim((string) ($validated['allowed_hosts'] ?? ''))) ?: [];
+        $allowedHosts = [];
+        foreach ($hostsRaw as $entry) {
+            $host = $this->extractHostname($entry);
+            if ($host !== '' && ! in_array($host, $allowedHosts, true)) {
+                $allowedHosts[] = $host;
+            }
+        }
+        if ($allowedHosts === []) {
+            $allowedHosts = $current['allowed_hosts'];
+        }
+
+        $this->settings->saveFacebookSettings([
+            'enabled' => $request->boolean('enabled'),
+            'enable_reels' => $request->boolean('enable_reels'),
+            'enable_dash' => $request->boolean('enable_dash'),
+            'enable_embed_fallback' => $request->boolean('enable_embed_fallback'),
+            'enable_mbasic_fallback' => $request->boolean('enable_mbasic_fallback'),
+            'prefer_hd' => $request->boolean('prefer_hd'),
+            'require_api_key' => $request->boolean('require_api_key'),
+            'rate_limit_per_minute' => (int) $validated['rate_limit_per_minute'],
+            'cookie' => $cookie,
+            'user_agent' => isset($validated['user_agent']) && trim($validated['user_agent']) !== ''
+                ? trim($validated['user_agent'])
+                : null,
+            'allowed_hosts' => $allowedHosts,
+        ]);
+
+        AuthAuditLog::record('facebook_settings_updated', Auth::id(), Auth::id(), $request);
+
+        return redirect()->to(route('admin.dashboard').'#facebook')->with('status', 'Facebook Video & Reels API settings saved.');
+    }
+
+    public function resetFacebookSettings(): RedirectResponse
+    {
+        $defaults = (require config_path('terabox.php'))['facebook'] ?? [];
+        $this->settings->saveFacebookSettings($defaults);
+
+        return redirect()->to(route('admin.dashboard').'#facebook')->with('status', 'Facebook API settings reset to defaults.');
+    }
+
+    public function testFacebookUrl(Request $request, MediaExtractorService $extractor): RedirectResponse
+    {
+        $validated = $request->validate([
+            'fb_test_url' => ['required', 'string', 'max:2048'],
+        ]);
+
+        try {
+            $res = $extractor->resolveFacebook($validated['fb_test_url']);
+            $qCount = count($res['video_qualities'] ?? []);
+            $type = $res['content_type'] ?? 'video';
+            $strategy = $res['strategy'] ?? 'unknown';
+
+            return redirect()->to(route('admin.dashboard').'#facebook')
+                ->with('status', "Facebook test succeeded ({$type} via {$strategy}): found {$qCount} stream(s) for '{$res['metadata']['title']}'.");
+        } catch (\Throwable $e) {
+            return redirect()->to(route('admin.dashboard').'#facebook')
+                ->with('error', 'Facebook test failed: '.$e->getMessage());
+        }
+    }
+
+    public function saveXhamsterSettings(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'rate_limit_per_minute' => ['required', 'integer', 'min:1', 'max:10000'],
+            'cookie' => ['nullable', 'string', 'max:4096'],
+            'user_agent' => ['nullable', 'string', 'max:512'],
+            'allowed_hosts' => ['nullable', 'string', 'max:4096'],
+            'mirror_origins' => ['nullable', 'string', 'max:4096'],
+        ]);
+
+        $current = $this->settings->getXhamsterSettings();
+
+        $cookie = $current['cookie'] ?? null;
+        if ($request->boolean('clear_cookie')) {
+            $cookie = null;
+        } elseif (isset($validated['cookie']) && trim($validated['cookie']) !== '') {
+            $cookie = trim($validated['cookie']);
+        }
+
+        $hostsRaw = preg_split('/[\s,]+/', trim((string) ($validated['allowed_hosts'] ?? ''))) ?: [];
+        $allowedHosts = [];
+        foreach ($hostsRaw as $entry) {
+            $host = $this->extractHostname($entry);
+            if ($host !== '' && ! in_array($host, $allowedHosts, true)) {
+                $allowedHosts[] = $host;
+            }
+        }
+        if ($allowedHosts === []) {
+            $allowedHosts = $current['allowed_hosts'];
+        }
+
+        $mirrorsRaw = preg_split('/[\r\n,]+/', trim((string) ($validated['mirror_origins'] ?? ''))) ?: [];
+        $mirrorOrigins = [];
+        foreach ($mirrorsRaw as $entry) {
+            $trimmed = rtrim(trim($entry), '/');
+            if ($trimmed !== '' && preg_match('#^https?://#i', $trimmed) && ! in_array($trimmed, $mirrorOrigins, true)) {
+                $mirrorOrigins[] = $trimmed;
+            }
+        }
+        if ($mirrorOrigins === []) {
+            $mirrorOrigins = $current['mirror_origins'];
+        }
+
+        $this->settings->saveXhamsterSettings([
+            'enabled' => $request->boolean('enabled'),
+            'enable_hls' => $request->boolean('enable_hls'),
+            'enable_embed_fallback' => $request->boolean('enable_embed_fallback'),
+            'enable_mirror_fallback' => $request->boolean('enable_mirror_fallback'),
+            'prefer_hd' => $request->boolean('prefer_hd'),
+            'require_api_key' => $request->boolean('require_api_key'),
+            'rate_limit_per_minute' => (int) $validated['rate_limit_per_minute'],
+            'cookie' => $cookie,
+            'user_agent' => isset($validated['user_agent']) && trim($validated['user_agent']) !== ''
+                ? trim($validated['user_agent'])
+                : null,
+            'allowed_hosts' => $allowedHosts,
+            'mirror_origins' => $mirrorOrigins,
+        ]);
+
+        AuthAuditLog::record('xhamster_settings_updated', Auth::id(), Auth::id(), $request);
+
+        return redirect()->to(route('admin.dashboard').'#xhamster')->with('status', 'xHamster Hybrid Downloader API settings saved.');
+    }
+
+    public function resetXhamsterSettings(): RedirectResponse
+    {
+        $defaults = (require config_path('terabox.php'))['xhamster'] ?? [];
+        $this->settings->saveXhamsterSettings($defaults);
+
+        return redirect()->to(route('admin.dashboard').'#xhamster')->with('status', 'xHamster API settings reset to defaults.');
+    }
+
+    public function testXhamsterUrl(Request $request, MediaExtractorService $extractor): RedirectResponse
+    {
+        $validated = $request->validate([
+            'xh_test_url' => ['required', 'string', 'max:2048'],
+        ]);
+
+        try {
+            $res = $extractor->resolveXhamster($validated['xh_test_url']);
+            $qCount = count($res['video_qualities'] ?? []);
+            $type = $res['content_type'] ?? 'video';
+            $strategy = $res['strategy'] ?? 'unknown';
+
+            return redirect()->to(route('admin.dashboard').'#xhamster')
+                ->with('status', "xHamster test succeeded ({$type} via {$strategy}): found {$qCount} stream(s) for '{$res['metadata']['title']}'.");
+        } catch (\Throwable $e) {
+            return redirect()->to(route('admin.dashboard').'#xhamster')
+                ->with('error', 'xHamster test failed: '.$e->getMessage());
         }
     }
 

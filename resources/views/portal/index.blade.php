@@ -298,6 +298,7 @@
             </div>
             <div class="row-actions">
                 <a href="{{ route('home') }}" class="btn btn-sec btn-sm">Open Downloader</a>
+                <a href="{{ route('docs') }}" class="btn btn-sec btn-sm">Full API Docs</a>
                 <a href="{{ url('/api/openapi.json') }}" target="_blank" rel="noopener" class="btn btn-sec btn-sm">OpenAPI Spec</a>
             </div>
         </header>

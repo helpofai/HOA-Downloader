@@ -67,6 +67,7 @@ class SettingsService
             'timeout',
             'http_proxy',
             'download_dir',
+            'ffmpeg_mode',
         ];
 
         if (isset($all['general']) && is_array($all['general'])) {
@@ -83,6 +84,56 @@ class SettingsService
 
         if (isset($all['mirror_origins']) && is_array($all['mirror_origins'])) {
             config()->set('terabox.mirror_origins', array_values($all['mirror_origins']));
+        }
+
+        if (isset($all['facebook']) && is_array($all['facebook'])) {
+            $fbKeys = [
+                'enabled',
+                'enable_reels',
+                'enable_dash',
+                'enable_embed_fallback',
+                'enable_mbasic_fallback',
+                'prefer_hd',
+                'require_api_key',
+                'rate_limit_per_minute',
+                'cookie',
+                'user_agent',
+                'allowed_hosts',
+            ];
+            foreach ($fbKeys as $fk) {
+                if (array_key_exists($fk, $all['facebook'])) {
+                    config()->set("terabox.facebook.{$fk}", $all['facebook'][$fk]);
+                }
+            }
+        }
+
+        if (isset($all['xhamster']) && is_array($all['xhamster'])) {
+            $xhKeys = [
+                'enabled',
+                'enable_hls',
+                'enable_embed_fallback',
+                'enable_mirror_fallback',
+                'prefer_hd',
+                'require_api_key',
+                'rate_limit_per_minute',
+                'cookie',
+                'user_agent',
+                'allowed_hosts',
+                'mirror_origins',
+            ];
+            foreach ($xhKeys as $xk) {
+                if (array_key_exists($xk, $all['xhamster'])) {
+                    config()->set("terabox.xhamster.{$xk}", $all['xhamster'][$xk]);
+                }
+            }
+        }
+
+        if (isset($all['platform_domains']) && is_array($all['platform_domains'])) {
+            foreach (['youtube', 'instagram', 'tiktok', 'twitter'] as $plat) {
+                if (isset($all['platform_domains'][$plat]) && is_array($all['platform_domains'][$plat])) {
+                    config()->set("terabox.platform_domains.{$plat}", array_values($all['platform_domains'][$plat]));
+                }
+            }
         }
     }
 
@@ -202,6 +253,7 @@ class SettingsService
             'timeout' => (int) ($stored['timeout'] ?? config('terabox.timeout', 25)),
             'http_proxy' => $stored['http_proxy'] ?? config('terabox.http_proxy'),
             'download_dir' => (string) ($stored['download_dir'] ?? config('terabox.download_dir', storage_path('app/terabox-downloads'))),
+            'ffmpeg_mode' => (string) ($stored['ffmpeg_mode'] ?? config('terabox.ffmpeg_mode', 'auto')),
         ];
     }
 
@@ -214,6 +266,144 @@ class SettingsService
     {
         $this->setRaw('general', $settings);
         $this->applyToConfig();
+    }
+
+    /**
+     * Return Facebook Video & Reels API & extractor settings.
+     *
+     * @return array<string, mixed>
+     */
+    public function getFacebookSettings(): array
+    {
+        $all = $this->allRaw();
+        $stored = is_array($all['facebook'] ?? null) ? $all['facebook'] : [];
+
+        return [
+            'enabled' => (bool) ($stored['enabled'] ?? config('terabox.facebook.enabled', true)),
+            'enable_reels' => (bool) ($stored['enable_reels'] ?? config('terabox.facebook.enable_reels', true)),
+            'enable_dash' => (bool) ($stored['enable_dash'] ?? config('terabox.facebook.enable_dash', true)),
+            'enable_embed_fallback' => (bool) ($stored['enable_embed_fallback'] ?? config('terabox.facebook.enable_embed_fallback', true)),
+            'enable_mbasic_fallback' => (bool) ($stored['enable_mbasic_fallback'] ?? config('terabox.facebook.enable_mbasic_fallback', true)),
+            'prefer_hd' => (bool) ($stored['prefer_hd'] ?? config('terabox.facebook.prefer_hd', true)),
+            'require_api_key' => (bool) ($stored['require_api_key'] ?? config('terabox.facebook.require_api_key', false)),
+            'rate_limit_per_minute' => (int) ($stored['rate_limit_per_minute'] ?? config('terabox.facebook.rate_limit_per_minute', 60)),
+            'cookie' => $stored['cookie'] ?? config('terabox.facebook.cookie'),
+            'user_agent' => $stored['user_agent'] ?? config('terabox.facebook.user_agent'),
+            'allowed_hosts' => is_array($stored['allowed_hosts'] ?? null)
+                ? array_values($stored['allowed_hosts'])
+                : (array) config('terabox.facebook.allowed_hosts', []),
+        ];
+    }
+
+    /**
+     * Persist Facebook settings and update runtime config immediately.
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    public function saveFacebookSettings(array $settings): void
+    {
+        $this->setRaw('facebook', $settings);
+        $this->applyToConfig();
+        $this->syncRelayWorker();
+    }
+
+    /**
+     * Return xHamster Hybrid Video & HLS API settings.
+     *
+     * @return array<string, mixed>
+     */
+    public function getXhamsterSettings(): array
+    {
+        $all = $this->allRaw();
+        $stored = is_array($all['xhamster'] ?? null) ? $all['xhamster'] : [];
+
+        return [
+            'enabled' => (bool) ($stored['enabled'] ?? config('terabox.xhamster.enabled', true)),
+            'enable_hls' => (bool) ($stored['enable_hls'] ?? config('terabox.xhamster.enable_hls', true)),
+            'enable_embed_fallback' => (bool) ($stored['enable_embed_fallback'] ?? config('terabox.xhamster.enable_embed_fallback', true)),
+            'enable_mirror_fallback' => (bool) ($stored['enable_mirror_fallback'] ?? config('terabox.xhamster.enable_mirror_fallback', true)),
+            'prefer_hd' => (bool) ($stored['prefer_hd'] ?? config('terabox.xhamster.prefer_hd', true)),
+            'require_api_key' => (bool) ($stored['require_api_key'] ?? config('terabox.xhamster.require_api_key', false)),
+            'rate_limit_per_minute' => (int) ($stored['rate_limit_per_minute'] ?? config('terabox.xhamster.rate_limit_per_minute', 60)),
+            'cookie' => $stored['cookie'] ?? config('terabox.xhamster.cookie'),
+            'user_agent' => $stored['user_agent'] ?? config('terabox.xhamster.user_agent'),
+            'allowed_hosts' => is_array($stored['allowed_hosts'] ?? null)
+                ? array_values($stored['allowed_hosts'])
+                : (array) config('terabox.xhamster.allowed_hosts', []),
+            'mirror_origins' => is_array($stored['mirror_origins'] ?? null)
+                ? array_values($stored['mirror_origins'])
+                : (array) config('terabox.xhamster.mirror_origins', []),
+        ];
+    }
+
+    /**
+     * Persist xHamster settings and apply immediately.
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    public function saveXhamsterSettings(array $settings): void
+    {
+        $this->setRaw('xhamster', $settings);
+        $this->applyToConfig();
+        $this->syncRelayWorker();
+    }
+
+    /**
+     * Return per-platform domains/subdomains for YT, IG, TT, and X.
+     *
+     * @return array<string, list<string>>
+     */
+    public function getPlatformDomains(): array
+    {
+        $all = $this->allRaw();
+        $stored = is_array($all['platform_domains'] ?? null) ? $all['platform_domains'] : [];
+        $defaults = (array) config('terabox.platform_domains', []);
+        $out = [];
+
+        foreach (['youtube', 'instagram', 'tiktok', 'twitter'] as $plat) {
+            $rawList = is_array($stored[$plat] ?? null) ? $stored[$plat] : (array) ($defaults[$plat] ?? []);
+            $out[$plat] = array_values(array_unique(array_filter(array_map(
+                static fn (mixed $v): string => is_string($v) ? strtolower(trim($v)) : '',
+                $rawList
+            ))));
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  array<string, list<string>>  $map
+     */
+    public function savePlatformDomains(array $map): void
+    {
+        $clean = [];
+        foreach (['youtube', 'instagram', 'tiktok', 'twitter'] as $plat) {
+            $list = is_array($map[$plat] ?? null) ? $map[$plat] : [];
+            $clean[$plat] = array_values(array_unique(array_filter(array_map(
+                static fn (mixed $v): string => is_string($v) ? strtolower(trim($v)) : '',
+                $list
+            ))));
+        }
+
+        $this->setRaw('platform_domains', $clean);
+        $this->applyToConfig();
+        $this->syncRelayWorker();
+    }
+
+    public function resetPlatformDomains(): void
+    {
+        $defaults = (require config_path('terabox.php'))['platform_domains'] ?? [];
+        $this->savePlatformDomains($defaults);
+    }
+
+    /**
+     * Auto-update cloudflare-worker/relay.js allowlist across TB, YT, FB, IG, TT, X, and XH.
+     *
+     * @return array{synced: bool, path: string, count: int, suffixes: list<string>}
+     */
+    public function syncRelayWorker(): array
+    {
+        return app(RelaySyncService::class)->syncRelayScript();
     }
 
     /**
@@ -247,6 +437,7 @@ class SettingsService
 
         $this->setRaw('supported_domains', $clean);
         $this->applyToConfig();
+        $this->syncRelayWorker();
     }
 
     public function resetSupportedDomains(): void
@@ -286,6 +477,7 @@ class SettingsService
 
         $this->setRaw('mirror_origins', $clean);
         $this->applyToConfig();
+        $this->syncRelayWorker();
     }
 
     public function resetMirrorOrigins(): void
@@ -393,6 +585,22 @@ class SettingsService
             'TERABOX_RATE_LIMIT' => (string) $general['rate_limit_per_minute'],
             'TERABOX_TIMEOUT' => (string) $general['timeout'],
             'TERABOX_HTTP_PROXY' => (string) ($general['http_proxy'] ?? ''),
+            'TERABOX_FFMPEG_MODE' => (string) ($general['ffmpeg_mode'] ?? 'auto'),
+            'FB_DOWNLOADER_ENABLED' => $this->getFacebookSettings()['enabled'] ? 'true' : 'false',
+            'FB_ENABLE_REELS' => $this->getFacebookSettings()['enable_reels'] ? 'true' : 'false',
+            'FB_ENABLE_DASH' => $this->getFacebookSettings()['enable_dash'] ? 'true' : 'false',
+            'FB_ENABLE_EMBED_FALLBACK' => $this->getFacebookSettings()['enable_embed_fallback'] ? 'true' : 'false',
+            'FB_ENABLE_MBASIC_FALLBACK' => $this->getFacebookSettings()['enable_mbasic_fallback'] ? 'true' : 'false',
+            'FB_PREFER_HD' => $this->getFacebookSettings()['prefer_hd'] ? 'true' : 'false',
+            'FB_REQUIRE_API_KEY' => $this->getFacebookSettings()['require_api_key'] ? 'true' : 'false',
+            'FB_RATE_LIMIT_PER_MINUTE' => (string) $this->getFacebookSettings()['rate_limit_per_minute'],
+            'XH_DOWNLOADER_ENABLED' => $this->getXhamsterSettings()['enabled'] ? 'true' : 'false',
+            'XH_ENABLE_HLS' => $this->getXhamsterSettings()['enable_hls'] ? 'true' : 'false',
+            'XH_ENABLE_EMBED_FALLBACK' => $this->getXhamsterSettings()['enable_embed_fallback'] ? 'true' : 'false',
+            'XH_ENABLE_MIRROR_FALLBACK' => $this->getXhamsterSettings()['enable_mirror_fallback'] ? 'true' : 'false',
+            'XH_PREFER_HD' => $this->getXhamsterSettings()['prefer_hd'] ? 'true' : 'false',
+            'XH_REQUIRE_API_KEY' => $this->getXhamsterSettings()['require_api_key'] ? 'true' : 'false',
+            'XH_RATE_LIMIT_PER_MINUTE' => (string) $this->getXhamsterSettings()['rate_limit_per_minute'],
         ];
     }
 

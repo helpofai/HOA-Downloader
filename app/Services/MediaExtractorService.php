@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Exceptions\TeraboxException;
+use App\Services\Facebook\FacebookMediaExtractor;
+use App\Services\Xhamster\XhamsterMediaExtractor;
 use Composer\CaBundle\CaBundle;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
@@ -24,15 +26,24 @@ class MediaExtractorService
         'instagram' => ['label' => 'Instagram', 'badge' => 'IG', 'placeholder' => 'https://www.instagram.com/reel/... or /p/...'],
         'tiktok' => ['label' => 'TikTok', 'badge' => 'TT', 'placeholder' => 'https://www.tiktok.com/@user/video/...'],
         'twitter' => ['label' => 'X / Twitter', 'badge' => 'X', 'placeholder' => 'https://x.com/user/status/... or https://twitter.com/...'],
+        'xhamster' => ['label' => 'xHamster', 'badge' => 'XH', 'placeholder' => 'https://xhamster.com/videos/... or https://xhamster19.com/videos/...'],
     ];
 
     private FfmpegService $ffmpeg;
 
+    private FacebookMediaExtractor $facebook;
+
+    private XhamsterMediaExtractor $xhamster;
+
     public function __construct(
         private TeraboxService $terabox,
         ?FfmpegService $ffmpeg = null,
+        ?FacebookMediaExtractor $facebook = null,
+        ?XhamsterMediaExtractor $xhamster = null,
     ) {
         $this->ffmpeg = $ffmpeg ?? new FfmpegService;
+        $this->facebook = $facebook ?? new FacebookMediaExtractor;
+        $this->xhamster = $xhamster ?? new XhamsterMediaExtractor;
     }
 
     public function detectPlatform(string $url, ?string $hint = null): string
@@ -47,20 +58,24 @@ class MediaExtractorService
             return 'terabox';
         }
 
-        if ($this->matchesHost($host, ['youtube.com', 'youtu.be'])) {
+        if ($this->matchesHost($host, (array) config('terabox.platform_domains.youtube', ['youtube.com', 'youtu.be']))) {
             return 'youtube';
         }
-        if ($this->matchesHost($host, ['facebook.com', 'fb.watch', 'fb.com'])) {
+        if ($this->matchesHost($host, (array) config('terabox.facebook.allowed_hosts', ['facebook.com', 'fb.watch', 'fb.com']))) {
             return 'facebook';
         }
-        if ($this->matchesHost($host, ['instagram.com', 'instagr.am'])) {
+        if ($this->matchesHost($host, (array) config('terabox.platform_domains.instagram', ['instagram.com', 'instagr.am']))) {
             return 'instagram';
         }
-        if ($this->matchesHost($host, ['tiktok.com'])) {
+        if ($this->matchesHost($host, (array) config('terabox.platform_domains.tiktok', ['tiktok.com']))) {
             return 'tiktok';
         }
-        if ($this->matchesHost($host, ['twitter.com', 'x.com'])) {
+        if ($this->matchesHost($host, (array) config('terabox.platform_domains.twitter', ['twitter.com', 'x.com']))) {
             return 'twitter';
+        }
+        if ($this->matchesHost($host, (array) config('terabox.xhamster.allowed_hosts', ['xhamster.com', 'xhamster19.com', 'xh.video']))
+            || preg_match('/^(?:[a-z0-9-]+\.)?xhamster\d*\.(?:com|desi|name|tv|pro)$/i', $host)) {
+            return 'xhamster';
         }
 
         return 'terabox';
@@ -97,6 +112,7 @@ class MediaExtractorService
             'instagram' => $this->resolveInstagram($url),
             'tiktok' => $this->resolveGenericSocial('tiktok', $url),
             'twitter' => $this->resolveGenericSocial('twitter', $url),
+            'xhamster' => $this->resolveXhamster($url),
             default => $this->resolveTerabox($url, $options),
         };
     }
@@ -347,94 +363,106 @@ class MediaExtractorService
     }
 
     /**
-     * Resolve public Facebook video/reel metadata and SD/HD streams directly from page HTML.
+     * Resolve public Facebook Video, Watch, Reel, or fb.watch metadata and SD/HD/DASH streams.
      *
      * @return array<string, mixed>
      */
-    private function resolveFacebook(string $url): array
+    public function resolveFacebook(string $url): array
     {
-        $resp = $this->browserHttp('https://www.facebook.com/')->get($url);
-        if (! $resp->successful()) {
-            throw new TeraboxException("Unable to fetch Facebook page (HTTP {$resp->status()}).", 502, null, 'upstream_unavailable');
-        }
-
-        $html = $resp->body();
-        $title = $this->extractMetaTag($html, 'og:title') ?? 'Facebook Video';
-        $thumb = $this->extractMetaTag($html, 'og:image');
-
-        $videoQualities = [];
-        $patterns = [
-            'hd' => ['label' => '1080p / HD', 'quality' => '1080p', 'height' => 1080, 'regex' => '/"(?:playable_url_quality_hd|browser_native_hd_url)"\s*:\s*"([^"]+)"/'],
-            'sd' => ['label' => '360p / SD', 'quality' => '360p', 'height' => 360, 'regex' => '/"(?:playable_url|browser_native_sd_url)"\s*:\s*"([^"]+)"/'],
-        ];
-
-        foreach ($patterns as $cfg) {
-            if (preg_match($cfg['regex'], $html, $m)) {
-                $decodedUrl = $this->unescapeJsonString($m[1]);
-                if (str_starts_with($decodedUrl, 'http')) {
-                    $videoQualities[] = [
-                        'quality' => $cfg['quality'],
-                        'label' => $cfg['label'].' (MP4)',
-                        'format' => 'mp4',
-                        'mime_type' => 'video/mp4',
-                        'height' => $cfg['height'],
-                        'size_bytes' => null,
-                        'size_formatted' => 'Direct MP4',
-                        'has_audio' => true,
-                        'source_type' => 'direct_url',
-                        'url' => $decodedUrl,
-                    ];
-                }
-            }
-        }
-
-        if ($videoQualities === []) {
-            $ogVideo = $this->extractMetaTag($html, 'og:video');
-            if ($ogVideo !== null && str_starts_with($ogVideo, 'http')) {
-                $videoQualities[] = [
-                    'quality' => 'original',
-                    'label' => 'Original (MP4)',
-                    'format' => 'mp4',
-                    'mime_type' => 'video/mp4',
-                    'height' => 720,
-                    'size_bytes' => null,
-                    'size_formatted' => 'Direct MP4',
-                    'has_audio' => true,
-                    'source_type' => 'direct_url',
-                    'url' => $ogVideo,
-                ];
-            }
-        }
+        $extracted = $this->facebook->extract($url);
+        $title = (string) ($extracted['title'] ?? 'Facebook Video');
+        $videoQualities = $extracted['video_qualities'] ?? [];
+        $nativeAudio = $extracted['native_audio'] ?? [];
+        $thumb = $extracted['thumbnail'] ?? null;
+        $sourceUrl = $videoQualities[0]['url'] ?? null;
 
         return [
             'platform' => 'facebook',
             'platform_label' => 'Facebook',
-            'url' => $url,
+            'content_type' => $extracted['content_type'] ?? 'video',
+            'video_id' => $extracted['video_id'] ?? null,
+            'url' => $extracted['canonical_url'] ?? $url,
             'dir' => '/',
-            'strategy' => 'direct_html',
+            'strategy' => $extracted['strategy'] ?? 'facebook_desktop_html',
             'cached' => false,
             'ffmpeg_available' => $this->isFfmpegAvailable(),
             'ffmpeg_status' => $this->ffmpegStatus(),
             'metadata' => [
-                'title' => html_entity_decode($title, ENT_QUOTES | ENT_HTML5),
-                'author' => 'Facebook',
-                'duration_seconds' => null,
-                'duration_formatted' => null,
+                'title' => $title,
+                'author' => $extracted['author'] ?? 'Facebook',
+                'duration_seconds' => $extracted['duration_seconds'] ?? null,
+                'duration_formatted' => $extracted['duration_formatted'] ?? null,
                 'views' => null,
                 'published_at' => null,
                 'thumbnail' => $thumb,
                 'size_formatted' => null,
                 'mime_type' => 'video/mp4',
-                'share_id' => null,
+                'share_id' => $extracted['video_id'] ?? null,
                 'md5' => null,
                 'file_count' => count($videoQualities),
-                'description' => $this->extractMetaTag($html, 'og:description'),
+                'description' => $extracted['description'] ?? null,
             ],
             'files' => $this->qualitiesAsFileEntries($title, $videoQualities, $thumb),
             'video_qualities' => $videoQualities,
-            'audio_formats' => $this->buildAudioOptions([], $videoQualities[0]['url'] ?? null),
-            'video_containers' => $this->buildContainerOptions('facebook-video.mp4', $videoQualities[0]['url'] ?? null),
-            'note' => $videoQualities === [] ? 'Facebook did not expose a public video stream (post may require login).' : null,
+            'audio_formats' => $this->buildAudioOptions($nativeAudio, $sourceUrl),
+            'video_containers' => $this->buildContainerOptions('facebook-video.mp4', $sourceUrl),
+            'note' => $videoQualities === [] ? 'Facebook did not expose a public video stream (post or reel may be private or require login).' : null,
+        ];
+    }
+
+    /**
+     * Resolve xHamster video/moment metadata, direct MP4 qualities, and adaptive HLS variants.
+     *
+     * @return array<string, mixed>
+     */
+    public function resolveXhamster(string $url): array
+    {
+        $extracted = $this->xhamster->extract($url);
+        $title = (string) ($extracted['title'] ?? 'xHamster Video');
+        $videoQualities = $extracted['video_qualities'] ?? [];
+        $nativeAudio = $extracted['native_audio'] ?? [];
+        $thumb = $extracted['thumbnail'] ?? null;
+
+        $sourceUrl = null;
+        foreach ($videoQualities as $vq) {
+            if (($vq['source_type'] ?? '') !== 'xhamster_hls' && ! empty($vq['url'])) {
+                $sourceUrl = (string) $vq['url'];
+                break;
+            }
+        }
+        $sourceUrl ??= $videoQualities[0]['url'] ?? null;
+
+        return [
+            'platform' => 'xhamster',
+            'platform_label' => 'xHamster',
+            'content_type' => $extracted['content_type'] ?? 'video',
+            'video_id' => $extracted['video_id'] ?? null,
+            'url' => $extracted['canonical_url'] ?? $url,
+            'dir' => '/',
+            'strategy' => $extracted['strategy'] ?? 'xhamster_initials_json',
+            'cached' => false,
+            'ffmpeg_available' => $this->isFfmpegAvailable(),
+            'ffmpeg_status' => $this->ffmpegStatus(),
+            'metadata' => [
+                'title' => $title,
+                'author' => $extracted['author'] ?? 'xHamster',
+                'duration_seconds' => $extracted['duration_seconds'] ?? null,
+                'duration_formatted' => $extracted['duration_formatted'] ?? null,
+                'views' => $extracted['views'] ?? null,
+                'published_at' => null,
+                'thumbnail' => $thumb,
+                'size_formatted' => null,
+                'mime_type' => 'video/mp4',
+                'share_id' => $extracted['video_id'] ?? null,
+                'md5' => null,
+                'file_count' => count($videoQualities),
+                'description' => $extracted['description'] ?? null,
+            ],
+            'files' => $this->qualitiesAsFileEntries($title, $videoQualities, $thumb),
+            'video_qualities' => $videoQualities,
+            'audio_formats' => $this->buildAudioOptions($nativeAudio, $sourceUrl),
+            'video_containers' => $this->buildContainerOptions('xhamster-video.mp4', $sourceUrl),
+            'note' => $videoQualities === [] ? 'xHamster did not expose a public video stream (enable Mirror/Embed fallback or configure optional Cookie in Admin).' : null,
         ];
     }
 

@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Controllers\Api\FacebookController;
 use App\Http\Controllers\Api\MediaController;
 use App\Http\Controllers\Api\TeraboxController;
+use App\Http\Controllers\Api\XhamsterController;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Session\Middleware\StartSession;
@@ -61,5 +63,36 @@ Route::middleware(['throttle:terabox-api'])->group(function () use ($sessionAwar
             ->name('api.media.transcode');
         Route::get('/media/history', [MediaController::class, 'history'])->name('api.media.history');
         Route::post('/media/activity', [MediaController::class, 'recordActivity'])->name('api.media.activity');
+
+        // Dedicated Facebook Video & Reels Downloader API
+        Route::middleware(['throttle:facebook-api'])->group(function (): void {
+            Route::match(['get', 'post'], '/facebook/resolve', [FacebookController::class, 'resolve'])
+                ->middleware('terabox.api_key:resolve')
+                ->name('api.facebook.resolve');
+            Route::match(['get', 'head'], '/facebook/stream', [FacebookController::class, 'stream'])
+                ->middleware('terabox.api_key:stream')
+                ->name('api.facebook.stream');
+            Route::match(['get', 'head'], '/facebook/download', [FacebookController::class, 'download'])
+                ->middleware('terabox.api_key:download')
+                ->name('api.facebook.download');
+        });
+
+        // Dedicated xHamster Hybrid Video & HLS Downloader API
+        Route::middleware(['throttle:xhamster-api'])->group(function (): void {
+            Route::match(['get', 'post'], '/xhamster/resolve', [XhamsterController::class, 'resolve'])
+                ->middleware('terabox.api_key:resolve')
+                ->name('api.xhamster.resolve');
+            Route::match(['get', 'head'], '/xhamster/stream', [XhamsterController::class, 'stream'])
+                ->middleware('terabox.api_key:stream')
+                ->name('api.xhamster.stream');
+            Route::match(['get', 'head'], '/xhamster/download', [XhamsterController::class, 'download'])
+                ->middleware('terabox.api_key:download')
+                ->name('api.xhamster.download');
+            Route::get('/xhamster/hls', [XhamsterController::class, 'hls'])
+                ->middleware('terabox.api_key:stream')
+                ->name('api.xhamster.hls');
+            Route::match(['get', 'head'], '/xhamster/segment', [XhamsterController::class, 'segment'])
+                ->name('api.xhamster.segment');
+        });
     });
 });

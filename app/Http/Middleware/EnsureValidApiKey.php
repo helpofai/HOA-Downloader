@@ -15,7 +15,9 @@ class EnsureValidApiKey
      */
     public function handle(Request $request, Closure $next, ?string $requiredScope = null): Response
     {
-        $requireApiKey = (bool) config('terabox.require_api_key', false);
+        $requireApiKey = (bool) config('terabox.require_api_key', false)
+            || ($request->is('api/facebook/*') && (bool) config('terabox.facebook.require_api_key', false))
+            || ($request->is('api/xhamster/*') && (bool) config('terabox.xhamster.require_api_key', false));
         $provided = $this->extractApiKey($request);
 
         if ($provided === null || $provided === '') {

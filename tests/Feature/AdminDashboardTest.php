@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Services\MediaExtractorService;
 use App\Services\SettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class AdminDashboardTest extends TestCase
@@ -253,6 +255,186 @@ class AdminDashboardTest extends TestCase
             ->assertSee('https://relay-docs.example.workers.dev')
             ->assertSee('Configured (masked)')
             ->assertSee('cloudflare-worker/relay.js');
+    }
+
+    public function test_admin_can_configure_facebook_settings_and_test_url(): void
+    {
+        $this->authenticateAdmin();
+
+        $this->get('/admin')
+            ->assertStatus(200)
+            ->assertSee('Facebook Video &amp; Reels Settings &amp; API Controls', false)
+            ->assertSee('FB_DOWNLOADER_ENABLED')
+            ->assertSee('/api/facebook/resolve');
+
+        $this->post('/admin/facebook/settings', [
+            'enabled' => '1',
+            'enable_reels' => '1',
+            'require_api_key' => '1',
+            'prefer_hd' => '0',
+            'rate_limit_per_minute' => 30,
+            'cookie' => 'c_user=123; xs=secret_fb;',
+            'allowed_hosts' => 'facebook.com, fb.watch',
+        ])->assertRedirect(route('admin.dashboard').'#facebook');
+
+        $this->assertTrue((bool) config('terabox.facebook.require_api_key'));
+        $this->assertFalse((bool) config('terabox.facebook.prefer_hd'));
+        $this->assertSame(30, config('terabox.facebook.rate_limit_per_minute'));
+
+        config()->set('terabox.facebook.require_api_key', false);
+        config()->set('terabox.facebook.rate_limit_per_minute', 60);
+        app(SettingsService::class)->applyToConfig();
+
+        $this->assertTrue((bool) config('terabox.facebook.require_api_key'));
+        $this->assertSame(30, config('terabox.facebook.rate_limit_per_minute'));
+
+        $this->get('/admin')
+            ->assertStatus(200)
+            ->assertSee('Configured (masked)')
+            ->assertSee('Complete Facebook Video &amp; Reels Documentation &amp; Example Data', false)
+            ->assertSee('1. Beginner Quick-Start Guide (No Coding Required)')
+            ->assertSee('2. Supported Facebook URL Formats &amp; Example Links', false)
+            ->assertSee('3. API Endpoints &amp; Live Developer Examples', false)
+            ->assertSee('4. Example JSON Response Payload', false)
+            ->assertSee('Sunset Ocean Timelapse Reel')
+            ->assertSee('FB_ENABLE_REELS')
+            ->assertSee('FB_ALLOWED_HOSTS')
+            ->assertSee('FB_RATE_LIMIT_PER_MINUTE=30')
+            ->assertSee('facebook_reels_disabled')
+            ->assertSee('human_verification_required')
+            ->assertDontSee('secret_fb');
+
+        Http::fake([
+            'https://www.facebook.com/*' => Http::response(
+                '<html><head><title>Demo FB Reel</title></head><body>"playable_url":"https:\\/\\/video.fxxx.fbcdn.net\\/v\\/demo.mp4"</body></html>',
+                200,
+                ['Content-Type' => 'text/html; charset=utf-8']
+            ),
+        ]);
+
+        $testResponse = $this->post('/admin/facebook/test', [
+            'fb_test_url' => 'https://www.facebook.com/reel/1234567890',
+        ]);
+        $testResponse->assertRedirect(route('admin.dashboard').'#facebook')
+            ->assertSessionHas('status', fn (string $status): bool => str_contains($status, 'Facebook test succeeded'));
+
+        $this->post('/admin/facebook/reset')
+            ->assertRedirect(route('admin.dashboard').'#facebook');
+
+        $this->assertFalse((bool) config('terabox.facebook.require_api_key'));
+        $this->assertTrue((bool) config('terabox.facebook.prefer_hd'));
+        $this->assertSame(60, config('terabox.facebook.rate_limit_per_minute'));
+    }
+
+    public function test_admin_can_configure_xhamster_settings_and_test_url(): void
+    {
+        $this->authenticateAdmin();
+
+        $this->get('/admin')
+            ->assertStatus(200)
+            ->assertSee('xHamster Hybrid Downloader Settings &amp; API Controls', false)
+            ->assertSee('XH_DOWNLOADER_ENABLED')
+            ->assertSee('/api/xhamster/resolve');
+
+        $this->post('/admin/xhamster/settings', [
+            'enabled' => '1',
+            'enable_hls' => '1',
+            'enable_embed_fallback' => '1',
+            'enable_mirror_fallback' => '1',
+            'require_api_key' => '1',
+            'prefer_hd' => '0',
+            'rate_limit_per_minute' => 45,
+            'cookie' => 'xh_sess=secret_xh_cookie;',
+            'allowed_hosts' => 'xhamster.com, xhamster19.com',
+            'mirror_origins' => "https://xhamster.com\nhttps://xhamster19.com",
+        ])->assertRedirect(route('admin.dashboard').'#xhamster');
+
+        $this->assertTrue((bool) config('terabox.xhamster.require_api_key'));
+        $this->assertFalse((bool) config('terabox.xhamster.prefer_hd'));
+        $this->assertSame(45, config('terabox.xhamster.rate_limit_per_minute'));
+
+        config()->set('terabox.xhamster.require_api_key', false);
+        config()->set('terabox.xhamster.rate_limit_per_minute', 60);
+        app(SettingsService::class)->applyToConfig();
+
+        $this->assertTrue((bool) config('terabox.xhamster.require_api_key'));
+        $this->assertSame(45, config('terabox.xhamster.rate_limit_per_minute'));
+
+        $this->get('/admin')
+            ->assertStatus(200)
+            ->assertSee('Configured (masked)')
+            ->assertDontSee('secret_xh_cookie');
+
+        Http::fake([
+            'https://xhamster19.com/*' => Http::response(
+                '<html><head><title>Sample XH Clip</title></head><body><script>window.initials = {"videoModel":{"title":"Sample XH Clip","sources":{"mp4":{"720p":"https://cdn.example.net/clip_720p.mp4"}}}};</script></body></html>',
+                200,
+                ['Content-Type' => 'text/html; charset=utf-8']
+            ),
+        ]);
+
+        $testResponse = $this->post('/admin/xhamster/test', [
+            'xh_test_url' => 'https://xhamster19.com/videos/sample-clip-xh12345',
+        ]);
+        $testResponse->assertRedirect(route('admin.dashboard').'#xhamster')
+            ->assertSessionHas('status', fn (string $status): bool => str_contains($status, 'xHamster test succeeded'));
+
+        $this->post('/admin/xhamster/reset')
+            ->assertRedirect(route('admin.dashboard').'#xhamster');
+
+        $this->assertFalse((bool) config('terabox.xhamster.require_api_key'));
+        $this->assertTrue((bool) config('terabox.xhamster.prefer_hd'));
+        $this->assertSame(60, config('terabox.xhamster.rate_limit_per_minute'));
+    }
+
+    public function test_adding_any_platform_domain_auto_syncs_cloudflare_relay_script(): void
+    {
+        $this->authenticateAdmin();
+
+        $relayPath = storage_path('framework/testing/relay_sync_test.js');
+        @unlink($relayPath);
+        config()->set('terabox.relay_script_path', $relayPath);
+
+        $samples = [
+            'terabox' => 'sub.tb-mirror.example',
+            'youtube' => 'm2.yt-mirror.example',
+            'facebook' => 'edge.fb-mirror.example',
+            'instagram' => 'sub.ig-mirror.example',
+            'tiktok' => 'vm2.tt-mirror.example',
+            'twitter' => 'fx.x-mirror.example',
+            'xhamster' => 'xhamster99.com',
+        ];
+
+        foreach ($samples as $platform => $host) {
+            $this->post('/admin/platform-domains', [
+                'platform' => $platform,
+                'domain' => "https://{$host}",
+            ])->assertRedirect(route('admin.dashboard').'#domains');
+        }
+
+        $this->assertFileExists($relayPath);
+        $relayContent = (string) file_get_contents($relayPath);
+        foreach ($samples as $host) {
+            $this->assertStringContainsString("'{$host}',", $relayContent);
+        }
+
+        // Dynamic platform auto-detection picks up newly added custom domains across platforms
+        $extractor = app(MediaExtractorService::class);
+        $this->assertSame('youtube', $extractor->detectPlatform('https://m2.yt-mirror.example/watch?v=123'));
+        $this->assertSame('tiktok', $extractor->detectPlatform('https://vm2.tt-mirror.example/video/1'));
+        $this->assertSame('twitter', $extractor->detectPlatform('https://fx.x-mirror.example/status/1'));
+        $this->assertSame('instagram', $extractor->detectPlatform('https://sub.ig-mirror.example/reel/1'));
+        $this->assertSame('xhamster', $extractor->detectPlatform('https://xhamster99.com/videos/demo-xh1'));
+
+        // Removing a domain removes it from relay.js automatically
+        $this->post('/admin/platform-domains/delete', [
+            'platform' => 'tiktok',
+            'domain' => 'vm2.tt-mirror.example',
+        ])->assertRedirect(route('admin.dashboard').'#domains');
+
+        $updatedContent = (string) file_get_contents($relayPath);
+        $this->assertStringNotContainsString("'vm2.tt-mirror.example',", $updatedContent);
+        @unlink($relayPath);
     }
 
     private function authenticateAdmin(): void

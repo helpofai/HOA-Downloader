@@ -77,6 +77,10 @@ class FfmpegService
 
     public function isServerReady(): bool
     {
+        if (config('terabox.ffmpeg_mode', 'auto') === 'browser_wasm') {
+            return false;
+        }
+
         return $this->resolveBinaryPath() !== null && $this->canExecuteProcesses();
     }
 
@@ -85,6 +89,10 @@ class FfmpegService
      */
     public function isBrowserWasmReady(): bool
     {
+        if (config('terabox.ffmpeg_mode', 'auto') === 'server') {
+            return false;
+        }
+
         return is_file(public_path('vendor/ffmpeg/ffmpeg.js'))
             && is_file(public_path('vendor/ffmpeg/ffmpeg-core.js'))
             && is_file(public_path('vendor/ffmpeg/ffmpeg-core.wasm'));
@@ -103,8 +111,11 @@ class FfmpegService
     {
         $binary = $this->resolveBinaryPath();
         $procOpen = $this->canExecuteProcesses();
-        $serverReady = $binary !== null && $procOpen;
-        $browserReady = $this->isBrowserWasmReady();
+        $pref = (string) config('terabox.ffmpeg_mode', 'auto');
+        $serverReady = $pref !== 'browser_wasm' && $binary !== null && $procOpen;
+        $browserReady = $pref !== 'server' && is_file(public_path('vendor/ffmpeg/ffmpeg.js'))
+            && is_file(public_path('vendor/ffmpeg/ffmpeg-core.js'))
+            && is_file(public_path('vendor/ffmpeg/ffmpeg-core.wasm'));
 
         $mode = match (true) {
             $serverReady && $browserReady => 'hybrid',
@@ -147,7 +158,7 @@ class FfmpegService
         ?string $bitrate = null,
     ): StreamedResponse {
         $binary = $this->resolveBinaryPath();
-        if ($binary === null || ! $this->canExecuteProcesses()) {
+        if (! $this->isServerReady() || $binary === null) {
             throw new TeraboxException(
                 'Server FFmpeg is unavailable on this host. Use browser FFmpeg WASM mode instead.',
                 503,
@@ -171,21 +182,36 @@ class FfmpegService
         }
         @unlink($tempOutBase);
         $tempOut = "{$tempOutBase}.{$format}";
+        $isHlsInput = (bool) preg_match('/\.m3u8(?:$|\?)/i', $sourceUrl);
 
         try {
-            $resp = Http::withHeaders($headers)
-                ->withOptions([
-                    'verify' => (bool) config('terabox.verify_ssl', true),
-                    'sink' => $tempIn,
-                ])
-                ->timeout(max(60, (int) config('terabox.timeout', 25) * 4))
-                ->get($sourceUrl);
+            if ($isHlsInput) {
+                $cmd = [
+                    $binary, '-y', '-hide_banner', '-loglevel', 'error',
+                    '-allowed_extensions', 'ALL',
+                    '-protocol_whitelist', 'file,http,https,tcp,tls,crypto',
+                ];
+                if (! empty($headers['Referer'])) {
+                    $cmd[] = '-headers';
+                    $cmd[] = "Referer: {$headers['Referer']}\r\n";
+                }
+                $cmd[] = '-i';
+                $cmd[] = $sourceUrl;
+            } else {
+                $resp = Http::withHeaders($headers)
+                    ->withOptions([
+                        'verify' => (bool) config('terabox.verify_ssl', true),
+                        'sink' => $tempIn,
+                    ])
+                    ->timeout(max(60, (int) config('terabox.timeout', 25) * 4))
+                    ->get($sourceUrl);
 
-            if (! $resp->successful() || ! is_file($tempIn) || filesize($tempIn) === 0) {
-                throw new TeraboxException("Failed to fetch upstream media for conversion (HTTP {$resp->status()}).", 502, null, 'upstream_unavailable');
+                if (! $resp->successful() || ! is_file($tempIn) || filesize($tempIn) === 0) {
+                    throw new TeraboxException("Failed to fetch upstream media for conversion (HTTP {$resp->status()}).", 502, null, 'upstream_unavailable');
+                }
+
+                $cmd = [$binary, '-y', '-hide_banner', '-loglevel', 'error', '-i', $tempIn];
             }
-
-            $cmd = [$binary, '-y', '-hide_banner', '-loglevel', 'error', '-i', $tempIn];
             foreach ($profile['args'] as $arg) {
                 $cmd[] = $arg;
             }

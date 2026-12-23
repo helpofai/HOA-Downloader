@@ -107,12 +107,24 @@
             background: linear-gradient(135deg, var(--accent), var(--ok));
             display: inline-flex; align-items: center; justify-content: center; font-size: 0.82rem; font-weight: 800; color: #fff;
         }
-        .nav-links { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .nav-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .user-pill {
+            display: inline-flex; align-items: center; gap: 7px;
+            padding: 5px 12px 5px 6px; border-radius: 999px;
+            background: var(--surface-2); border: 1px solid var(--border-strong);
+            font-size: 0.85rem; font-weight: 600; color: var(--text);
+        }
+        .user-avatar {
+            width: 24px; height: 24px; border-radius: 50%;
+            background: linear-gradient(135deg, var(--accent), var(--ok));
+            display: inline-flex; align-items: center; justify-content: center;
+            font-size: 0.75rem; font-weight: 800; color: #fff;
+        }
         .btn {
             display: inline-flex; align-items: center; justify-content: center;
-            padding: 10px 18px; border-radius: 10px; font-size: 0.92rem; font-weight: 600;
+            padding: 10px 16px; border-radius: 10px; font-size: 0.9rem; font-weight: 600;
             text-decoration: none; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2));
-            border: 1px solid transparent; min-height: 44px;
+            border: 1px solid transparent; min-height: 42px; cursor: pointer;
         }
         .btn-outline { background: var(--surface-2); border-color: var(--border); color: var(--text); }
         .hero {
@@ -149,6 +161,45 @@
         }
         .faq summary { cursor: pointer; font-weight: 700; font-size: 0.95rem; }
         .faq details p { margin-top: 8px; }
+        .player-meta-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+            gap: 18px;
+            background: var(--surface);
+            border: 1px solid rgba(96, 165, 250, 0.28);
+            border-radius: 16px;
+            padding: 18px;
+            align-items: center;
+        }
+        .vp-preview {
+            aspect-ratio: 16 / 9;
+            border-radius: 12px;
+            background: radial-gradient(480px 240px at 70% 25%, rgba(59, 130, 246, 0.28), transparent 65%), linear-gradient(155deg, #091227, #040812);
+            border: 1px solid var(--border);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 14px;
+            overflow: hidden;
+        }
+        .vp-preview-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .vp-chip { font-size: 0.7rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.35); }
+        .vp-preview-center { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+        .vp-play-orb {
+            width: 56px; height: 56px; border-radius: 999px;
+            background: linear-gradient(135deg, #3b82f6, #10b981);
+            display: flex; align-items: center; justify-content: center;
+            color: #fff; box-shadow: 0 12px 30px rgba(37, 99, 235, 0.45);
+        }
+        .vp-preview-bar { display: flex; flex-direction: column; gap: 6px; }
+        .vp-bar-line { height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
+        .vp-bar-fill { width: 62%; height: 100%; background: linear-gradient(90deg, #3b82f6, #10b981); }
+        .vp-bar-meta { display: flex; justify-content: space-between; font-size: 0.72rem; color: #cbd5e1; }
+        .vp-meta-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+        .vp-meta-item { background: rgba(15, 23, 42, 0.72); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 0.82rem; }
+        .vp-meta-item strong { display: block; font-size: 0.85rem; margin-bottom: 2px; color: #f8fafc; }
+        .vp-meta-item span { color: var(--muted); font-size: 0.78rem; }
         footer {
             margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--border);
             display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
@@ -156,7 +207,7 @@
         }
         footer a { color: #93c5fd; text-decoration: none; font-weight: 600; }
         @media (max-width: 768px) {
-            .grid-3, .grid-2 { grid-template-columns: 1fr; }
+            .grid-3, .grid-2, .player-meta-grid, .vp-meta-list { grid-template-columns: 1fr; }
             .hero { padding: 20px 16px; }
         }
     </style>
@@ -171,10 +222,26 @@
         <nav class="nav-links" aria-label="Main navigation">
             <a href="{{ route('home') }}" class="btn">Open Downloader</a>
             @auth
-                <a href="{{ route('portal.index') }}" class="btn btn-outline">My Account</a>
+                <span class="user-pill">
+                    <span class="user-avatar" aria-hidden="true">{{ strtoupper(substr((string) auth()->user()->name, 0, 1)) }}</span>
+                    <span>{{ auth()->user()->name }}</span>
+                </span>
+                @if (auth()->user()->isActive())
+                    <a href="{{ route('portal.index') }}" class="btn btn-outline">My Account</a>
+                    <a href="{{ route('portal.index') }}#history" class="btn btn-outline">History</a>
+                @else
+                    <a href="{{ route('auth.pending') }}" class="btn btn-outline">Account Pending</a>
+                @endif
+                @if (auth()->user()->isAdmin())
+                    <a href="{{ route('admin.dashboard') }}" class="btn btn-outline">Admin</a>
+                @endif
+                <form method="POST" action="{{ route('auth.logout') }}" style="display:inline-flex; margin:0;">
+                    @csrf
+                    <button type="submit" class="btn btn-outline">Log Out</button>
+                </form>
             @else
                 <a href="{{ route('auth.login') }}" class="btn btn-outline">Sign In</a>
-                <a href="{{ route('auth.register') }}" class="btn btn-outline">Create Free Account</a>
+                <a href="{{ route('auth.register') }}" class="btn btn-outline">Register Free</a>
             @endauth
         </nav>
     </header>
@@ -188,7 +255,8 @@
             </p>
             <div class="cta-row">
                 <a href="{{ route('home') }}" class="btn">Start Downloading Now</a>
-                <a href="{{ url('/api/openapi.json') }}" class="btn btn-outline">Developer API Docs</a>
+                <a href="{{ route('docs') }}" class="btn btn-outline">Developer API Docs</a>
+                <a href="{{ url('/api/openapi.json') }}" target="_blank" rel="noopener" class="btn btn-outline">OpenAPI JSON</a>
             </div>
         </section>
 
@@ -232,6 +300,59 @@
                     <h3>Your Recent List</h3>
                     <p>Quickly revisit your recently played or downloaded videos without searching for the link again.</p>
                 </article>
+            </div>
+        </section>
+
+        <section class="section" aria-labelledby="player-showcase-title">
+            <h2 id="player-showcase-title">Built-in Pro Video Player &amp; Developer Embed</h2>
+            <div class="player-meta-grid">
+                <div class="vp-preview">
+                    <div class="vp-preview-top">
+                        <span style="font-size:0.78rem; font-weight:700; color:#e2e8f0;">HOA Pro Player</span>
+                        <span class="vp-chip">HLS.js + MP4 Range</span>
+                    </div>
+                    <div class="vp-preview-center">
+                        <div class="vp-play-orb" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                        </div>
+                        <div style="font-size:0.82rem; color:#e2e8f0; font-weight:600;">Adaptive Playback in Every Browser</div>
+                    </div>
+                    <div class="vp-preview-bar">
+                        <div class="vp-bar-line"><div class="vp-bar-fill"></div></div>
+                        <div class="vp-bar-meta">
+                            <span>01:42 / 02:48 &bull; 1x</span>
+                            <span>1080p HD &bull; PiP &bull; Fullscreen</span>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <h3 style="margin:0 0 6px; font-size:1.12rem;">Ready for Visitors &amp; API Developers</h3>
+                    <p style="margin:0; color:var(--muted); font-size:0.9rem;">
+                        Every resolve API call returns a signed, iframe-ready <code>embed_url</code> powered by our self-hosted HLS &amp; MP4 player &mdash; no external CDN player scripts needed.
+                    </p>
+                    <div class="vp-meta-list">
+                        <div class="vp-meta-item">
+                            <strong>Quality Switcher</strong>
+                            <span>Switch MP4 &amp; HLS levels seamlessly.</span>
+                        </div>
+                        <div class="vp-meta-item">
+                            <strong>Pro Controls</strong>
+                            <span>Speed (0.5x–2x), &plusmn;10s skip, PiP &amp; shortcuts.</span>
+                        </div>
+                        <div class="vp-meta-item">
+                            <strong>Plug-and-Play Iframe</strong>
+                            <span>Embed via <code>/player?token=...</code></span>
+                        </div>
+                        <div class="vp-meta-item">
+                            <strong>Direct Download Sync</strong>
+                            <span>Saves the active quality with live progress.</span>
+                        </div>
+                    </div>
+                    <div class="cta-row">
+                        <a href="{{ route('home') }}" class="btn">Try Pro Player</a>
+                        <a href="{{ route('docs') }}#embed-player" class="btn btn-outline">Embed API Docs</a>
+                    </div>
+                </div>
             </div>
         </section>
 

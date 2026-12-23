@@ -143,6 +143,17 @@ return [
 
     'ffmpeg_path' => env('TERABOX_FFMPEG_PATH') ?: null,
 
+    'ffmpeg_mode' => env('TERABOX_FFMPEG_MODE', 'auto'),
+
+    'relay_script_path' => env('TERABOX_RELAY_SCRIPT_PATH', base_path('cloudflare-worker/relay.js')),
+
+    'platform_domains' => [
+        'youtube' => ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'googlevideo.com', 'ytimg.com'],
+        'instagram' => ['instagram.com', 'www.instagram.com', 'instagr.am', 'cdninstagram.com'],
+        'tiktok' => ['tiktok.com', 'www.tiktok.com', 'vm.tiktok.com', 'vt.tiktok.com', 'tiktokcdn.com', 'tiktokv.com', 'musical.ly'],
+        'twitter' => ['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com', 't.co', 'twimg.com'],
+    ],
+
     'supported_domains' => [
         'terabox.com',
         'terabox.app',
@@ -167,5 +178,70 @@ return [
         'gibibox.com',
         'box-links.com',
         'dubox.com',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Facebook Video & Reels API Settings
+    |--------------------------------------------------------------------------
+    */
+    'facebook' => [
+        'enabled' => filter_var(env('FB_DOWNLOADER_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_reels' => filter_var(env('FB_ENABLE_REELS', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_dash' => filter_var(env('FB_ENABLE_DASH', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_embed_fallback' => filter_var(env('FB_ENABLE_EMBED_FALLBACK', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_mbasic_fallback' => filter_var(env('FB_ENABLE_MBASIC_FALLBACK', true), FILTER_VALIDATE_BOOLEAN),
+        'prefer_hd' => filter_var(env('FB_PREFER_HD', true), FILTER_VALIDATE_BOOLEAN),
+        'require_api_key' => filter_var(env('FB_REQUIRE_API_KEY', false), FILTER_VALIDATE_BOOLEAN),
+        'rate_limit_per_minute' => (int) env('FB_RATE_LIMIT_PER_MINUTE', 60),
+        'cookie' => env('FB_COOKIE') ?: null,
+        'user_agent' => env('FB_USER_AGENT') ?: null,
+        'allowed_hosts' => [
+            'facebook.com',
+            'www.facebook.com',
+            'm.facebook.com',
+            'mbasic.facebook.com',
+            'web.facebook.com',
+            'fb.watch',
+            'www.fb.watch',
+            'fb.com',
+            'www.fb.com',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | xHamster Hybrid Video & HLS API Settings
+    |--------------------------------------------------------------------------
+    */
+    'xhamster' => [
+        'enabled' => filter_var(env('XH_DOWNLOADER_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_hls' => filter_var(env('XH_ENABLE_HLS', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_embed_fallback' => filter_var(env('XH_ENABLE_EMBED_FALLBACK', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_mirror_fallback' => filter_var(env('XH_ENABLE_MIRROR_FALLBACK', true), FILTER_VALIDATE_BOOLEAN),
+        'prefer_hd' => filter_var(env('XH_PREFER_HD', true), FILTER_VALIDATE_BOOLEAN),
+        'require_api_key' => filter_var(env('XH_REQUIRE_API_KEY', false), FILTER_VALIDATE_BOOLEAN),
+        'rate_limit_per_minute' => (int) env('XH_RATE_LIMIT_PER_MINUTE', 60),
+        'cookie' => env('XH_COOKIE') ?: null,
+        'user_agent' => env('XH_USER_AGENT') ?: null,
+        'allowed_hosts' => [
+            'xhamster.com',
+            'www.xhamster.com',
+            'm.xhamster.com',
+            'xhamster19.com',
+            'www.xhamster19.com',
+            'xhamster18.com',
+            'xhamster42.com',
+            'xhamster43.com',
+            'xhamster.desi',
+            'xhamsterlive.com',
+            'xh.video',
+        ],
+        'mirror_origins' => [
+            'https://xhamster.com',
+            'https://xhamster19.com',
+            'https://m.xhamster.com',
+            'https://xhamster42.com',
+        ],
     ],
 ];

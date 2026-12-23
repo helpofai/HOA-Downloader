@@ -388,6 +388,8 @@ class MultiPlatformMediaTest extends TestCase
             ->assertSee('id="downloadManagerList"', false)
             ->assertSee('id="openDownloadManagerBtn"', false)
             ->assertSee('function startManagedDownload(', false)
+            ->assertSee('dlm-ffmpeg-wrap', false)
+            ->assertSee('dlm-ffmpeg-fill', false)
             ->assertSee('function enableDownloadModalDrag(', false)
             ->assertSee('function formatSpeed(', false);
     }
@@ -493,5 +495,194 @@ class MultiPlatformMediaTest extends TestCase
 
         $this->get('/api/media/transcode?token=invalid')->assertStatus(403);
         $this->get('/')->assertStatus(200)->assertSee('startManagedTranscodeDownload(');
+
+        // Global FFmpeg mode override works consistently across platforms
+        config()->set('terabox.ffmpeg_mode', 'browser_wasm');
+        $status = app(FfmpegService::class)->status();
+        $this->assertSame('browser_wasm', $status['mode']);
+        $this->assertFalse($status['server_ready']);
+        $this->assertTrue($status['browser_wasm_ready']);
+        config()->set('terabox.ffmpeg_mode', 'auto');
+    }
+
+    public function test_landing_and_welcome_headers_render_dynamic_auth_buttons_for_guests_and_users(): void
+    {
+        // Guest sees Sign In + Register Free, not My Account or Log Out
+        $this->get('/')
+            ->assertStatus(200)
+            ->assertSee('Sign In')
+            ->assertSee('Register Free')
+            ->assertDontSee('Log Out');
+
+        $this->get('/welcome')
+            ->assertStatus(200)
+            ->assertSee('Sign In')
+            ->assertSee('Register Free')
+            ->assertDontSee('Log Out');
+
+        // Pending user sees Account Pending & Log Out
+        $pending = User::query()->create([
+            'name' => 'Pending Member',
+            'email' => 'pendinghdr@example.com',
+            'password' => Hash::make('Pass12345'),
+            'role' => User::ROLE_USER,
+            'status' => User::STATUS_PENDING,
+        ]);
+
+        $this->actingAs($pending)->get('/')
+            ->assertStatus(200)
+            ->assertSee('Pending Member')
+            ->assertSee('Account Pending')
+            ->assertSee('Log Out')
+            ->assertDontSee('Register Free');
+
+        // Active user sees My Account, History, Log Out (not Register Free)
+        $active = User::query()->create([
+            'name' => 'Active Member',
+            'email' => 'activehdr@example.com',
+            'password' => Hash::make('Pass12345'),
+            'role' => User::ROLE_USER,
+            'status' => User::STATUS_ACTIVE,
+            'approved_at' => now(),
+        ]);
+
+        $this->actingAs($active)->get('/')
+            ->assertStatus(200)
+            ->assertSee('Active Member')
+            ->assertSee('My Account')
+            ->assertSee('History')
+            ->assertSee('Log Out')
+            ->assertDontSee('Register Free');
+
+        $this->actingAs($active)->get('/welcome')
+            ->assertStatus(200)
+            ->assertSee('Active Member')
+            ->assertSee('My Account')
+            ->assertSee('History')
+            ->assertSee('Log Out')
+            ->assertDontSee('Register Free');
+
+        // Admin also gets Admin button in header
+        $admin = User::query()->create([
+            'name' => 'Header Admin',
+            'email' => 'adminhdr@example.com',
+            'password' => Hash::make('Pass12345'),
+            'role' => User::ROLE_ADMIN,
+            'status' => User::STATUS_ACTIVE,
+            'approved_at' => now(),
+        ]);
+
+        $this->actingAs($admin)->get('/welcome')
+            ->assertStatus(200)
+            ->assertSee('Header Admin')
+            ->assertSee('Admin');
+    }
+
+    public function test_developer_api_docs_page_renders_beginner_guide_playground_and_examples(): void
+    {
+        $this->get('/api-docs')->assertRedirect(route('docs'));
+
+        $this->get('/docs')
+            ->assertStatus(200)
+            ->assertSee('Complete Developer API Documentation')
+            ->assertSee('Quick Start for Beginners')
+            ->assertSee('Live Interactive API Playground')
+            ->assertSee('/api/media/resolve')
+            ->assertSee('/api/facebook/resolve')
+            ->assertSee('/api/facebook/stream')
+            ->assertSee('/api/facebook/download')
+            ->assertSee('/api/xhamster/resolve')
+            ->assertSee('/api/xhamster/hls')
+            ->assertSee('xhamster_disabled')
+            ->assertSee('Sunset Ocean Timelapse Reel')
+            ->assertSee('facebook_reels_disabled')
+            ->assertSee('facebook_disabled')
+            ->assertSee('/api/batch')
+            ->assertSee('/api/hls')
+            ->assertSee('/api/cookies/status')
+            ->assertSee('JavaScript (Fetch)')
+            ->assertSee('Python (Requests)')
+            ->assertSee('verification_required')
+            ->assertSee('Sign In')
+            ->assertSee('Register Free');
+
+        $user = User::query()->create([
+            'name' => 'Docs Member',
+            'email' => 'docsmember@example.com',
+            'password' => Hash::make('Pass12345'),
+            'role' => User::ROLE_USER,
+            'status' => User::STATUS_ACTIVE,
+            'approved_at' => now(),
+        ]);
+
+        $this->actingAs($user)->get('/docs')
+            ->assertStatus(200)
+            ->assertSee('My Account &amp; Keys', false)
+            ->assertSee('Embeddable Pro HLS / MP4 Video Player')
+            ->assertDontSee('Register Free');
+    }
+
+    public function test_pro_embed_player_and_upgraded_player_meta_grid_work_across_views(): void
+    {
+        // Invalid/missing token returns 404 and allows cross-origin iframe embedding
+        $expired = $this->get('/player?token=bad.token');
+        $expired->assertStatus(404)
+            ->assertSee('Video Token Missing or Expired')
+            ->assertHeader('Content-Security-Policy', 'frame-ancestors *');
+        $this->assertNull($expired->headers->get('X-Frame-Options'));
+
+        // Public HLS.js + Pro Player JS assets are self-hosted
+        $this->assertFileExists(public_path('vendor/hls/hls.min.js'));
+        $this->assertFileExists(public_path('js/hoa-player.js'));
+
+        // Upgraded .player-meta-grid renders on / and /welcome, and Pro Player integrates across dedicated pages
+        $this->get('/')
+            ->assertStatus(200)
+            ->assertSee('player-meta-grid', false)
+            ->assertSee('/js/hoa-player.js', false)
+            ->assertSee('HOA Pro Player')
+            ->assertSee('embedShareBox', false);
+
+        $this->get('/welcome')
+            ->assertStatus(200)
+            ->assertSee('player-meta-grid', false)
+            ->assertSee('HOA Pro Player')
+            ->assertSee('/player?token=', false);
+
+        $this->get('/facebook')
+            ->assertStatus(200)
+            ->assertSee('/js/hoa-player.js', false)
+            ->assertSee('fbProPlayer', false);
+
+        $this->get('/xhamster')
+            ->assertStatus(200)
+            ->assertSee('/js/hoa-player.js', false)
+            ->assertSee('xhProPlayer', false);
+
+        // API resolve returns signed data.player.{embed_url, iframe_html} and /player renders cleanly
+        $fbHtml = '<meta property="og:title" content="Embed Test Clip | Facebook">'
+            .'<script>{"browser_native_hd_url":"https:\/\/video.fbcdn.net\/embed_hd.mp4"}</script>';
+        Http::fake([
+            'https://www.facebook.com/*' => Http::response($fbHtml, 200),
+            '*' => Http::response('', 404),
+        ]);
+
+        $res = $this->postJson('/api/facebook/resolve', [
+            'url' => 'https://www.facebook.com/watch/?v=44556677',
+        ]);
+        $res->assertStatus(200)
+            ->assertJsonStructure(['data' => ['player' => ['embed_url', 'iframe_html']]]);
+
+        $embedUrl = (string) $res->json('data.player.embed_url');
+        $this->assertStringContainsString('/player?token=', $embedUrl);
+
+        parse_str((string) parse_url($embedUrl, PHP_URL_QUERY), $q);
+        $embedResp = $this->get('/player?token='.urlencode((string) $q['token']).'&autoplay=1&download=0');
+        $embedResp->assertStatus(200)
+            ->assertHeader('Content-Security-Policy', 'frame-ancestors *')
+            ->assertSee('Embed Test Clip')
+            ->assertSee('/js/hoa-player.js', false)
+            ->assertSee('new window.HoaProPlayer', false);
+        $this->assertNull($embedResp->headers->get('X-Frame-Options'));
     }
 }

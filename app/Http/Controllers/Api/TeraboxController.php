@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Exceptions\TeraboxException;
 use App\Http\Controllers\Controller;
 use App\Services\CookiePoolService;
+use App\Services\PlayerEmbedService;
 use App\Services\StreamProxyService;
 use App\Services\TeraboxService;
 use Illuminate\Http\JsonResponse;
@@ -137,6 +138,41 @@ class TeraboxController extends Controller
             $result['download_url'] = $first['download_url'] ?? null;
             $result['hls_url'] = $first['hls_url'] ?? null;
         }
+
+        $videoEntries = [];
+        foreach ($result['files'] as $f) {
+            if (! empty($f['is_video']) && (! empty($f['stream_url']) || ! empty($f['hls_url']))) {
+                if (! empty($f['stream_url'])) {
+                    $videoEntries[] = [
+                        'quality' => 'original',
+                        'label' => 'Original ('.($f['size_formatted'] ?? 'MP4').')',
+                        'format' => strtolower(pathinfo((string) ($f['filename'] ?? 'mp4'), PATHINFO_EXTENSION) ?: 'mp4'),
+                        'stream_url' => $f['stream_url'],
+                        'download_url' => $f['download_url'] ?? null,
+                    ];
+                }
+                if (! empty($f['hls_url'])) {
+                    $videoEntries[] = [
+                        'quality' => '720p',
+                        'label' => '720p HLS',
+                        'format' => 'm3u8',
+                        'source_type' => 'terabox_hls',
+                        'hls_url' => $f['hls_url'],
+                        'stream_url' => $f['hls_url'],
+                        'download_url' => $f['hls_url'],
+                    ];
+                }
+                break;
+            }
+        }
+        $result['player'] = $videoEntries !== []
+            ? app(PlayerEmbedService::class)->mintFromMediaQualities(
+                title: (string) ($first['filename'] ?? $result['share']['title'] ?? 'TeraBox Video'),
+                qualities: $videoEntries,
+                platformLabel: 'TeraBox',
+                poster: is_array($first) ? ($first['thumb'] ?? null) : null,
+            )
+            : null;
 
         return response()->json([
             'success' => true,
@@ -350,6 +386,41 @@ class TeraboxController extends Controller
                 ],
                 '/api/download' => ['get' => ['summary' => 'Attachment download proxy']],
                 '/api/hls' => ['get' => ['summary' => 'Rewritten HLS M3U8 playlist for video files']],
+                '/api/media/resolve' => [
+                    'get' => ['summary' => 'Multi-platform resolve (TeraBox, YouTube, Facebook, Instagram, TikTok, X)'],
+                    'post' => ['summary' => 'Multi-platform resolve via JSON body'],
+                ],
+                '/api/media/stream' => [
+                    'get' => ['summary' => 'Signed multi-platform byte-range video stream proxy'],
+                    'head' => ['summary' => 'Check multi-platform stream headers and total size'],
+                ],
+                '/api/media/download' => ['get' => ['summary' => 'Signed multi-platform attachment download proxy']],
+                '/api/media/transcode' => ['get' => ['summary' => 'Server-side FFmpeg audio/container conversion proxy']],
+                '/api/media/history' => ['get' => ['summary' => 'Session/user recently played, downloaded & platform summary']],
+                '/api/media/activity' => ['post' => ['summary' => 'Record playback or client-side download activity']],
+                '/api/human/challenge' => ['get' => ['summary' => 'Issue guest bot-protection verification challenge']],
+                '/api/human/verify' => ['post' => ['summary' => 'Verify guest human challenge answer']],
+                '/api/facebook/resolve' => [
+                    'get' => ['summary' => 'Resolve Facebook Video, Watch, Reel, share link, or fb.watch URL'],
+                    'post' => ['summary' => 'Resolve Facebook Video or Reel URL via JSON body'],
+                ],
+                '/api/facebook/stream' => [
+                    'get' => ['summary' => 'Signed Facebook Range-seekable video stream proxy'],
+                    'head' => ['summary' => 'Check Facebook stream headers and content length'],
+                ],
+                '/api/facebook/download' => ['get' => ['summary' => 'Signed Facebook attachment download proxy (MP4 / M4A)']],
+                '/api/xhamster/resolve' => [
+                    'get' => ['summary' => 'Resolve xHamster video/moment/mirror URL into MP4 & adaptive HLS streams'],
+                    'post' => ['summary' => 'Resolve xHamster video URL via JSON body'],
+                ],
+                '/api/xhamster/stream' => [
+                    'get' => ['summary' => 'Signed xHamster Range-seekable MP4 stream proxy'],
+                    'head' => ['summary' => 'Check xHamster stream headers and byte length'],
+                ],
+                '/api/xhamster/download' => ['get' => ['summary' => 'Signed xHamster attachment download proxy']],
+                '/api/xhamster/hls' => ['get' => ['summary' => 'Rewritten xHamster HLS M3U8 adaptive playlist proxy']],
+                '/api/xhamster/segment' => ['get' => ['summary' => 'Signed xHamster HLS media segment proxy']],
+                '/player' => ['get' => ['summary' => 'Iframe-embeddable Pro HLS/MP4 video player (signed ?token=, optional autoplay & download)']],
                 '/api/cookies/status' => ['get' => ['summary' => 'Admin: cookie pool status']],
                 '/api/cookies/reset' => ['post' => ['summary' => 'Admin: reset cookie cooldowns']],
             ],
