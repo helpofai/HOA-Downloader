@@ -213,8 +213,24 @@ export default {
         const body = method === 'HEAD' ? '' : await upstream.text();
         const headers = {};
         upstream.headers.forEach((v, k) => {
+            const lower = k.toLowerCase();
+            if (lower === 'content-encoding' || lower === 'content-length' || lower === 'transfer-encoding' || lower === 'set-cookie') {
+                return;
+            }
             headers[k] = v;
         });
+
+        if (typeof upstream.headers.getSetCookie === 'function') {
+            const cookies = upstream.headers.getSetCookie();
+            if (cookies.length > 0) {
+                headers['set-cookie'] = cookies;
+            }
+        } else {
+            const sc = upstream.headers.get('set-cookie');
+            if (sc) {
+                headers['set-cookie'] = sc;
+            }
+        }
 
         return Response.json({
             status: upstream.status,

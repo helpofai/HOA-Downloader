@@ -104,6 +104,7 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::post('/settings/clear-cache', [AdminController::class, 'clearCache'])->name('settings.clear_cache');
         Route::post('/settings/password', [AdminController::class, 'changePassword'])->name('settings.password');
         Route::post('/test-share', [AdminController::class, 'testShare'])->name('test_share');
+        Route::post('/diagnostics/clear', [AdminController::class, 'clearDiagnosticsLog'])->name('diagnostics.clear');
 
         // Multi-domain & mirror management
         Route::post('/domains', [AdminController::class, 'addDomain'])->name('domains.add');

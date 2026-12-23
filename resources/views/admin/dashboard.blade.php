@@ -441,6 +441,15 @@
                             <span class="sb-label">Live Tester &amp; .env</span>
                         </span>
                     </button>
+                    <button type="button" class="sb-link" data-section="diagnostics">
+                        <span class="sb-link-left">
+                            <span class="sb-icon">&#128269;</span>
+                            <span class="sb-label">Diagnostics Logs</span>
+                        </span>
+                        <span class="sb-badge {{ count($diagnosticsLog['entries']) > 0 ? 'warn' : 'ok' }}">
+                            {{ count($diagnosticsLog['entries']) }}
+                        </span>
+                    </button>
                 </div>
             </div>
 
@@ -583,6 +592,7 @@
                         <button type="button" class="btn-sm btn-ok" data-jump="users">Review Users ({{ $pendingUsersCount }})</button>
                         <button type="button" class="btn-sm btn-ok" data-jump="apps">Review Apps ({{ $pendingAppsCount }})</button>
                         <button type="button" class="btn-sm btn-sec" data-jump="runtime">Settings &amp; Policies</button>
+                        <button type="button" class="btn-sm btn-warn" data-jump="diagnostics">Diagnostics Logs ({{ count($diagnosticsLog['entries']) }})</button>
                         <form method="POST" action="{{ route('admin.cookies.randomize') }}">
                             @csrf
                             <button type="submit" class="btn-warn btn-sm">Randomize Cookie Order</button>
@@ -1514,6 +1524,61 @@ curl -i {{ $relayUrlVal !== '' ? $relayUrlVal : 'https://terabox-cf-relay.your-n
                                 </tr>
                             @empty
                                 <tr><td colspan="4" class="sub">No master API keys configured yet.</td></tr>
+                            @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            {{-- SECTION: AUDIT LOG --}}
+            {{-- SECTION: DIAGNOSTICS LOGS --}}
+            <section class="section-panel" data-section-panel="diagnostics" data-title="Diagnostics & Upstream Error Logs">
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>Upstream &amp; TeraBox Diagnostics Log</h2>
+                            <div class="sub">
+                                Shows the latest {{ count($diagnosticsLog['entries']) }} warning/error entries from
+                                <code>storage/logs/laravel.log</code> (secrets &amp; cookies are automatically redacted).
+                                @if ($diagnosticsLog['exists'])
+                                    Size: {{ number_format($diagnosticsLog['size_bytes'] / 1024, 1) }} KB
+                                    @if ($diagnosticsLog['updated_at'])
+                                        &bull; Updated: {{ $diagnosticsLog['updated_at'] }}
+                                    @endif
+                                @endif
+                            </div>
+                        </div>
+                        <div class="row-actions">
+                            <button type="button" class="btn-sm btn-sec" onclick="window.location.hash='diagnostics'; window.location.reload();">Refresh</button>
+                            <form method="POST" action="{{ route('admin.diagnostics.clear') }}" onsubmit="return confirm('Clear storage/logs/laravel.log?');">
+                                @csrf
+                                <button type="submit" class="btn-sm btn-danger">Clear Log</button>
+                            </form>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                            <tr>
+                                <th style="width:170px;">Timestamp</th>
+                                <th style="width:100px;">Level</th>
+                                <th>Diagnostic Message &amp; Context</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @forelse ($diagnosticsLog['entries'] as $entry)
+                                <tr>
+                                    <td class="sub" style="white-space:nowrap;">{{ $entry['timestamp'] }}</td>
+                                    <td>
+                                        <span class="pill {{ in_array($entry['level'], ['ERROR', 'CRITICAL', 'ALERT', 'EMERGENCY'], true) ? 'err' : 'warn' }}">
+                                            {{ $entry['level'] }}
+                                        </span>
+                                    </td>
+                                    <td><code style="white-space:pre-wrap; word-break:break-word; font-size:0.78rem;">{{ $entry['message'] }}</code></td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="3" class="sub">No TeraBox/upstream warnings or errors recorded yet. Run a resolve test and refresh this page.</td></tr>
                             @endforelse
                             </tbody>
                         </table>

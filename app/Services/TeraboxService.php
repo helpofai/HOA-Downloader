@@ -10,6 +10,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response as HttpResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class TeraboxService
@@ -709,11 +710,25 @@ class TeraboxService
                 $listData = $this->callShareList($activeOrigin, $incomingOrigin, $surl, $dir, $page, $limit, $tokens, $activeCookie, $normalizedUrl, true, $budget);
                 $strategyUsed = 'signed';
             } catch (TeraboxException $e) {
+                Log::warning('TeraBox signed share/list failed', [
+                    'surl' => $surl,
+                    'origin' => $activeOrigin,
+                    'error_code' => $e->errorCode,
+                    'errno' => $e->teraboxErrno,
+                    'message' => $e->getMessage(),
+                ]);
                 if ($this->isTerminalError($e)) {
                     throw $e;
                 }
                 $bestError = $this->pickMoreInformativeError($bestError, $e);
             }
+        } else {
+            Log::warning('TeraBox share page missing js_token', [
+                'surl' => $surl,
+                'origin' => $activeOrigin,
+                'cookie_present' => $activeCookie !== '',
+                'relay' => $this->shouldUseCloudflareRelay(),
+            ]);
         }
 
         // Fast path: if signed /share/list hit a verification wall and SSR __INITIAL_STATE__ already
@@ -1254,11 +1269,24 @@ class TeraboxService
                                 return $shareRecord;
                             }
                         }
+                        Log::warning('TeraBox hydrateShareSignature /share/tplconfig failed', [
+                            'surl' => $surl,
+                            'origin' => $origin,
+                            'channel' => $channel,
+                            'http_status' => $tplResp->status(),
+                            'errno' => is_array($tplJson) ? ($tplJson['errno'] ?? null) : null,
+                        ]);
                         $tplFailures++;
                         if ($channel === 'chunlei' && is_array($tplJson) && in_array((int) ($tplJson['errno'] ?? 0), self::CAPTCHA_ERRNOS, true)) {
                             break 2;
                         }
-                    } catch (\Throwable) {
+                    } catch (\Throwable $e) {
+                        Log::warning('TeraBox hydrateShareSignature /share/tplconfig exception', [
+                            'surl' => $surl,
+                            'origin' => $origin,
+                            'channel' => $channel,
+                            'error' => $e->getMessage(),
+                        ]);
                         $tplFailures++;
 
                         continue;
@@ -1296,11 +1324,23 @@ class TeraboxService
 
                         return $shareRecord;
                     }
+                    Log::warning('TeraBox hydrateShareSignature /api/shorturlinfo failed', [
+                        'surl' => $surl,
+                        'origin' => $origin,
+                        'http_status' => $infoResp->status(),
+                        'errno' => is_array($infoJson) ? ($infoJson['errno'] ?? null) : null,
+                        'has_js_token' => $jsTok !== '',
+                    ]);
                     $infoFailures++;
                     if (is_array($infoJson) && in_array((int) ($infoJson['errno'] ?? 0), self::CAPTCHA_ERRNOS, true)) {
                         break 2;
                     }
-                } catch (\Throwable) {
+                } catch (\Throwable $e) {
+                    Log::warning('TeraBox hydrateShareSignature /api/shorturlinfo exception', [
+                        'surl' => $surl,
+                        'origin' => $origin,
+                        'error' => $e->getMessage(),
+                    ]);
                     $infoFailures++;
 
                     continue;
@@ -1533,7 +1573,12 @@ class TeraboxService
 
             try {
                 $mainResp = $this->upstreamGet("{$origin}/main", [], $cookie, "{$origin}/");
-            } catch (\Throwable) {
+            } catch (\Throwable $e) {
+                Log::warning('TeraBox transfer fallback /main failed', [
+                    'origin' => $origin,
+                    'error' => $e->getMessage(),
+                ]);
+
                 continue;
             }
 
@@ -1541,6 +1586,14 @@ class TeraboxService
             $bdstoken = (string) ($mainTokens['bdstoken'] ?? $tokens['bdstoken'] ?? '');
             $jsToken = (string) ($mainTokens['js_token'] ?? $tokens['js_token'] ?? '');
             if ($bdstoken === '') {
+                Log::warning('TeraBox transfer fallback missing bdstoken', [
+                    'origin' => $origin,
+                    'http_status' => $mainResp->status(),
+                    'body_len' => strlen($mainResp->body()),
+                    'verify_challenge' => $this->looksLikeVerifyChallenge($mainResp->body()),
+                    'relay' => $this->shouldUseCloudflareRelay(),
+                ]);
+
                 continue;
             }
 
@@ -1569,6 +1622,12 @@ class TeraboxService
                 );
                 $mkdirJson = $mkdirResp->json();
                 if (! is_array($mkdirJson) || (int) ($mkdirJson['errno'] ?? -1) !== 0) {
+                    Log::warning('TeraBox transfer fallback /api/create failed', [
+                        'origin' => $origin,
+                        'http_status' => $mkdirResp->status(),
+                        'errno' => is_array($mkdirJson) ? ($mkdirJson['errno'] ?? null) : null,
+                    ]);
+
                     continue;
                 }
                 $created = true;
@@ -1597,6 +1656,12 @@ class TeraboxService
                 );
                 $trJson = $transferResp->json();
                 if (! is_array($trJson) || (int) ($trJson['errno'] ?? -1) !== 0) {
+                    Log::warning('TeraBox transfer fallback /share/transfer failed', [
+                        'origin' => $origin,
+                        'http_status' => $transferResp->status(),
+                        'errno' => is_array($trJson) ? ($trJson['errno'] ?? null) : null,
+                    ]);
+
                     continue;
                 }
 
@@ -1622,6 +1687,11 @@ class TeraboxService
                     }
                 }
                 if ($targetPaths === [] || $budget <= 0) {
+                    Log::warning('TeraBox transfer fallback no target paths after transfer', [
+                        'origin' => $origin,
+                        'budget' => $budget,
+                    ]);
+
                     continue;
                 }
 
@@ -1635,8 +1705,9 @@ class TeraboxService
                     'target' => json_encode($targetPaths),
                 ], $cookie, "{$origin}/main");
 
+                $metasJson = $metasResp->json();
                 $map = [];
-                foreach (($metasResp->json()['info'] ?? []) as $idx => $meta) {
+                foreach (($metasJson['info'] ?? []) as $idx => $meta) {
                     if (! is_array($meta) || empty($meta['dlink'])) {
                         continue;
                     }
@@ -1645,6 +1716,15 @@ class TeraboxService
                     if ($origFsId !== null) {
                         $map[(string) $origFsId] = (string) $meta['dlink'];
                     }
+                }
+
+                if ($map === []) {
+                    Log::warning('TeraBox transfer fallback /api/filemetas returned no dlink', [
+                        'origin' => $origin,
+                        'http_status' => $metasResp->status(),
+                        'errno' => is_array($metasJson) ? ($metasJson['errno'] ?? null) : null,
+                        'info_count' => is_array($metasJson['info'] ?? null) ? count($metasJson['info']) : 0,
+                    ]);
                 }
 
                 if ($map !== []) {
