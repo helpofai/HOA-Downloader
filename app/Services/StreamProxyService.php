@@ -29,13 +29,17 @@ class StreamProxyService
     ): StreamedResponse {
         $disposition = $asAttachment ? 'attachment' : 'inline';
         $safeFilename = str_replace(['"', "\r", "\n", '\\', '/'], '_', $filename);
+        $isImmutableSegment = ! $asAttachment && (
+            in_array(strtolower(explode(';', $mimeType)[0]), ['video/mp2t', 'video/iso.segment'], true)
+            || preg_match('/\.(ts|m4s)$/i', $safeFilename) === 1
+        );
 
         $responseHeaders = [
             'Content-Type' => $mimeType,
             'Accept-Ranges' => 'bytes',
             'Content-Disposition' => "{$disposition}; filename=\"{$safeFilename}\"",
             'X-Accel-Buffering' => 'no',
-            'Cache-Control' => 'private, no-store',
+            'Cache-Control' => $isImmutableSegment ? 'private, max-age=300' : 'private, no-store',
         ];
 
         if ($contentLength !== null && $contentLength > 0) {
@@ -219,6 +223,8 @@ class StreamProxyService
         $statusCode = 200;
         $upstreamHeaders = [];
         $errorSnippet = '';
+        $chunkBuffer = '';
+        $flushThreshold = 65536;
 
         $verifySsl = (bool) config('terabox.verify_ssl', true);
         $options = [
@@ -259,6 +265,8 @@ class StreamProxyService
                 &$statusCode,
                 &$upstreamHeaders,
                 &$errorSnippet,
+                &$chunkBuffer,
+                $flushThreshold,
                 $disposition,
                 $safeFilename,
                 $mimeType,
@@ -294,12 +302,29 @@ class StreamProxyService
                     }
                 }
 
-                echo $chunk;
-                flush();
+                $chunkBuffer .= $chunk;
+                if (strlen($chunkBuffer) >= $flushThreshold) {
+                    echo $chunkBuffer;
+                    $chunkBuffer = '';
+                    flush();
+                }
 
                 return strlen($chunk);
             },
         ];
+
+        if (defined('CURLOPT_BUFFERSIZE')) {
+            $options[CURLOPT_BUFFERSIZE] = 131072;
+        }
+        if (defined('CURLOPT_TCP_KEEPALIVE')) {
+            $options[CURLOPT_TCP_KEEPALIVE] = 1;
+        }
+        if (defined('CURLOPT_TCP_KEEPIDLE')) {
+            $options[CURLOPT_TCP_KEEPIDLE] = 30;
+        }
+        if (defined('CURLOPT_TCP_KEEPINTVL')) {
+            $options[CURLOPT_TCP_KEEPINTVL] = 15;
+        }
 
         if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
             $options[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
@@ -326,6 +351,12 @@ class StreamProxyService
         $curlErrno = curl_errno($ch);
         $curlError = curl_error($ch);
         curl_close($ch);
+
+        if ($chunkBuffer !== '' && $headersSent) {
+            echo $chunkBuffer;
+            $chunkBuffer = '';
+            flush();
+        }
 
         $upstreamContentType = (string) ($upstreamHeaders['content-type'] ?? '');
         $isErrorResponse = $curlErrno !== 0

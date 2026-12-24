@@ -737,6 +737,7 @@
         }
         .dlm-status-pill.downloading { background: rgba(59, 130, 246, 0.18); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.35); }
         .dlm-status-pill.done { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+        .dlm-status-pill.paused { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); }
         .dlm-status-pill.error { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
         .dlm-status-pill.cancelled { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
         .dlm-progress-track {
@@ -1496,6 +1497,7 @@ GET {{ url('/api/openapi.json') }}</pre>
             <span class="dlm-count-pill" id="dlmSummaryPill">0 active</span>
         </div>
         <div class="dlm-head-actions">
+            <button type="button" class="dlm-icon-btn" id="dlmPauseAllBtn" title="Pause or resume all active downloads" style="display:none;">Pause All</button>
             <button type="button" class="dlm-icon-btn" id="dlmNotifyBtn" title="Enable background completion alerts">Bell</button>
             <button type="button" class="dlm-icon-btn" id="dlmClearBtn" title="Clear completed downloads">Clear</button>
             <button type="button" class="dlm-icon-btn" id="dlmMinimizeBtn" title="Minimize to header (keeps running in background)">_</button>
@@ -1637,6 +1639,7 @@ GET {{ url('/api/openapi.json') }}</pre>
     const dlmFooterText = document.getElementById('dlmFooterText');
     const dlmTotalSpeed = document.getElementById('dlmTotalSpeed');
     const dlmClearBtn = document.getElementById('dlmClearBtn');
+    const dlmPauseAllBtn = document.getElementById('dlmPauseAllBtn');
     const dlmMinimizeBtn = document.getElementById('dlmMinimizeBtn');
     const dlmCloseBtn = document.getElementById('dlmCloseBtn');
     const dlmNotifyBtn = document.getElementById('dlmNotifyBtn');
@@ -2081,22 +2084,23 @@ GET {{ url('/api/openapi.json') }}</pre>
     }
 
     window.addEventListener('beforeunload', (e) => {
-        let hasActive = false;
+        let hasActiveOrPaused = false;
         for (const job of downloadJobs.values()) {
-            if (job.status === 'downloading') {
-                hasActive = true;
+            if (job.status === 'downloading' || (job.status === 'paused' && (job.receivedBytes || 0) > 0)) {
+                hasActiveOrPaused = true;
                 break;
             }
         }
-        if (hasActive) {
+        if (hasActiveOrPaused) {
             e.preventDefault();
-            e.returnValue = 'Downloads or FFmpeg conversions are still running in the background.';
+            e.returnValue = 'Downloads or FFmpeg conversions are still active or paused in the background.';
             return e.returnValue;
         }
     });
 
     function refreshDownloadManagerSummary() {
         let activeCount = 0;
+        let pausedCount = 0;
         let convertingCount = 0;
         let doneCount = 0;
         let errorCount = 0;
@@ -2110,6 +2114,8 @@ GET {{ url('/api/openapi.json') }}</pre>
                 if (job.stage === 'converting' || job.stage === 'loading_ffmpeg') {
                     convertingCount += 1;
                 }
+            } else if (job.status === 'paused') {
+                pausedCount += 1;
             } else if (job.status === 'done') {
                 doneCount += 1;
             } else if (job.status === 'error') {
@@ -2119,32 +2125,49 @@ GET {{ url('/api/openapi.json') }}</pre>
         const totalJobs = downloadJobs.size;
         const avgPct = activeCount > 0 ? Math.round(pctSum / activeCount) : (doneCount > 0 ? 100 : 0);
 
-        dlmSummaryPill.textContent = activeCount > 0
-            ? (convertingCount > 0 ? `${activeCount} active (${convertingCount} FFmpeg)` : `${activeCount} active`)
-            : `${doneCount} done`;
+        if (dlmPauseAllBtn) {
+            const hasPausable = Array.from(downloadJobs.values()).some((j) => j.status === 'downloading' && typeof j.pause === 'function');
+            const hasResumable = Array.from(downloadJobs.values()).some((j) => j.status === 'paused' && typeof j.resume === 'function');
+            if (hasPausable) {
+                dlmPauseAllBtn.style.display = 'inline-flex';
+                dlmPauseAllBtn.textContent = 'Pause All';
+            } else if (hasResumable) {
+                dlmPauseAllBtn.style.display = 'inline-flex';
+                dlmPauseAllBtn.textContent = 'Resume All';
+            } else {
+                dlmPauseAllBtn.style.display = 'none';
+            }
+        }
+
+        const pillParts = [];
+        if (activeCount > 0) pillParts.push(convertingCount > 0 ? `${activeCount} active (${convertingCount} FFmpeg)` : `${activeCount} active`);
+        if (pausedCount > 0) pillParts.push(`${pausedCount} paused`);
+        dlmSummaryPill.textContent = pillParts.length > 0 ? pillParts.join(' • ') : `${doneCount} done`;
         dlmTotalSpeed.textContent = activeCount > 0
             ? (totalSpeed > 0 ? formatSpeed(totalSpeed) : (convertingCount > 0 ? 'WASM CPU' : 'Connecting...'))
-            : 'Idle';
+            : (pausedCount > 0 ? 'Paused' : 'Idle');
         dlmFooterText.textContent = totalJobs > 0
-            ? `${totalJobs} ${totalJobs === 1 ? 'task' : 'tasks'} • Drag header to move`
+            ? `${totalJobs} ${totalJobs === 1 ? 'task' : 'tasks'} • Multi-download ready`
             : 'Drag header to move window';
         if (dlmBgHint) {
-            dlmBgHint.textContent = activeCount > 0 ? `${avgPct}% overall` : 'Idle';
+            dlmBgHint.textContent = activeCount > 0 ? `${avgPct}% overall` : (pausedCount > 0 ? `${pausedCount} paused` : 'Idle');
         }
 
         if (totalJobs > 0) {
             openDownloadManagerBtn.style.display = 'inline-flex';
-            topbarDlCount.textContent = activeCount > 0 ? `${activeCount} active • ${avgPct}%` : String(totalJobs);
+            topbarDlCount.textContent = activeCount > 0
+                ? `${activeCount} active • ${avgPct}%`
+                : (pausedCount > 0 ? `${pausedCount} paused` : String(totalJobs));
             const modalHidden = !downloadManagerModal.classList.contains('active');
             dlBgPill.classList.toggle('active', modalHidden);
-            dlBgDot.className = 'dl-bg-dot ' + (activeCount > 0 ? 'working' : (errorCount > 0 && doneCount === 0 ? 'error' : 'done'));
+            dlBgDot.className = 'dl-bg-dot ' + (activeCount > 0 ? 'working' : (pausedCount > 0 ? 'working' : (errorCount > 0 && doneCount === 0 ? 'error' : 'done')));
             dlBgPillText.textContent = activeCount > 0
                 ? (convertingCount > 0 ? `Converting ${avgPct}%` : `${activeCount} running • ${avgPct}%`)
-                : `${doneCount} done`;
+                : (pausedCount > 0 ? `${pausedCount} paused` : `${doneCount} done`);
             dlBgPillBar.style.width = `${avgPct}%`;
             dlBgPillMeta.textContent = activeCount > 0
                 ? (totalSpeed > 0 ? formatSpeed(totalSpeed) : 'FFmpeg')
-                : 'Open';
+                : (pausedCount > 0 ? 'Resume' : 'Open');
         } else {
             openDownloadManagerBtn.style.display = 'none';
             dlBgPill.classList.remove('active');
@@ -2190,9 +2213,22 @@ GET {{ url('/api/openapi.json') }}</pre>
         downloadManagerModal.classList.remove('active');
         refreshDownloadManagerSummary();
     });
+    if (dlmPauseAllBtn) {
+        dlmPauseAllBtn.addEventListener('click', () => {
+            const pausable = Array.from(downloadJobs.values()).filter((j) => j.status === 'downloading' && typeof j.pause === 'function');
+            if (pausable.length > 0) {
+                pausable.forEach((j) => j.pause());
+            } else {
+                Array.from(downloadJobs.values())
+                    .filter((j) => j.status === 'paused' && typeof j.resume === 'function')
+                    .forEach((j) => j.resume());
+            }
+            refreshDownloadManagerSummary();
+        });
+    }
     dlmClearBtn.addEventListener('click', () => {
         for (const [id, job] of downloadJobs.entries()) {
-            if (job.status !== 'downloading') {
+            if (job.status !== 'downloading' && job.status !== 'paused') {
                 if (job.blobUrl) URL.revokeObjectURL(job.blobUrl);
                 job.el.remove();
                 downloadJobs.delete(id);
@@ -2266,7 +2302,6 @@ GET {{ url('/api/openapi.json') }}</pre>
         nameEl.title = filename;
         tagEl.textContent = `${qualityLabel} • ${formatLabel}`;
 
-        const abortController = new AbortController();
         const job = {
             id: jobId,
             el: itemEl,
@@ -2274,8 +2309,11 @@ GET {{ url('/api/openapi.json') }}</pre>
             stage: 'downloading',
             progressPct: 0,
             speedBps: 0,
+            receivedBytes: 0,
             blobUrl: null,
-            abortController,
+            abortController: null,
+            pause: null,
+            resume: null,
         };
         downloadJobs.set(jobId, job);
         downloadManagerList.prepend(itemEl);
@@ -2283,19 +2321,17 @@ GET {{ url('/api/openapi.json') }}</pre>
         refreshDownloadManagerSummary();
         setDownloadButtonState(opts.button, 'downloading', 0);
 
-        const cancelBtn = document.createElement('button');
-        cancelBtn.type = 'button';
-        cancelBtn.className = 'dlm-icon-btn';
-        cancelBtn.textContent = 'Cancel';
-        cancelBtn.onclick = () => abortController.abort();
-        actionsEl.appendChild(cancelBtn);
-
         const startedAt = performance.now();
         let lastUiTick = startedAt;
         let lastSampleBytes = 0;
         let smoothedSpeed = 0;
         let receivedBytes = 0;
         let totalBytes = knownTotalBytes;
+        let chunks = [];
+        let contentType = 'application/octet-stream';
+        let finalFilename = filename;
+        let userPaused = false;
+        let userCancelled = false;
 
         function renderProgress(force = false) {
             const now = performance.now();
@@ -2312,6 +2348,7 @@ GET {{ url('/api/openapi.json') }}</pre>
             lastUiTick = now;
             lastSampleBytes = receivedBytes;
             job.speedBps = smoothedSpeed;
+            job.receivedBytes = receivedBytes;
 
             speedEl.textContent = formatSpeed(smoothedSpeed);
             const effectiveTotal = totalBytes > 0
@@ -2341,162 +2378,302 @@ GET {{ url('/api/openapi.json') }}</pre>
             refreshDownloadManagerSummary();
         }
 
-        try {
-            const res = await fetch(url, { signal: abortController.signal });
-            const contentType = (res.headers.get('content-type') || '').toLowerCase();
+        function renderActiveActions() {
+            actionsEl.innerHTML = '';
+            const pauseBtn = document.createElement('button');
+            pauseBtn.type = 'button';
+            pauseBtn.className = 'dlm-icon-btn';
+            pauseBtn.textContent = 'Pause';
+            pauseBtn.onclick = () => job.pause();
 
-            if (!res.ok || contentType.includes('application/json')) {
-                let errMsg = `HTTP ${res.status}`;
-                try {
-                    const errJson = await res.json();
-                    errMsg = errJson.error || errJson.message || errMsg;
-                } catch {
-                    // ignore JSON parse failure
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'dlm-icon-btn';
+            cancelBtn.textContent = 'Cancel';
+            cancelBtn.onclick = () => {
+                userPaused = false;
+                userCancelled = true;
+                job.abortController?.abort();
+            };
+            actionsEl.appendChild(pauseBtn);
+            actionsEl.appendChild(cancelBtn);
+        }
+
+        function renderPausedActions() {
+            actionsEl.innerHTML = '';
+            const resumeBtn = document.createElement('button');
+            resumeBtn.type = 'button';
+            resumeBtn.className = 'dlm-icon-btn';
+            resumeBtn.style.borderColor = 'rgba(52, 211, 153, 0.5)';
+            resumeBtn.style.color = '#6ee7b7';
+            resumeBtn.textContent = 'Resume';
+            resumeBtn.onclick = () => job.resume();
+
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'dlm-icon-btn';
+            cancelBtn.textContent = 'Cancel';
+            cancelBtn.onclick = () => {
+                userCancelled = true;
+                chunks = [];
+                receivedBytes = 0;
+                job.receivedBytes = 0;
+                job.status = 'cancelled';
+                job.stage = 'cancelled';
+                itemEl.classList.add('is-error');
+                statusEl.className = 'dlm-status-pill cancelled';
+                statusEl.textContent = 'Cancelled';
+                etaEl.textContent = 'Stopped by user';
+                actionsEl.innerHTML = '';
+                const removeBtn = document.createElement('button');
+                removeBtn.type = 'button';
+                removeBtn.className = 'dlm-icon-btn';
+                removeBtn.textContent = '×';
+                removeBtn.onclick = () => {
+                    itemEl.remove();
+                    downloadJobs.delete(jobId);
+                    refreshDownloadManagerSummary();
+                };
+                actionsEl.appendChild(removeBtn);
+                setDownloadButtonState(opts.button, 'idle', 0);
+                refreshDownloadManagerSummary();
+            };
+            actionsEl.appendChild(resumeBtn);
+            actionsEl.appendChild(cancelBtn);
+        }
+
+        async function runDownloadLoop() {
+            userPaused = false;
+            userCancelled = false;
+            const controller = new AbortController();
+            job.abortController = controller;
+            job.status = 'downloading';
+            job.stage = 'downloading';
+            itemEl.classList.remove('is-error');
+            statusEl.className = 'dlm-status-pill downloading';
+            statusEl.textContent = receivedBytes > 0 ? 'Resuming...' : 'Connecting...';
+            renderActiveActions();
+            refreshDownloadManagerSummary();
+
+            const resumeOffset = receivedBytes;
+            const reqHeaders = {};
+            if (resumeOffset > 0) {
+                reqHeaders['Range'] = `bytes=${resumeOffset}-`;
+            }
+
+            try {
+                const res = await fetch(url, { headers: reqHeaders, signal: controller.signal });
+                const ct = (res.headers.get('content-type') || '').toLowerCase();
+
+                if (!res.ok || ct.includes('application/json')) {
+                    let errMsg = `HTTP ${res.status}`;
+                    try {
+                        const errJson = await res.json();
+                        errMsg = errJson.error || errJson.message || errMsg;
+                    } catch {}
+                    throw new Error(errMsg);
                 }
-                throw new Error(errMsg);
-            }
 
-            const headerTotal = Number(res.headers.get('x-total-bytes') || res.headers.get('content-length') || 0);
-            if (Number.isFinite(headerTotal) && headerTotal > 0) {
-                totalBytes = headerTotal;
-            }
+                // If server ignored Range (sent 200 instead of 206), restart cleanly so file isn't corrupted
+                if (resumeOffset > 0 && res.status === 200) {
+                    chunks = [];
+                    receivedBytes = 0;
+                    job.receivedBytes = 0;
+                    etaEl.textContent = 'Server restarted stream from 0% (no Range support)';
+                }
 
-            const serverFilename = extractFilenameFromDisposition(res.headers.get('content-disposition'));
-            const finalFilename = serverFilename
-                ? sanitizeDownloadFilename(serverFilename, opts.format || 'mp4')
-                : filename;
-            nameEl.textContent = finalFilename;
-            nameEl.title = finalFilename;
+                if (ct) contentType = ct;
 
-            statusEl.textContent = 'Downloading';
-            if (totalBytes > 0) {
-                fillEl.classList.remove('indeterminate');
-                sizeEl.textContent = `0 B / ${formatBytes(totalBytes)}`;
-            }
-
-            const chunks = [];
-            if (res.body && typeof res.body.getReader === 'function') {
-                const reader = res.body.getReader();
-                while (true) {
-                    const { done, value } = await reader.read();
-                    if (done) break;
-                    if (value && value.byteLength > 0) {
-                        chunks.push(value);
-                        receivedBytes += value.byteLength;
-                        renderProgress(false);
+                const contentRange = res.headers.get('content-range') || '';
+                const rangeMatch = contentRange.match(/\/(\d+)$/);
+                if (rangeMatch && Number(rangeMatch[1]) > 0) {
+                    totalBytes = Number(rangeMatch[1]);
+                } else if (res.status === 200) {
+                    const headerTotal = Number(res.headers.get('x-total-bytes') || res.headers.get('content-length') || 0);
+                    if (Number.isFinite(headerTotal) && headerTotal > 0) {
+                        totalBytes = headerTotal;
                     }
                 }
-            } else {
-                const buf = await res.arrayBuffer();
-                chunks.push(new Uint8Array(buf));
-                receivedBytes = buf.byteLength;
-                renderProgress(true);
-            }
 
-            if (receivedBytes <= 0) {
-                throw new Error('Upstream returned 0 bytes.');
-            }
+                const serverFilename = extractFilenameFromDisposition(res.headers.get('content-disposition'));
+                if (serverFilename) {
+                    finalFilename = sanitizeDownloadFilename(serverFilename, opts.format || 'mp4');
+                    nameEl.textContent = finalFilename;
+                    nameEl.title = finalFilename;
+                }
 
-            if (totalBytes <= 0) {
-                totalBytes = receivedBytes;
-            }
+                statusEl.textContent = 'Downloading';
+                lastUiTick = performance.now();
+                lastSampleBytes = receivedBytes;
+                smoothedSpeed = 0;
 
-            const elapsedSec = Math.max((performance.now() - startedAt) / 1000, 0.1);
-            const avgSpeed = receivedBytes / elapsedSec;
-            const blob = new Blob(chunks, { type: contentType || 'application/octet-stream' });
-            const blobUrl = URL.createObjectURL(blob);
+                if (totalBytes > 0) {
+                    fillEl.classList.remove('indeterminate');
+                    renderProgress(true);
+                }
 
-            job.status = 'done';
-            job.stage = 'done';
-            job.progressPct = 100;
-            job.speedBps = 0;
-            job.blobUrl = blobUrl;
+                if (res.body && typeof res.body.getReader === 'function') {
+                    const reader = res.body.getReader();
+                    while (true) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        if (value && value.byteLength > 0) {
+                            chunks.push(value);
+                            receivedBytes += value.byteLength;
+                            renderProgress(false);
+                        }
+                    }
+                } else {
+                    const buf = await res.arrayBuffer();
+                    chunks.push(new Uint8Array(buf));
+                    receivedBytes += buf.byteLength;
+                    renderProgress(true);
+                }
 
-            itemEl.classList.add('is-done');
-            statusEl.className = 'dlm-status-pill done';
-            statusEl.textContent = 'Completed';
-            fillEl.classList.remove('indeterminate');
-            fillEl.style.width = '100%';
-            speedEl.textContent = `${formatSpeed(avgSpeed)} avg`;
-            sizeEl.textContent = `${formatBytes(receivedBytes)} / ${formatBytes(totalBytes)}`;
-            pctEl.textContent = '100%';
-            etaEl.textContent = `Saved in ${elapsedSec.toFixed(1)}s`;
+                if (receivedBytes <= 0) {
+                    throw new Error('Upstream returned 0 bytes.');
+                }
 
-            actionsEl.innerHTML = '';
-            const saveAgainBtn = document.createElement('button');
-            saveAgainBtn.type = 'button';
-            saveAgainBtn.className = 'dlm-icon-btn';
-            saveAgainBtn.textContent = 'Save File';
-            saveAgainBtn.onclick = () => triggerBrowserBlobDownload(blobUrl, finalFilename);
+                if (totalBytes <= 0) {
+                    totalBytes = receivedBytes;
+                }
 
-            const removeBtn = document.createElement('button');
-            removeBtn.type = 'button';
-            removeBtn.className = 'dlm-icon-btn';
-            removeBtn.textContent = '×';
-            removeBtn.title = 'Remove';
-            removeBtn.onclick = () => {
-                if (job.blobUrl) URL.revokeObjectURL(job.blobUrl);
-                itemEl.remove();
-                downloadJobs.delete(jobId);
+                const elapsedSec = Math.max((performance.now() - startedAt) / 1000, 0.1);
+                const avgSpeed = receivedBytes / elapsedSec;
+                const blob = new Blob(chunks, { type: contentType || 'application/octet-stream' });
+                const blobUrl = URL.createObjectURL(blob);
+
+                job.status = 'done';
+                job.stage = 'done';
+                job.progressPct = 100;
+                job.speedBps = 0;
+                job.blobUrl = blobUrl;
+                chunks = [];
+
+                itemEl.classList.add('is-done');
+                statusEl.className = 'dlm-status-pill done';
+                statusEl.textContent = 'Completed';
+                fillEl.classList.remove('indeterminate');
+                fillEl.style.width = '100%';
+                speedEl.textContent = `${formatSpeed(avgSpeed)} avg`;
+                sizeEl.textContent = `${formatBytes(receivedBytes)} / ${formatBytes(totalBytes)}`;
+                pctEl.textContent = '100%';
+                etaEl.textContent = `Saved in ${elapsedSec.toFixed(1)}s`;
+
+                actionsEl.innerHTML = '';
+                const saveAgainBtn = document.createElement('button');
+                saveAgainBtn.type = 'button';
+                saveAgainBtn.className = 'dlm-icon-btn';
+                saveAgainBtn.textContent = 'Save File';
+                saveAgainBtn.onclick = () => triggerBrowserBlobDownload(blobUrl, finalFilename);
+
+                const removeBtn = document.createElement('button');
+                removeBtn.type = 'button';
+                removeBtn.className = 'dlm-icon-btn';
+                removeBtn.textContent = '×';
+                removeBtn.title = 'Remove';
+                removeBtn.onclick = () => {
+                    if (job.blobUrl) URL.revokeObjectURL(job.blobUrl);
+                    itemEl.remove();
+                    downloadJobs.delete(jobId);
+                    refreshDownloadManagerSummary();
+                };
+
+                actionsEl.appendChild(saveAgainBtn);
+                actionsEl.appendChild(removeBtn);
+
+                triggerBrowserBlobDownload(blobUrl, finalFilename);
+                maybeNotifyBackgroundComplete('Download completed', finalFilename);
+                setDownloadButtonState(opts.button, 'done', 100);
                 refreshDownloadManagerSummary();
-            };
 
-            actionsEl.appendChild(saveAgainBtn);
-            actionsEl.appendChild(removeBtn);
+                trackActivity('downloaded', {
+                    title: opts.title || finalFilename,
+                    quality: opts.quality || 'original',
+                    format: opts.format || 'mp4',
+                    size_formatted: opts.sizeFormatted || formatBytes(receivedBytes),
+                });
+            } catch (err) {
+                if (userPaused) {
+                    job.status = 'paused';
+                    job.stage = 'paused';
+                    job.speedBps = 0;
+                    job.receivedBytes = receivedBytes;
+                    statusEl.className = 'dlm-status-pill paused';
+                    statusEl.textContent = 'Paused';
+                    fillEl.classList.remove('indeterminate');
+                    speedEl.textContent = '0 B/s';
+                    etaEl.textContent = `Paused at ${formatBytes(receivedBytes)} — click Resume to continue`;
+                    renderPausedActions();
+                    refreshDownloadManagerSummary();
+                    return;
+                }
 
-            triggerBrowserBlobDownload(blobUrl, finalFilename);
-            maybeNotifyBackgroundComplete('Download completed', finalFilename);
-            setDownloadButtonState(opts.button, 'done', 100);
-            refreshDownloadManagerSummary();
+                const isAborted = userCancelled || err?.name === 'AbortError';
+                job.status = isAborted ? 'cancelled' : 'error';
+                job.stage = job.status;
+                job.speedBps = 0;
 
-            trackActivity('downloaded', {
-                title: opts.title || finalFilename,
-                quality: opts.quality || 'original',
-                format: opts.format || 'mp4',
-                size_formatted: opts.sizeFormatted || formatBytes(receivedBytes),
-            });
-        } catch (err) {
-            const isAborted = err?.name === 'AbortError';
-            job.status = isAborted ? 'cancelled' : 'error';
-            job.stage = job.status;
-            job.speedBps = 0;
+                itemEl.classList.add('is-error');
+                statusEl.className = `dlm-status-pill ${isAborted ? 'cancelled' : 'error'}`;
+                statusEl.textContent = isAborted ? 'Cancelled' : 'Failed';
+                fillEl.classList.remove('indeterminate');
+                speedEl.textContent = '0 B/s';
+                etaEl.textContent = isAborted ? 'Stopped by user' : (err?.message || 'Download failed');
 
-            itemEl.classList.add('is-error');
-            statusEl.className = `dlm-status-pill ${isAborted ? 'cancelled' : 'error'}`;
-            statusEl.textContent = isAborted ? 'Cancelled' : 'Failed';
-            fillEl.classList.remove('indeterminate');
-            speedEl.textContent = '0 B/s';
-            etaEl.textContent = isAborted ? 'Stopped by user' : (err?.message || 'Download failed');
+                actionsEl.innerHTML = '';
+                if (!isAborted && receivedBytes > 0) {
+                    const resumeBtn = document.createElement('button');
+                    resumeBtn.type = 'button';
+                    resumeBtn.className = 'dlm-icon-btn';
+                    resumeBtn.style.borderColor = 'rgba(52, 211, 153, 0.5)';
+                    resumeBtn.style.color = '#6ee7b7';
+                    resumeBtn.textContent = 'Resume';
+                    resumeBtn.onclick = () => job.resume();
+                    actionsEl.appendChild(resumeBtn);
+                }
 
-            actionsEl.innerHTML = '';
-            const retryBtn = document.createElement('button');
-            retryBtn.type = 'button';
-            retryBtn.className = 'dlm-icon-btn';
-            retryBtn.textContent = 'Retry';
-            retryBtn.onclick = () => {
-                itemEl.remove();
-                downloadJobs.delete(jobId);
+                const retryBtn = document.createElement('button');
+                retryBtn.type = 'button';
+                retryBtn.className = 'dlm-icon-btn';
+                retryBtn.textContent = receivedBytes > 0 && !isAborted ? 'Restart' : 'Retry';
+                retryBtn.onclick = () => {
+                    itemEl.remove();
+                    downloadJobs.delete(jobId);
+                    refreshDownloadManagerSummary();
+                    startManagedDownload(opts);
+                };
+                const removeBtn = document.createElement('button');
+                removeBtn.type = 'button';
+                removeBtn.className = 'dlm-icon-btn';
+                removeBtn.textContent = '×';
+                removeBtn.onclick = () => {
+                    itemEl.remove();
+                    downloadJobs.delete(jobId);
+                    refreshDownloadManagerSummary();
+                };
+                actionsEl.appendChild(retryBtn);
+                actionsEl.appendChild(removeBtn);
+
+                setDownloadButtonState(opts.button, 'idle', 0);
                 refreshDownloadManagerSummary();
-                startManagedDownload(opts);
-            };
-            const removeBtn = document.createElement('button');
-            removeBtn.type = 'button';
-            removeBtn.className = 'dlm-icon-btn';
-            removeBtn.textContent = '×';
-            removeBtn.onclick = () => {
-                itemEl.remove();
-                downloadJobs.delete(jobId);
-                refreshDownloadManagerSummary();
-            };
-            actionsEl.appendChild(retryBtn);
-            actionsEl.appendChild(removeBtn);
-
-            setDownloadButtonState(opts.button, 'idle', 0);
-            refreshDownloadManagerSummary();
-            if (!isAborted) {
-                showAlert(`Download error (${filename}): ${err?.message || 'Request failed'}`, 'error');
+                if (!isAborted) {
+                    showAlert(`Download error (${filename}): ${err?.message || 'Request failed'}`, 'error');
+                }
             }
         }
+
+        job.pause = () => {
+            if (job.status !== 'downloading') return;
+            userPaused = true;
+            job.abortController?.abort();
+        };
+        job.resume = () => {
+            if (job.status !== 'paused' && job.status !== 'error') return;
+            runDownloadLoop();
+        };
+
+        await runDownloadLoop();
     }
 
     function loadScriptOnce(src) {

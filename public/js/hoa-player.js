@@ -170,6 +170,36 @@
             }
             .hoa-vp-toast.show { opacity: 1; }
 
+            .hoa-vp-hint {
+                position: absolute;
+                top: 38px;
+                left: 10px;
+                z-index: 10;
+                display: none;
+                align-items: center;
+                gap: 7px;
+                padding: 5px 10px;
+                border-radius: 999px;
+                background: rgba(15, 23, 42, 0.92);
+                border: 1px solid rgba(251, 191, 36, 0.55);
+                color: #fef3c7;
+                font-size: 0.72rem;
+                font-weight: 700;
+                box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+                cursor: pointer;
+            }
+            .hoa-vp-hint.show { display: inline-flex; }
+            .hoa-vp-hint button {
+                background: rgba(245, 158, 11, 0.25);
+                border: 1px solid rgba(251, 191, 36, 0.5);
+                color: #fff;
+                border-radius: 999px;
+                padding: 2px 8px;
+                font-size: 0.7rem;
+                font-weight: 700;
+                cursor: pointer;
+            }
+
             .hoa-vp-skip-ripple {
                 position: absolute;
                 top: 50%;
@@ -456,6 +486,21 @@
         return fmt === 'm3u8' || st.includes('hls') || /\/api\/(?:xhamster\/)?hls\b|\.m3u8(?:$|\?)/i.test(url);
     }
 
+    function detectSlowNetwork() {
+        const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        if (!conn) return false;
+        if (conn.saveData) return true;
+        if (['slow-2g', '2g', '3g'].includes(String(conn.effectiveType || '').toLowerCase())) return true;
+        return typeof conn.downlink === 'number' && conn.downlink > 0 && conn.downlink < 2.2;
+    }
+
+    function parseQualityHeight(item) {
+        if (Number(item?.height) > 0) return Number(item.height);
+        const text = `${item?.quality || ''} ${item?.label || ''}`;
+        const m = text.match(/(\d{3,4})p/i);
+        return m ? Number(m[1]) : 720;
+    }
+
     class HoaProPlayer {
         constructor(containerEl, options = {}) {
             injectStylesOnce();
@@ -469,6 +514,10 @@
             this.rippleTimer = null;
             this.lastTapTime = 0;
             this.lastTapSide = null;
+            this.stallTimestamps = [];
+            this.prebufferHoldTimer = null;
+            this.hintTimer = null;
+            this.hlsRetryCount = 0;
             this.isTouchDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
             this._build();
             this._bind();
@@ -493,9 +542,14 @@
                 <div class="hoa-vp-top">
                     <div class="hoa-vp-title" data-vp="title">Video Player</div>
                     <div class="hoa-vp-badges">
+                        <span class="hoa-vp-badge" data-vp="buf" style="display:none;background:rgba(15,23,42,0.75);border-color:rgba(148,163,184,0.35);color:#cbd5e1;">BUF 0s</span>
                         <span class="hoa-vp-badge" data-vp="plat" style="display:none;"></span>
                         <span class="hoa-vp-badge hls" data-vp="mode">MP4</span>
                     </div>
+                </div>
+                <div class="hoa-vp-hint" data-vp="hint">
+                    <span data-vp="hint-text">Slow network detected</span>
+                    <button type="button" data-vp="hint-btn">Lower Quality</button>
                 </div>
                 <button type="button" class="hoa-vp-center-btn" data-vp="center-play" aria-label="Play or Pause Video">${ICONS.centerPlay}</button>
                 <div class="hoa-vp-spinner"></div>
@@ -560,8 +614,12 @@
 
             this.els = {
                 title: this.root.querySelector('[data-vp="title"]'),
+                buf: this.root.querySelector('[data-vp="buf"]'),
                 plat: this.root.querySelector('[data-vp="plat"]'),
                 mode: this.root.querySelector('[data-vp="mode"]'),
+                hint: this.root.querySelector('[data-vp="hint"]'),
+                hintText: this.root.querySelector('[data-vp="hint-text"]'),
+                hintBtn: this.root.querySelector('[data-vp="hint-btn"]'),
                 centerPlay: this.root.querySelector('[data-vp="center-play"]'),
                 rippleLeft: this.root.querySelector('[data-vp="ripple-left"]'),
                 rippleRight: this.root.querySelector('[data-vp="ripple-right"]'),
@@ -657,6 +715,7 @@
             this.els.centerPlay.addEventListener('click', () => { togglePlay(); wake(); });
 
             v.addEventListener('play', () => {
+                v.preload = 'auto';
                 this.root.classList.add('is-playing');
                 this.els.play.innerHTML = ICONS.pause;
                 this.els.centerPlay.innerHTML = ICONS.centerPause;
@@ -674,7 +733,10 @@
                 this.els.centerPlay.innerHTML = ICONS.centerPlay;
                 clearTimeout(this.idleTimer);
             });
-            v.addEventListener('waiting', () => this.root.classList.add('is-buffering'));
+            v.addEventListener('waiting', () => {
+                this.root.classList.add('is-buffering');
+                this._handleNetworkStall();
+            });
             v.addEventListener('playing', () => this.root.classList.remove('is-buffering'));
             v.addEventListener('canplay', () => this.root.classList.remove('is-buffering'));
             v.addEventListener('ended', () => {
@@ -696,6 +758,11 @@
                 if (v.buffered.length > 0 && dur > 0) {
                     const end = v.buffered.end(v.buffered.length - 1);
                     this.els.buffered.style.width = `${Math.min(100, (end / dur) * 100).toFixed(2)}%`;
+                    const ahead = Math.max(0, Math.floor(end - v.currentTime));
+                    if (this.els.buf) {
+                        this.els.buf.style.display = '';
+                        this.els.buf.textContent = `BUF ${ahead}s`;
+                    }
                 }
             });
 
@@ -831,6 +898,15 @@
             });
 
             this.els.retry.addEventListener('click', () => this.switchQuality(this.activeIndex, v.currentTime || 0, true));
+            this.els.hintBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const lowerIdx = this._findLowerQualityIndex();
+                this.els.hint.classList.remove('show');
+                if (lowerIdx !== null) {
+                    this.switchQuality(lowerIdx, v.currentTime || 0, true);
+                    this.showToast(`Switched to ${this.qualities[lowerIdx].quality || 'lower quality'}`);
+                }
+            });
 
             this.root.tabIndex = 0;
             this.root.addEventListener('keydown', (e) => {
@@ -887,7 +963,94 @@
             }
         }
 
+        _findLowerQualityIndex() {
+            if (this.qualities.length <= 1) return null;
+            const currentHeight = parseQualityHeight(this.qualities[this.activeIndex]);
+            let bestIdx = null;
+            let bestHeight = -1;
+            this.qualities.forEach((q, idx) => {
+                if (idx === this.activeIndex) return;
+                const h = parseQualityHeight(q);
+                if (h < currentHeight && h > bestHeight) {
+                    bestHeight = h;
+                    bestIdx = idx;
+                }
+            });
+            return bestIdx;
+        }
+
+        _pickSmartStartIndex(preferredIndex) {
+            if (!detectSlowNetwork() || this.options.respectPreferredQuality) {
+                return Math.max(0, Math.min(this.qualities.length - 1, preferredIndex));
+            }
+            // On slow networks prefer adaptive HLS, else 360p/480p instead of choking on 1080p
+            const hlsIdx = this.qualities.findIndex((q) => isHlsSource(q));
+            if (hlsIdx !== -1) return hlsIdx;
+
+            let bestIdx = preferredIndex;
+            let bestDiff = Infinity;
+            this.qualities.forEach((q, idx) => {
+                const h = parseQualityHeight(q);
+                if (h <= 480) {
+                    const diff = Math.abs(480 - h);
+                    if (diff < bestDiff) {
+                        bestDiff = diff;
+                        bestIdx = idx;
+                    }
+                }
+            });
+            return Math.max(0, Math.min(this.qualities.length - 1, bestIdx));
+        }
+
+        _bufferedAheadSeconds() {
+            const v = this.video;
+            for (let i = 0; i < v.buffered.length; i++) {
+                if (v.buffered.start(i) <= v.currentTime && v.buffered.end(i) >= v.currentTime) {
+                    return Math.max(0, v.buffered.end(i) - v.currentTime);
+                }
+            }
+            return 0;
+        }
+
+        _handleNetworkStall() {
+            const now = Date.now();
+            this.stallTimestamps = this.stallTimestamps.filter((t) => now - t < 15000);
+            this.stallTimestamps.push(now);
+
+            const lowerIdx = this._findLowerQualityIndex();
+            if (lowerIdx !== null && this.stallTimestamps.length >= 2) {
+                const qLabel = this.qualities[lowerIdx].label || String(this.qualities[lowerIdx].quality || 'lower').toUpperCase();
+                this.els.hintText.textContent = 'Slow network?';
+                this.els.hintBtn.textContent = `Switch to ${qLabel}`;
+                this.els.hint.classList.add('show');
+                clearTimeout(this.hintTimer);
+                this.hintTimer = setTimeout(() => this.els.hint.classList.remove('show'), 9500);
+            }
+
+            // Prebuffer cushion guard: prevent 1s play / buffer flicker on repeated stalls
+            if (this.stallTimestamps.length >= 3 && !this.video.paused && !this.prebufferHoldTimer) {
+                const v = this.video;
+                v.pause();
+                this.showToast('Buffering cushion for smooth play...');
+                const holdStart = Date.now();
+                this.prebufferHoldTimer = setInterval(() => {
+                    const ahead = this._bufferedAheadSeconds();
+                    const waited = Date.now() - holdStart;
+                    if (ahead >= 6 || waited >= 5500 || v.ended) {
+                        clearInterval(this.prebufferHoldTimer);
+                        this.prebufferHoldTimer = null;
+                        this.stallTimestamps = [];
+                        v.play().catch(() => {});
+                    }
+                }, 400);
+            }
+        }
+
         destroyHls() {
+            if (this.prebufferHoldTimer) {
+                clearInterval(this.prebufferHoldTimer);
+                this.prebufferHoldTimer = null;
+            }
             if (this.hls) {
                 try { this.hls.destroy(); } catch {}
                 this.hls = null;
@@ -922,8 +1085,12 @@
             this.els.dlM.style.display = hasDl ? '' : 'none';
 
             this._renderQualityOptions();
-            const safeIdx = Math.max(0, Math.min(this.qualities.length - 1, preferredIndex));
-            this.switchQuality(safeIdx, 0, autoplay);
+            this.stallTimestamps = [];
+            const smartIdx = this._pickSmartStartIndex(preferredIndex);
+            if (smartIdx !== preferredIndex && this.qualities[smartIdx]) {
+                this.showToast(`Smooth mode: ${this.qualities[smartIdx].quality || 'Auto'}`);
+            }
+            this.switchQuality(smartIdx, 0, autoplay);
         }
 
         _renderQualityOptions() {
@@ -965,7 +1132,24 @@
                 try {
                     const HlsLib = await ensureHlsLoaded();
                     if (HlsLib && HlsLib.isSupported()) {
-                        this.hls = new HlsLib({ enableWorker: true, lowLatencyMode: false });
+                        const slow = detectSlowNetwork();
+                        this.hlsRetryCount = 0;
+                        this.hls = new HlsLib({
+                            enableWorker: true,
+                            lowLatencyMode: false,
+                            startLevel: -1,
+                            abrEwmaDefaultEstimate: slow ? 350000 : 800000,
+                            abrBandWidthFactor: 0.75,
+                            abrBandWidthUpFactor: 0.5,
+                            maxBufferLength: 60,
+                            maxMaxBufferLength: 120,
+                            maxBufferSize: 60 * 1000 * 1000,
+                            backBufferLength: 30,
+                            manifestLoadingMaxRetry: 4,
+                            fragLoadingTimeOut: 25000,
+                            fragLoadingMaxRetry: 6,
+                            fragLoadingRetryDelay: 800,
+                        });
                         this.hls.loadSource(srcUrl);
                         this.hls.attachMedia(this.video);
                         this.hls.on(HlsLib.Events.MANIFEST_PARSED, (_e, data) => {
@@ -982,6 +1166,17 @@
                         });
                         this.hls.on(HlsLib.Events.ERROR, (_e, data) => {
                             if (data?.fatal) {
+                                if (data.type === HlsLib.ErrorTypes.NETWORK_ERROR && this.hlsRetryCount < 3) {
+                                    this.hlsRetryCount++;
+                                    this.showToast(`Reconnecting (${this.hlsRetryCount}/3)...`);
+                                    this.hls.startLoad();
+                                    return;
+                                }
+                                if (data.type === HlsLib.ErrorTypes.MEDIA_ERROR && this.hlsRetryCount < 2) {
+                                    this.hlsRetryCount++;
+                                    this.hls.recoverMediaError();
+                                    return;
+                                }
                                 this.root.classList.remove('is-buffering');
                                 this.els.errMsg.textContent = 'HLS stream interrupted. Click Retry or choose another quality.';
                                 this.els.errorBox.classList.add('show');

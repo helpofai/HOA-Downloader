@@ -494,7 +494,12 @@ class MultiPlatformMediaTest extends TestCase
         $this->assertTrue((bool) $mkv['available']);
 
         $this->get('/api/media/transcode?token=invalid')->assertStatus(403);
-        $this->get('/')->assertStatus(200)->assertSee('startManagedTranscodeDownload(');
+        $this->get('/')->assertStatus(200)
+            ->assertSee('startManagedTranscodeDownload(')
+            ->assertSee('id="dlmPauseAllBtn"', false)
+            ->assertSee('dlm-status-pill.paused')
+            ->assertSee('bytes=${resumeOffset}-', false)
+            ->assertSee('Multi-download ready');
 
         // Global FFmpeg mode override works consistently across platforms
         config()->set('terabox.ffmpeg_mode', 'browser_wasm');
