@@ -226,6 +226,10 @@ class AdminDashboardTest extends TestCase
             ->assertSee('least_used')
             ->assertSee('420s')
             ->assertSee('ndus=doc_...1234')
+            ->assertSee('Beginner Step-by-Step Guide: How to Get TeraBox Cookies', false)
+            ->assertSee('Interactive Cookie Formatter &amp; Checker', false)
+            ->assertSee('cookieHelperInput', false)
+            ->assertSee('errno: 460030')
             ->assertSee('php artisan terabox:cookies');
     }
 
@@ -474,6 +478,21 @@ class AdminDashboardTest extends TestCase
                 @unlink($logPath);
             }
         }
+    }
+
+    public function test_runtime_facebook_and_xhamster_sections_render_beginner_guides(): void
+    {
+        $this->authenticateAdmin();
+
+        $this->get('/admin')
+            ->assertStatus(200)
+            ->assertSee('Beginner Step-by-Step Guide: Runtime, Proxy &amp; Hybrid FFmpeg', false)
+            ->assertSee('Quick Recommended Presets')
+            ->assertSee('Beginner Step-by-Step Guide: Facebook Setup &amp; Optional Cookie', false)
+            ->assertSee('c_user=100000000000000; xs=EXAMPLE_XS_TOKEN', false)
+            ->assertSee('Beginner Step-by-Step Guide: xHamster Setup', false)
+            ->assertSee('sources_keys: null')
+            ->assertSee('xhamster46.desi');
     }
 
     private function authenticateAdmin(): void

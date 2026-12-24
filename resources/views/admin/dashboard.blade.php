@@ -872,11 +872,121 @@
                     </div>
 
                     <details class="collapse-box" open>
-                        <summary>How to Get &amp; Format TeraBox Cookies (<code>ndus</code> &amp; <code>ndut_fmt</code>)</summary>
-                        <div class="sub" style="line-height:1.65;">
-                            <strong>1. Extract from browser:</strong> Sign in to <a href="https://www.1024terabox.com" target="_blank" rel="noopener">1024terabox.com</a> or <a href="https://dm.terabox.app" target="_blank" rel="noopener">dm.terabox.app</a>, open DevTools (<code>F12</code>) &rarr; <strong>Application</strong> (or Storage) &rarr; <strong>Cookies</strong>, and copy the value of <code>ndus</code> (and optionally <code>ndut_fmt</code>).<br>
-                            <strong>2. Paste into Admin Pool:</strong> Paste either the bare token (<code>YTFgQgxteHui...</code>) or full header string (<code>ndus=YTFgQgxteHui...; lang=en</code>). For bulk import, separate multiple accounts using <code>||</code> or put one cookie per line.<br>
-                            <strong>3. Automatic normalization:</strong> <code>CookiePoolService::normalizeCookie()</code> ensures every entry includes <code>lang=en</code> and <code>ndus=...</code> before sending upstream, and masks tokens in UI/health outputs.
+                        <summary>Beginner Step-by-Step Guide: How to Get TeraBox Cookies (<code>ndus</code> &amp; <code>ndut_fmt</code>)</summary>
+                        <div style="display:flex;flex-direction:column;gap:14px;padding-top:6px;">
+                            <div style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.35);border-radius:10px;padding:10px 12px;font-size:0.83rem;line-height:1.55;">
+                                <strong>Important Safety Tip:</strong> Always use a <strong>spare/secondary TeraBox account</strong> (not your personal files account). Never share your <code>ndus</code> token publicly, in screenshots, or on GitHub. <strong>Do NOT click "Log Out"</strong> in your browser after copying the cookie — logging out immediately cancels the token!
+                            </div>
+
+                            {{-- Method 1: Chrome / Edge / Brave --}}
+                            <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px;">
+                                <h3 style="margin:0 0 8px;font-size:0.95rem;color:#93c5fd;">Method 1: Chrome, Edge, or Brave (Recommended for Beginners)</h3>
+                                <ol style="margin:0;padding-left:20px;font-size:0.84rem;line-height:1.75;color:#dbe7f7;">
+                                    <li>Open <a href="https://www.1024terabox.com" target="_blank" rel="noopener">1024terabox.com</a> or <a href="https://dm.terabox.app" target="_blank" rel="noopener">dm.terabox.app</a> and <strong>sign in</strong> to your TeraBox account. <em>(Note: it may auto-redirect to <code>dm.1024terabox.com</code> — that's normal!)</em></li>
+                                    <li>Open Developer Tools: press <code>F12</code> (or <code>Ctrl + Shift + I</code> on Windows, <code>Cmd + Option + I</code> on Mac). You can also right-click anywhere on the page &rarr; <strong>Inspect</strong>.</li>
+                                    <li>Click the <strong>Application</strong> tab at the top (if hidden, click <code>&gt;&gt;</code>).</li>
+                                    <li>In the left sidebar, expand <strong>Storage &rarr; Cookies</strong> and click the TeraBox domain (for example <code>https://dm.1024terabox.com</code>).</li>
+                                    <li>Find the row named <strong><code>ndus</code></strong> in the table. Click it, copy the full <strong>Value</strong> from the bottom box. <em>(Example shape: <code>YTFgQgxteHui09FQZ0wP7OJKif69WIO-EXAMPLE</code>)</em></li>
+                                    <li><em>Optional (recommended):</em> Also find <strong><code>ndut_fmt</code></strong> and copy its Value.</li>
+                                    <li>Scroll up on this page to <strong>Add Cookie</strong>, enter a label like <code>Account 1</code>, paste your cookie, and click <strong>Add Cookie(s)</strong>!</li>
+                                </ol>
+                            </div>
+
+                            {{-- Method 2: Network Tab Full Cookie --}}
+                            <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px;">
+                                <h3 style="margin:0 0 8px;font-size:0.95rem;color:#6ee7b7;">Method 2: Copy Full Browser Cookie via Network Tab (Best Against Errors &amp; CAPTCHA)</h3>
+                                <ol style="margin:0;padding-left:20px;font-size:0.84rem;line-height:1.75;color:#dbe7f7;">
+                                    <li>While signed in on TeraBox, press <code>F12</code> and click the <strong>Network</strong> tab.</li>
+                                    <li>Press <code>F5</code> to reload the page so requests appear.</li>
+                                    <li>Click <strong>Fetch/XHR</strong> filter, then click any TeraBox request (for example <code>list</code>, <code>user</code>, or <code>main</code>).</li>
+                                    <li>On the right, open <strong>Headers &rarr; Request Headers</strong>, find the line starting with <strong><code>cookie:</code></strong> (or <code>Cookie:</code>), right-click its value &rarr; <strong>Copy value</strong>.</li>
+                                    <li>Paste the copied string into the <strong>Cookie Formatter &amp; Checker</strong> below to remove any extra <code>Cookie: </code> prefix, then add it to the pool!</li>
+                                </ol>
+                            </div>
+
+                            {{-- Method 3: Firefox & Mobile --}}
+                            <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px;">
+                                <h3 style="margin:0 0 8px;font-size:0.95rem;color:#c4b5fd;">Method 3: Firefox &amp; Mobile Phones</h3>
+                                <ul style="margin:0;padding-left:20px;font-size:0.84rem;line-height:1.7;color:#dbe7f7;">
+                                    <li><strong>Firefox (Desktop):</strong> Log in &rarr; press <code>F12</code> &rarr; click <strong>Storage</strong> tab (instead of Application) &rarr; <strong>Cookies</strong> &rarr; copy the <strong>Value</strong> of <code>ndus</code> and <code>ndut_fmt</code>.</li>
+                                    <li><strong>Android / Mobile:</strong> Install <em>Kiwi Browser</em> (or <em>Firefox</em>) + the <em>Cookie-Editor</em> extension, log in to TeraBox, open Cookie-Editor, tap <strong><code>ndus</code></strong>, copy its Value, and paste it here.</li>
+                                </ul>
+                            </div>
+
+                            {{-- Copy-Paste Examples --}}
+                            <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px;">
+                                <h3 style="margin:0 0 8px;font-size:0.95rem;color:#f8fafc;">Valid Cookie Format Examples (Copy &amp; Replace With Your Values)</h3>
+                                <pre style="margin:0;font-size:0.78rem;line-height:1.6;"># Example 1 — Bare ndus token ONLY (easiest — app auto-adds "lang=en; ndus=")
+YTFgQgxteHui09FQZ0wP7OJKif69WIO-EXAMPLE_TOKEN
+
+# Example 2 — Standard ndus + lang (recommended minimum)
+lang=en; ndus=YTFgQgxteHui09FQZ0wP7OJKif69WIO-EXAMPLE_TOKEN
+
+# Example 3 — ndus + ndut_fmt (stronger session match)
+lang=en; ndus=YTFgQgxteHui09FQZ0wP7OJKif69WIO-EXAMPLE_TOKEN; ndut_fmt=9D9DB80F5DE5FEC3F0337C41B59613B9_EXAMPLE
+
+# Example 4 — Full browser cookie header (best against errno 460030)
+lang=en; ndus=EXAMPLE_NDUS; ndut_fmt=EXAMPLE_NDUT_FMT; browserid=EXAMPLE_ID; csrfToken=EXAMPLE_CSRF
+
+# Example 5 — Bulk import MULTIPLE accounts at once (use || or one per line)
+lang=en; ndus=ACCOUNT_1_TOKEN||lang=en; ndus=ACCOUNT_2_TOKEN||lang=en; ndus=ACCOUNT_3_TOKEN</pre>
+                                <div class="sub" style="margin-top:8px;">
+                                    <strong>Automatic normalization:</strong> <code>CookiePoolService::normalizeCookie()</code> ensures every entry includes <code>lang=en</code> and <code>ndus=...</code> before sending upstream, and masks tokens in UI/health outputs.
+                                </div>
+                            </div>
+
+                            {{-- Interactive Local Cookie Formatter & Checker --}}
+                            <div style="background:rgba(59,130,246,0.08);border:1px solid rgba(96,165,250,0.35);border-radius:12px;padding:14px;">
+                                <h3 style="margin:0 0 6px;font-size:0.95rem;color:#bfdbfe;">Interactive Cookie Formatter &amp; Checker (100% Private — Runs in Your Browser)</h3>
+                                <div class="sub" style="margin-bottom:8px;">Paste anything from DevTools below to clean it and check if <code>ndus</code> / <code>ndut_fmt</code> are valid before saving. Nothing is uploaded or sent anywhere.</div>
+                                <textarea id="cookieHelperInput" rows="3" placeholder="Paste raw ndus token, full Cookie: header, or ndus=...; ndut_fmt=..." style="width:100%;margin-bottom:8px;"></textarea>
+                                <div class="row-actions">
+                                    <button type="button" class="btn-sm" id="cookieHelperCheckBtn">Format &amp; Check</button>
+                                    <button type="button" class="btn-sm btn-ok" id="cookieHelperCopyBtn" style="display:none;">Copy Clean Cookie</button>
+                                    <button type="button" class="btn-sm btn-sec" id="cookieHelperSendBtn" style="display:none;">Use in Add Cookie Form</button>
+                                </div>
+                                <div id="cookieHelperResult" class="sub" style="margin-top:8px;line-height:1.6;"></div>
+                            </div>
+
+                            {{-- Troubleshooting Table --}}
+                            <div class="table-wrap">
+                                <table>
+                                    <thead>
+                                    <tr>
+                                        <th style="width:180px;">Error / Symptom</th>
+                                        <th>What It Means</th>
+                                        <th>How to Fix It</th>
+                                    </tr>
+                                    </thead>
+                                    <tbody>
+                                    <tr>
+                                        <td><code>errno: -6</code></td>
+                                        <td class="sub">Cookie is expired, invalid, or you logged out in the browser.</td>
+                                        <td class="sub">Sign in again, copy a fresh <code>ndus</code> (+ <code>ndut_fmt</code>), and do <strong>not</strong> log out.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>errno: 460030</code> / <code>400210</code></td>
+                                        <td class="sub">TeraBox asked for CAPTCHA because the server IP is shared or flagged.</td>
+                                        <td class="sub">Try a <strong>full cookie</strong> (Method 2), add 2&ndash;3 spare accounts for rotation, or configure a clean proxy in <strong>Proxy &amp; Runtime</strong>.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>errno: 2</code></td>
+                                        <td class="sub">Signature/API parameters rejected on that mirror or IP.</td>
+                                        <td class="sub">Check <strong>Diagnostics Logs</strong>, refresh the cookie, and test switching the share domain (e.g. <code>dm.1024terabox.com</code>).</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>did not return a download link</code></td>
+                                        <td class="sub">Metadata resolved anonymously, but no <code>dlink</code> was returned.</td>
+                                        <td class="sub">Make sure at least 1 cookie is <strong>Enabled</strong> and <strong>Healthy</strong>, and open <strong>Diagnostics Logs</strong> to see which step failed.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Corrupted tiny MP4 (e.g. 101 B)</td>
+                                        <td class="sub">TeraBox CDN returned a JSON/HTML error instead of video bytes.</td>
+                                        <td class="sub">Refresh the cookie and retry; recent updates now return the exact upstream HTTP error instead of a broken file.</td>
+                                    </tr>
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </details>
 
@@ -1066,6 +1176,75 @@ php artisan terabox:download "https://dm.terabox.app/sharing/link?surl=..." --co
                             <div class="sub" style="margin-top:4px;">Self-hosted in <code>public/vendor/ffmpeg/</code> (0 server CPU)</div>
                         </div>
                     </div>
+                </div>
+                {{-- Beginner Step-by-Step Guide: Runtime, Proxy & FFmpeg --}}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>Beginner Step-by-Step Guide: Runtime, Proxy &amp; Hybrid FFmpeg</h2>
+                            <div class="sub">Recommended settings for shared hosting, VPS servers, and fixing blocked live IPs (no coding needed).</div>
+                        </div>
+                    </div>
+
+                    <details class="collapse-box" open>
+                        <summary>Quick Recommended Presets (Pick What Matches Your Site)</summary>
+                        <div class="table-wrap" style="margin-top:8px;">
+                            <table>
+                                <thead>
+                                <tr>
+                                    <th style="width:190px;">Site Type</th>
+                                    <th>Recommended Toggles</th>
+                                    <th>Why It Works Best</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                <tr>
+                                    <td><strong>Public Free Downloader</strong></td>
+                                    <td class="sub"><code>API Key: OFF</code> &bull; <code>Guest Human Verify: ON</code> &bull; <code>Rotation: round_robin</code> &bull; <code>Cache TTL: 300s</code></td>
+                                    <td class="sub">Visitors can download easily while bot spam is blocked by the human check.</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Paid / Developer API</strong></td>
+                                    <td class="sub"><code>API Key: ON</code> &bull; <code>User Approval: ON</code> &bull; <code>App Approval: ON</code> &bull; <code>Rate Limit: 60/min</code></td>
+                                    <td class="sub">Protects your cookies and bandwidth — only approved users with valid keys can call APIs.</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Shared Hosting (cPanel)</strong></td>
+                                    <td class="sub"><code>FFmpeg Mode: auto</code> (falls back to Browser WASM) &bull; <code>Timeout: 25s</code> &bull; <code>Randomize UA: ON</code></td>
+                                    <td class="sub">Zero server CPU spikes — MP3/MKV conversion runs directly inside the visitor's browser.</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+
+                    <details class="collapse-box">
+                        <summary>Step-by-Step: How to Set Up <code>TERABOX_HTTP_PROXY</code> (Fixes Live IP Blocks)</summary>
+                        <ol style="margin:8px 0 0;padding-left:20px;font-size:0.84rem;line-height:1.75;color:#dbe7f7;">
+                            <li>If your live host's IP gets hit with <strong>TeraBox CAPTCHA (<code>errno: 460030</code>)</strong> or <strong>xHamster UK restrictions</strong>, get a small non-UK VPS (Germany, Netherlands, Singapore, US, or India) or an authenticated HTTP proxy.</li>
+                            <li>Format the proxy URL like this:
+                                <pre style="margin:6px 0;font-size:0.78rem;"># Authenticated HTTP proxy (recommended)
+http://username:password@123.45.67.89:3128
+
+# Unauthenticated proxy (only if IP-whitelisted to your hosting server)
+http://123.45.67.89:3128
+
+# SOCKS5 proxy (if supported by your server's cURL)
+socks5h://username:password@123.45.67.89:1080</pre>
+                            </li>
+                            <li>Paste it into the <strong>HTTP Proxy</strong> field above (in <strong>Proxy &amp; Runtime</strong>) and click <strong>Save Runtime Settings</strong>.</li>
+                            <li>Open <strong>Diagnostics Logs</strong> (<code>#diagnostics</code>), test a TeraBox or xHamster link once, and verify errors are gone.</li>
+                        </ol>
+                    </details>
+
+                    <details class="collapse-box">
+                        <summary>Step-by-Step: Understanding &amp; Fixing Hybrid FFmpeg (Server vs Browser)</summary>
+                        <ol style="margin:8px 0 0;padding-left:20px;font-size:0.84rem;line-height:1.75;color:#dbe7f7;">
+                            <li><strong>On shared hosting (no FFmpeg binary):</strong> Leave mode on <code>auto</code> (or <code>browser_wasm</code>). Ensure <code>public/vendor/ffmpeg/</code> contains <code>ffmpeg.js</code>, <code>814.ffmpeg.js</code>, <code>ffmpeg-core.js</code>, and <code>ffmpeg-core.wasm</code>.</li>
+                            <li><strong>If browser shows <code>Failed to load /vendor/ffmpeg/ffmpeg.js</code>:</strong> Confirm your root <code>.htaccess</code> allows <code>vendor/(ffmpeg|hls)/</code> before blocking PHP's <code>vendor/</code> folder, and open <code>/vendor/ffmpeg/ffmpeg.js</code> directly in a browser tab (it must show JS code, not <code>403 Forbidden</code>).</li>
+                            <li><strong>On a VPS / Dedicated server:</strong> Install FFmpeg (<code>apt install ffmpeg</code>) or upload a static binary to <code>bin/ffmpeg</code> (<code>chmod +x bin/ffmpeg</code>) and ensure <code>proc_open</code> is enabled in PHP. The status cards above will switch to <strong>HYBRID</strong> automatically.</li>
+                        </ol>
+                    </details>
                 </div>
             </section>
 
@@ -1949,6 +2128,55 @@ FB_COOKIE={{ $fbCookieIsSet ? '"c_user=YOUR_UID; xs=YOUR_XS_TOKEN;" # currently 
                         </div>
                     </details>
                 </div>
+
+                {{-- Beginner Step-by-Step Guide: Facebook Video & Reels --}}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>Beginner Step-by-Step Guide: Facebook Setup &amp; Optional Cookie (<code>FB_COOKIE</code>)</h2>
+                            <div class="sub">Public Facebook Videos &amp; Reels work without any login or cookie. Only add <code>FB_COOKIE</code> for age-restricted or login-gated videos.</div>
+                        </div>
+                    </div>
+
+                    <details class="collapse-box" open>
+                        <summary>How to Get Started in 4 Simple Steps (No Cookie Needed for Public Videos)</summary>
+                        <ol style="margin:8px 0 0;padding-left:20px;font-size:0.84rem;line-height:1.75;color:#dbe7f7;">
+                            <li>Keep <strong>Enable Facebook API</strong>, <strong>Allow Reels</strong>, <strong>Embed Fallback</strong>, and <strong>mbasic Fallback</strong> turned <strong>ON</strong> in the form above.</li>
+                            <li>Copy any <strong>public</strong> Facebook link — Watch (<code>facebook.com/watch/?v=...</code>), Reel (<code>facebook.com/reel/...</code>), Share (<code>fb.watch/...</code>), or Page video URL.</li>
+                            <li>Paste it into the <strong>Live Facebook Video / Reel Tester</strong> above and click <strong>Test Facebook Extraction</strong>.</li>
+                            <li>When it succeeds, visit <code>{{ url('/facebook') }}</code> to download HD/SD MP4 or copy embed codes from the API response.</li>
+                        </ol>
+                    </details>
+
+                    <details class="collapse-box">
+                        <summary>Optional: How to Copy <code>FB_COOKIE</code> (<code>c_user</code> &amp; <code>xs</code>) Safely</summary>
+                        <div style="display:flex;flex-direction:column;gap:10px;padding-top:6px;">
+                            <div style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.35);border-radius:10px;padding:10px 12px;font-size:0.82rem;line-height:1.55;">
+                                <strong>Safety Warning:</strong> Use a <strong>spare/secondary Facebook account</strong> only — never your main account. Never share <code>c_user</code> or <code>xs</code> publicly, and do <strong>not</strong> log out in the browser after copying.
+                            </div>
+                            <ol style="margin:0;padding-left:20px;font-size:0.84rem;line-height:1.75;color:#dbe7f7;">
+                                <li>Log in to <a href="https://www.facebook.com" target="_blank" rel="noopener">facebook.com</a> in Chrome, Edge, or Brave.</li>
+                                <li>Press <code>F12</code> (DevTools) &rarr; click <strong>Application</strong> &rarr; left sidebar <strong>Storage &rarr; Cookies &rarr; <code>https://www.facebook.com</code></strong>.</li>
+                                <li>Copy the <strong>Value</strong> of <strong><code>c_user</code></strong> and <strong><code>xs</code></strong> (and optionally <code>datr</code>).</li>
+                                <li>Combine them on one line like this example, paste into <strong>Optional Facebook Cookie</strong> above, and click <strong>Save Facebook Settings</strong>:
+                                    <pre style="margin:6px 0 0;font-size:0.78rem;">c_user=100000000000000; xs=EXAMPLE_XS_TOKEN; datr=EXAMPLE_DATR_VALUE</pre>
+                                </li>
+                            </ol>
+                        </div>
+                    </details>
+
+                    <details class="collapse-box">
+                        <summary>Copy-Paste API Examples (Facebook Resolve, Stream &amp; Download)</summary>
+                        <pre style="margin:8px 0 0;font-size:0.78rem;line-height:1.6;"># Resolve any Facebook Video or Reel
+curl -X POST "{{ url('/api/facebook/resolve') }}" \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://www.facebook.com/watch/?v=1234567890"}'
+
+# Stream or Download directly (use stream_url / download_url returned above)
+GET {{ url('/api/facebook/stream') }}?token=SIGNED_TOKEN
+GET {{ url('/api/facebook/download') }}?token=SIGNED_TOKEN</pre>
+                    </details>
+                </div>
             </section>
 
             {{-- SECTION: XHAMSTER HYBRID VIDEO & HLS API CONTROL --}}
@@ -2110,6 +2338,97 @@ FB_COOKIE={{ $fbCookieIsSet ? '"c_user=YOUR_UID; xs=YOUR_XS_TOKEN;" # currently 
                             </table>
                         </div>
                     </div>
+                </div>
+
+                {{-- Beginner Step-by-Step Guide: xHamster Hybrid Setup, Mirrors & Troubleshooting --}}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>Beginner Step-by-Step Guide: xHamster Setup, <code>XH_COOKIE</code> &amp; Live Hosting Fix</h2>
+                            <div class="sub">Complete guide covering numbered mirrors (like <code>xhamster46.desi</code>), optional cookies, UK IP restrictions, and troubleshooting via <strong>Diagnostics Logs</strong>.</div>
+                        </div>
+                    </div>
+
+                    <details class="collapse-box" open>
+                        <summary>Quick Setup in 4 Steps (Mirrors &amp; Embed Fallbacks)</summary>
+                        <ol style="margin:8px 0 0;padding-left:20px;font-size:0.84rem;line-height:1.75;color:#dbe7f7;">
+                            <li>Keep <strong>Enable xHamster API</strong>, <strong>Enable HLS (M3U8)</strong>, <strong>Embed Fallback</strong>, and <strong>Mirror Fallback</strong> turned <strong>ON</strong>.</li>
+                            <li>Numbered official mirrors like <code>xhamster19.com</code>, <code>xhamster42.com</code>, and <code>xhamster46.desi</code> are <strong>automatically supported</strong> by both the parser and <code>cloudflare-worker/relay.js</code>.</li>
+                            <li>Paste any video, moment, or embed URL into the <strong>Live xHamster Video / Mirror Tester</strong> above and click <strong>Test xHamster Extraction</strong>.</li>
+                            <li>If it fails on live hosting, open <strong>Diagnostics Logs</strong> (<code>#diagnostics</code>) and read the newest <code>xHamster page fetch diagnostic</code> row — it shows <code>http_status</code>, <code>via_relay</code>, <code>sources_keys</code>, <code>has_m3u8</code>, and <code>soft_block</code>.</li>
+                        </ol>
+                    </details>
+
+                    <details class="collapse-box">
+                        <summary>How to Copy an Optional <code>XH_COOKIE</code> (Helps With Age-Gated Videos)</summary>
+                        <div style="display:flex;flex-direction:column;gap:10px;padding-top:6px;">
+                            <div style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.35);border-radius:10px;padding:10px 12px;font-size:0.82rem;line-height:1.55;">
+                                <strong>Auto-default:</strong> Even with <code>XH_COOKIE</code> empty, the extractor automatically sends <code>age_verified=1; lang=en</code>. Only add a custom cookie from a spare verified account if your hosting IP requires session verification. Do <strong>not</strong> log out after copying.
+                            </div>
+                            <ol style="margin:0;padding-left:20px;font-size:0.84rem;line-height:1.75;color:#dbe7f7;">
+                                <li>Open your working mirror (e.g. <code>xhamster19.com</code> or <code>xhamster46.desi</code>) and pass any 18+ prompt (or sign in to a spare account).</li>
+                                <li>Press <code>F12</code> &rarr; <strong>Network</strong> &rarr; reload (<code>F5</code>) &rarr; click the video page request &rarr; <strong>Request Headers</strong> &rarr; copy the <strong><code>cookie:</code></strong> value.</li>
+                                <li>Example format to paste into <strong>Optional Cookie</strong> above:
+                                    <pre style="margin:6px 0 0;font-size:0.78rem;">age_verified=1; lang=en; prs=EXAMPLE_PRS_TOKEN; uid=EXAMPLE_UID</pre>
+                                </li>
+                            </ol>
+                        </div>
+                    </details>
+
+                    <details class="collapse-box">
+                        <summary>Troubleshooting Live Server Errors (UK IPs, HTTP 410, 503 &amp; <code>sources_keys: null</code>)</summary>
+                        <div class="table-wrap" style="margin-top:8px;">
+                            <table>
+                                <thead>
+                                <tr>
+                                    <th style="width:200px;">Diagnostic / Error</th>
+                                    <th>What It Means</th>
+                                    <th>Best Fix</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                <tr>
+                                    <td><code>sources_keys: null</code> &amp; <code>has_m3u8: false</code></td>
+                                    <td class="sub">Real page returned (<code>HTTP 200</code>), but video URLs were stripped (common on <strong>UK hosting IPs</strong>).</td>
+                                    <td class="sub">Add a <strong>non-UK HTTP proxy</strong> in <strong>Proxy &amp; Runtime</strong> (Germany, Netherlands, Singapore, US, India) or a verified <code>XH_COOKIE</code>.</td>
+                                </tr>
+                                <tr>
+                                    <td><code>HTTP 410</code> (direct)</td>
+                                    <td class="sub">xHamster blocked the shared hosting server's datacenter IP.</td>
+                                    <td class="sub">Configure a non-UK <code>TERABOX_HTTP_PROXY</code> or try another mirror domain.</td>
+                                </tr>
+                                <tr>
+                                    <td><code>HTTP 503</code> / <code>530</code> (via relay)</td>
+                                    <td class="sub">xHamster actively rejected Cloudflare Workers edge traffic.</td>
+                                    <td class="sub">Use a private non-UK VPS HTTP proxy instead of Cloudflare Workers for xHamster.</td>
+                                </tr>
+                                <tr>
+                                    <td><code>HTTP 403</code> (via relay)</td>
+                                    <td class="sub">Older <code>relay.js</code> deployed on Cloudflare does not allow that mirror (e.g. <code>xhamster46.desi</code>).</td>
+                                    <td class="sub">Re-deploy the latest <code>cloudflare-worker/relay.js</code> from this repo to Cloudflare.</td>
+                                </tr>
+                                <tr>
+                                    <td><code>HTTP 401</code> (via relay)</td>
+                                    <td class="sub"><code>RELAY_SECRET</code> in Cloudflare doesn't match <strong>Relay Secret</strong> in <code>#domains</code>.</td>
+                                    <td class="sub">Copy the exact same secret into both Cloudflare Worker and <strong>Admin &rarr; Domains &amp; Cloudflare</strong>.</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+
+                    <details class="collapse-box">
+                        <summary>Copy-Paste API Examples (xHamster Hybrid MP4 &amp; HLS)</summary>
+                        <pre style="margin:8px 0 0;font-size:0.78rem;line-height:1.6;"># Resolve any xHamster video, mirror, moment, or embed
+curl -X POST "{{ url('/api/xhamster/resolve') }}" \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://xhamster19.com/videos/example-video-xhTG9Ta"}'
+
+# Stream MP4, download full MP4, or play rewritten HLS M3U8
+GET {{ url('/api/xhamster/stream') }}?token=SIGNED_TOKEN
+GET {{ url('/api/xhamster/download') }}?token=SIGNED_TOKEN
+GET {{ url('/api/xhamster/hls') }}?token=SIGNED_TOKEN</pre>
+                    </details>
                 </div>
             </section>
 
@@ -3156,6 +3475,71 @@ FB_COOKIE={{ $fbCookieIsSet ? '"c_user=YOUR_UID; xs=YOUR_XS_TOKEN;" # currently 
             const action = btn.dataset.updMaint;
             runUpdaterStream(`maintenance:${action}`, `${updRoutes.maintBase}/${encodeURIComponent(action)}`);
         });
+    });
+
+    // Local-only TeraBox Cookie Formatter & Checker (never sends data off-device)
+    const chInput = document.getElementById('cookieHelperInput');
+    const chCheckBtn = document.getElementById('cookieHelperCheckBtn');
+    const chCopyBtn = document.getElementById('cookieHelperCopyBtn');
+    const chSendBtn = document.getElementById('cookieHelperSendBtn');
+    const chResult = document.getElementById('cookieHelperResult');
+    let chCleaned = '';
+
+    chCheckBtn?.addEventListener('click', () => {
+        let raw = (chInput?.value || '').trim();
+        if (!raw) {
+            if (chResult) chResult.innerHTML = '<span style="color:#fbbf24;">Paste a cookie or ndus token first.</span>';
+            return;
+        }
+        raw = raw.replace(/^cookie\s*:\s*/i, '').replace(/^["']|["']$/g, '').trim();
+        if (!raw.includes('=') && /^[A-Za-z0-9._-]{10,}$/.test(raw)) {
+            raw = `lang=en; ndus=${raw}`;
+        } else {
+            const parts = raw.split(';').map((p) => p.trim()).filter(Boolean);
+            const hasLang = parts.some((p) => /^lang=/i.test(p));
+            if (!hasLang) parts.unshift('lang=en');
+            raw = parts.join('; ');
+        }
+        const hasNdus = /(?:^|;\s*)ndus=([^;\s]+)/i.test(raw);
+        const hasFmt = /(?:^|;\s*)ndut_fmt=([^;\s]+)/i.test(raw);
+        const hasBrowserId = /(?:^|;\s*)browserid=([^;\s]+)/i.test(raw);
+
+        chCleaned = raw;
+        if (chCopyBtn) chCopyBtn.style.display = hasNdus ? 'inline-flex' : 'none';
+        if (chSendBtn) chSendBtn.style.display = hasNdus ? 'inline-flex' : 'none';
+
+        if (!chResult) return;
+        if (!hasNdus) {
+            chResult.innerHTML = '<span style="color:#f87171;">Missing <code>ndus=</code> token.</span> Make sure you copied the <code>ndus</code> row value from Application &rarr; Cookies.';
+            return;
+        }
+        const badges = [
+            `<span class="pill ok">ndus ✓</span>`,
+            `<span class="pill ${hasFmt ? 'ok' : 'warn'}">ndut_fmt ${hasFmt ? '✓' : 'optional'}</span>`,
+            `<span class="pill ${hasBrowserId ? 'ok' : ''}">browserid ${hasBrowserId ? '✓' : 'optional'}</span>`,
+        ].join(' ');
+        chResult.innerHTML = `${badges}<div style="margin-top:6px;">Ready to paste into your Cookie Pool (cleaned locally, not uploaded):</div>` +
+            `<pre style="margin:6px 0 0;font-size:0.75rem;white-space:pre-wrap;word-break:break-all;">${termEscape(raw)}</pre>`;
+    });
+
+    chCopyBtn?.addEventListener('click', () => {
+        if (!chCleaned) return;
+        navigator.clipboard?.writeText(chCleaned).then(() => {
+            if (chCopyBtn) {
+                chCopyBtn.textContent = 'Copied ✓';
+                setTimeout(() => { chCopyBtn.textContent = 'Copy Clean Cookie'; }, 1600);
+            }
+        });
+    });
+
+    chSendBtn?.addEventListener('click', () => {
+        if (!chCleaned) return;
+        const formTextarea = document.querySelector('form[action*="/admin/cookies"] textarea[name="cookie"], form[action*="/admin/cookies"] input[name="cookie"]');
+        if (formTextarea) {
+            formTextarea.value = chCleaned;
+            formTextarea.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            formTextarea.focus();
+        }
     });
 })();
 </script>
