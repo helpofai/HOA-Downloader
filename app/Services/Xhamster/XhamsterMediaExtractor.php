@@ -621,14 +621,13 @@ class XhamsterMediaExtractor
      */
     private function parseHtmlPayload(string $html, array $parsed): array
     {
-        $initials = $this->extractJsonVariable($html, 'window.initials')
-            ?? $this->extractJsonVariable($html, 'xplayerSettings')
-            ?? [];
+        $initials = $this->extractJsonVariable($html, 'window.initials') ?? [];
+        $standaloneXplayer = $this->extractJsonVariable($html, 'xplayerSettings') ?? [];
 
         $videoModel = is_array($initials['videoModel'] ?? null) ? $initials['videoModel'] : [];
         $xplayer = is_array($initials['xplayerSettings'] ?? null)
             ? $initials['xplayerSettings']
-            : $initials;
+            : $standaloneXplayer;
 
         $title = (string) ($videoModel['title']
             ?? $this->extractMetaTag($html, 'og:title')
@@ -681,10 +680,11 @@ class XhamsterMediaExtractor
             $videoQualities[] = $item;
         };
 
-        // 1. Extract structured MP4 & HLS sources from videoModel / xplayerSettings
+        // 1. Extract structured MP4 & HLS sources from videoModel / xplayerSettings / standalone xplayer
         $sourcesCandidates = [
             $videoModel['sources'] ?? null,
             $xplayer['sources'] ?? null,
+            $standaloneXplayer['sources'] ?? null,
             $initials['sources'] ?? null,
         ];
 
@@ -760,16 +760,42 @@ class XhamsterMediaExtractor
             if (is_string($hlsSection) && str_starts_with($hlsSection, 'http')) {
                 $hlsMasterUrl ??= $hlsSection;
             } elseif (is_array($hlsSection)) {
-                foreach (['h264', 'av1', 'vp9', 'url', 'src'] as $hk) {
-                    $candidate = $hlsSection[$hk] ?? null;
-                    if (is_array($candidate) && ! empty($candidate['url'])) {
-                        $candidate = $candidate['url'];
+                foreach ($hlsSection as $hk => $candidate) {
+                    if (is_array($candidate)) {
+                        $candidate = $candidate['url'] ?? $candidate['fallback'] ?? $candidate['src'] ?? $candidate['link'] ?? null;
                     }
-                    if (is_string($candidate) && str_starts_with($candidate, 'http')) {
-                        $hlsMasterUrl ??= $candidate;
+                    if (is_string($candidate) && (str_starts_with($candidate, 'http') || str_starts_with($candidate, '//'))) {
+                        $hlsMasterUrl ??= str_starts_with($candidate, '//') ? 'https:'.$candidate : $candidate;
                         break;
                     }
                 }
+            }
+        }
+
+        // 1b. Handle xplayerSettings.sources.download or direct top-level xplayer.video/fallback URLs
+        foreach ([$xplayer, $standaloneXplayer] as $xp) {
+            if (! is_array($xp) || ! isset($xp['sources']['download']) || ! is_array($xp['sources']['download'])) {
+                continue;
+            }
+            foreach ($xp['sources']['download'] as $dlKey => $dlEntry) {
+                $dlUrl = is_array($dlEntry) ? ($dlEntry['link'] ?? $dlEntry['url'] ?? $dlEntry['src'] ?? null) : $dlEntry;
+                if (! is_string($dlUrl) || ! str_starts_with($dlUrl, 'http')) {
+                    continue;
+                }
+                $height = $this->parseHeight((string) $dlKey, $dlUrl);
+                $qTag = $height > 0 ? "{$height}p" : (is_string($dlKey) && ! is_numeric($dlKey) ? strtolower($dlKey) : 'mp4');
+                $addQuality([
+                    'quality' => $qTag,
+                    'label' => strtoupper($qTag).' MP4',
+                    'format' => 'mp4',
+                    'mime_type' => 'video/mp4',
+                    'height' => $height ?: 720,
+                    'size_bytes' => null,
+                    'size_formatted' => 'Direct MP4',
+                    'has_audio' => true,
+                    'source_type' => 'direct_url',
+                    'url' => $dlUrl,
+                ]);
             }
         }
 
@@ -795,8 +821,14 @@ class XhamsterMediaExtractor
             }
         }
 
-        if ($hlsMasterUrl === null && preg_match('/"(?:url|src)"\s*:\s*"(https?:[^"]+\.m3u8[^"]*)"/i', $html, $hm)) {
+        if ($hlsMasterUrl === null && preg_match('/"(?:url|src|fallback|h264|av1|vp9|link)"\s*:\s*"(https?:[^"]+\.m3u8[^"]*)"/i', $html, $hm)) {
             $hlsMasterUrl = $this->unescapeJsonString($hm[1]);
+        }
+        if ($hlsMasterUrl === null && preg_match('/"(?:url|src|fallback|h264|av1|vp9|link)"\s*:\s*"(\/\/[^"]+\.m3u8[^"]*)"/i', $html, $hm2)) {
+            $hlsMasterUrl = 'https:'.$this->unescapeJsonString($hm2[1]);
+        }
+        if ($hlsMasterUrl === null && preg_match('/(https?:\\\\?\/\\\\?\/[A-Za-z0-9._~:%+\/-]+\.m3u8(?:\?[^"\'\s<>]*)?)/i', $html, $hm3)) {
+            $hlsMasterUrl = $this->unescapeJsonString($hm3[1]);
         }
         if ($hlsMasterUrl === null && preg_match('/<link[^>]+href=["\'](https?:[^"\']+\.m3u8[^"\']*)["\']/i', $html, $lm)) {
             $hlsMasterUrl = html_entity_decode($lm[1], ENT_QUOTES | ENT_HTML5);
@@ -1205,6 +1237,10 @@ class XhamsterMediaExtractor
     {
         $softBlock = $html !== '' ? $this->detectSoftBlock($html) : null;
         $title = $html !== '' ? $this->extractHtmlTitle($html) : null;
+        $initials = $html !== '' ? $this->extractJsonVariable($html, 'window.initials') : null;
+        $standaloneXp = $html !== '' ? $this->extractJsonVariable($html, 'xplayerSettings') : null;
+        $xp = is_array($initials['xplayerSettings'] ?? null) ? $initials['xplayerSettings'] : $standaloneXp;
+        $sources = $initials['videoModel']['sources'] ?? $xp['sources'] ?? $initials['sources'] ?? null;
 
         Log::warning('xHamster page fetch diagnostic', [
             'stage' => $stage,
@@ -1214,7 +1250,12 @@ class XhamsterMediaExtractor
             'body_len' => strlen($html),
             'title' => $title !== null ? mb_substr($title, 0, 120) : null,
             'has_initials' => $html !== '' && str_contains($html, 'window.initials'),
+            'initials_parsed' => is_array($initials),
             'has_xplayer' => $html !== '' && str_contains($html, 'xplayerSettings'),
+            'xplayer_parsed' => is_array($xp),
+            'sources_keys' => is_array($sources) ? array_keys($sources) : null,
+            'has_m3u8' => $html !== '' && stripos($html, '.m3u8') !== false,
+            'has_mp4' => $html !== '' && stripos($html, '.mp4') !== false,
             'soft_block' => $softBlock,
             'error' => $fetch['error'],
         ]);
@@ -1224,6 +1265,12 @@ class XhamsterMediaExtractor
 
     private function detectSoftBlock(string $html): ?string
     {
+        // Real video pages already contain window.initials or xplayerSettings —
+        // do not false-positive on hidden modal/footer "age verification" strings.
+        if (str_contains($html, 'window.initials') || str_contains($html, 'xplayerSettings')) {
+            return null;
+        }
+
         $lower = strtolower($html);
         $patterns = [
             'Cloudflare/bot challenge' => ['cf-challenge', 'just a moment...', 'attention required! | cloudflare', 'challenge-platform', 'turnstile'],

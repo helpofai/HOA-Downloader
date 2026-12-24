@@ -349,14 +349,27 @@ class XhamsterDownloaderTest extends TestCase
             ])
             .';</script></body></html>';
 
+        $hiddenGateHtml = '<html><head><title>Real Clip - xHamster</title></head><body>'
+            .'<div>age verification modal</div>'
+            .'<script>window.initials = {"videoModel":{"title":"Real Clip"}};</script>'
+            .'<script>xplayerSettings = {"sources":{"download":{"1080p":{"link":"https://cdn.example.net/dl_1080p.mp4"}}}};</script>'
+            .'</body></html>';
+
         Http::fake([
-            'https://relay.example.workers.dev' => function ($request) use ($relayHtml) {
+            'https://relay.example.workers.dev' => function ($request) use ($relayHtml, $hiddenGateHtml) {
                 $target = (string) ($request['url'] ?? '');
                 if (str_contains($target, 'xhBLOCKED1')) {
                     return Http::response([
                         'status' => 200,
                         'headers' => ['content-type' => 'text/html'],
                         'body' => '<html><title>Just a moment...</title><body>cf-challenge</body></html>',
+                    ], 200);
+                }
+                if (str_contains($target, 'xhREAL99')) {
+                    return Http::response([
+                        'status' => 200,
+                        'headers' => ['content-type' => 'text/html'],
+                        'body' => $hiddenGateHtml,
                     ], 200);
                 }
 
@@ -405,5 +418,13 @@ class XhamsterDownloaderTest extends TestCase
 
             return str_contains($target, 'xhamster46.desi') && str_contains($cookie, 'age_verified=1');
         });
+
+        // 4. Real video page containing hidden "age verification" modal + standalone xplayerSettings.sources.download
+        $realPage = $this->postJson('/api/xhamster/resolve', [
+            'url' => 'https://xhamster46.desi/videos/real-clip-xhREAL99',
+        ]);
+        $realPage->assertStatus(200)
+            ->assertJsonPath('data.metadata.title', 'Real Clip')
+            ->assertJsonPath('data.video_qualities.0.quality', '1080p');
     }
 }
