@@ -389,5 +389,21 @@ class XhamsterDownloaderTest extends TestCase
             ->assertJsonPath('success', false)
             ->assertJsonPath('error_code', 'upstream_blocked');
         $this->assertStringContainsString('Cloudflare/bot challenge', (string) $blocked->json('error'));
+
+        // 3. Numbered .desi mirror (xhamster46.desi) routes through relay with age_verified=1 cookie
+        $desi = $this->postJson('/api/xhamster/resolve', [
+            'url' => 'https://xhamster46.desi/videos/desi-clip-xhDESI46',
+        ]);
+        $desi->assertStatus(200)
+            ->assertJsonPath('data.metadata.title', 'Relay Clip');
+        Http::assertSent(static function ($req): bool {
+            if ($req->url() !== 'https://relay.example.workers.dev') {
+                return false;
+            }
+            $target = (string) ($req['url'] ?? '');
+            $cookie = (string) ($req['headers']['Cookie'] ?? '');
+
+            return str_contains($target, 'xhamster46.desi') && str_contains($cookie, 'age_verified=1');
+        });
     }
 }

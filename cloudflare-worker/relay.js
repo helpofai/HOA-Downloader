@@ -86,6 +86,8 @@ const XHAMSTER_HOST_SUFFIXES = [
     'xh.video',
 ];
 
+const XHAMSTER_MIRROR_REGEX = /^(?:[a-z0-9-]+\.)?xhamster\d*\.(?:com|desi|name|tv|pro)$/i;
+
 const XHAMSTER_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const XHAMSTER_REFERER = 'https://www.xhamster.com/';
 
@@ -98,7 +100,8 @@ function isAllowedTarget(rawUrl) {
     try {
         const parsed = new URL(rawUrl);
         if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
-        return hostMatchesSuffixes(parsed.hostname, ALLOWED_TARGET_SUFFIXES);
+        const host = parsed.hostname.toLowerCase();
+        return hostMatchesSuffixes(host, ALLOWED_TARGET_SUFFIXES) || XHAMSTER_MIRROR_REGEX.test(host);
     } catch {
         return false;
     }
@@ -106,8 +109,8 @@ function isAllowedTarget(rawUrl) {
 
 function isXhamsterUrl(rawUrl) {
     try {
-        const parsed = new URL(rawUrl);
-        return hostMatchesSuffixes(parsed.hostname, XHAMSTER_HOST_SUFFIXES);
+        const host = new URL(rawUrl).hostname.toLowerCase();
+        return hostMatchesSuffixes(host, XHAMSTER_HOST_SUFFIXES) || XHAMSTER_MIRROR_REGEX.test(host);
     } catch {
         return false;
     }

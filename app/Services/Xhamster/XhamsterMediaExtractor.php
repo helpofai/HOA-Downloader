@@ -110,6 +110,30 @@ class XhamsterMediaExtractor
             }
         }
 
+        // Strategy 4: Mirror /embed/<id> fallback (often bypasses 18+ watch-page interstitials)
+        if ($extracted['video_qualities'] === [] && ! empty($parsed['id']) && (bool) config('terabox.xhamster.enable_embed_fallback', true)) {
+            $mirrorEmbedHosts = ['https://xhamster.com', 'https://xhamster19.com', 'https://xhamster42.com'];
+            foreach ($mirrorEmbedHosts as $embedOrigin) {
+                $mirrorEmbedUrl = "{$embedOrigin}/embed/{$parsed['id']}";
+                if ($mirrorEmbedUrl === ($parsed['embed_url'] ?? null)) {
+                    continue;
+                }
+                $mEmbedFetch = $this->safeFetchPage($mirrorEmbedUrl, "{$embedOrigin}/");
+                $mEmbedResp = $mEmbedFetch['response'];
+                if ($mEmbedResp === null || ! $mEmbedResp->successful()) {
+                    continue;
+                }
+                $mEmbedHtml = $mEmbedResp->body();
+                $mEmbedParsed = $this->parseHtmlPayload($mEmbedHtml, $parsed);
+                if ($mEmbedParsed['video_qualities'] !== []) {
+                    $extracted = $this->mergePayloads($extracted, $mEmbedParsed);
+                    $strategy = 'xhamster_mirror_embed_fallback';
+                    break;
+                }
+                $lastSoftBlock = $this->logPageDiagnostic('mirror_embed', $mirrorEmbedUrl, $mEmbedFetch, $mEmbedHtml) ?? $lastSoftBlock;
+            }
+        }
+
         if ($html === '' && $extracted['video_qualities'] === []) {
             if ($lastError !== null) {
                 throw new TeraboxException("Unable to reach xHamster upstream ({$lastError}). Try enabling an HTTP proxy or switching mirror.", 502, null, 'upstream_unavailable');
@@ -1105,7 +1129,7 @@ class XhamsterMediaExtractor
             }
         }
 
-        return false;
+        return (bool) preg_match('/^(?:[a-z0-9-]+\.)?xhamster\d*\.(?:com|desi|name|tv|pro)$/i', $host);
     }
 
     /**
@@ -1248,9 +1272,15 @@ class XhamsterMediaExtractor
             'Sec-Fetch-Site' => 'same-origin',
             'Cache-Control' => 'no-cache',
         ];
+        $defaultCookie = 'age_verified=1; lang=en';
         $xhCookie = config('terabox.xhamster.cookie');
         if (is_string($xhCookie) && trim($xhCookie) !== '') {
-            $headers['Cookie'] = trim($xhCookie);
+            $custom = trim($xhCookie);
+            $headers['Cookie'] = stripos($custom, 'age_verified=') !== false
+                ? $custom
+                : $defaultCookie.'; '.$custom;
+        } else {
+            $headers['Cookie'] = $defaultCookie;
         }
 
         return $headers;
