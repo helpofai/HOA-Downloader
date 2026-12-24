@@ -379,6 +379,40 @@
             .sb-toggle { display: none; }
             .content { padding: 16px; }
         }
+
+        /* System Updater & Live Terminal */
+        .upd-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+        .upd-tab { background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); border-radius: 9px; padding: 7px 14px; font-size: 0.83rem; font-weight: 600; cursor: pointer; }
+        .upd-tab.active { background: rgba(59, 130, 246, 0.18); color: #bfdbfe; border-color: rgba(59, 130, 246, 0.55); }
+        .upd-pane { display: none; }
+        .upd-pane.active { display: block; }
+        .upd-check-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+        .upd-check-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; align-items: flex-start; gap: 9px; }
+        .upd-check-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; flex: 0 0 auto; background: var(--ok); }
+        .upd-check-dot.warn { background: var(--warn); }
+        .upd-check-dot.fail { background: var(--danger); }
+        .upd-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 12px 0; }
+        .upd-opt { display: flex; align-items: center; gap: 8px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 0.82rem; cursor: pointer; }
+        .upd-terminal-wrap { background: #050811; border: 1px solid #263659; border-radius: 12px; overflow: hidden; margin-top: 12px; }
+        .upd-term-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; background: #0d1527; border-bottom: 1px solid #202f4f; flex-wrap: wrap; }
+        .upd-term-dots { display: flex; align-items: center; gap: 6px; }
+        .upd-term-dots i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+        .upd-term-dots i:nth-child(1) { background: #ef4444; }
+        .upd-term-dots i:nth-child(2) { background: #f59e0b; }
+        .upd-term-dots i:nth-child(3) { background: #10b981; }
+        .upd-term-title { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; color: #94a3b8; margin-left: 8px; }
+        .upd-term-progress { height: 6px; background: #0f172a; width: 100%; overflow: hidden; }
+        .upd-term-progress > span { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #3b82f6, #22d3ee, #10b981); transition: width 0.2s ease; }
+        .upd-term-body { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.79rem; line-height: 1.55; padding: 12px 14px; min-height: 190px; max-height: 360px; overflow-y: auto; color: #cbd5e1; white-space: pre-wrap; word-break: break-word; }
+        .term-line { margin-bottom: 3px; }
+        .term-ts { color: #64748b; }
+        .term-step { color: #60a5fa; font-weight: 700; }
+        .term-ok { color: #34d399; font-weight: 600; }
+        .term-warn { color: #fbbf24; }
+        .term-error { color: #f87171; font-weight: 700; }
+        .term-info { color: #cbd5e1; }
+        .upd-release-box { background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 10px; padding: 12px 14px; margin: 12px 0; font-size: 0.84rem; }
+        .upd-release-box.idle { background: var(--surface-2); border-color: var(--border); color: var(--muted); }
     </style>
 </head>
 <body>
@@ -448,6 +482,15 @@
                         </span>
                         <span class="sb-badge {{ count($diagnosticsLog['entries']) > 0 ? 'warn' : 'ok' }}">
                             {{ count($diagnosticsLog['entries']) }}
+                        </span>
+                    </button>
+                    <button type="button" class="sb-link" data-section="updater">
+                        <span class="sb-link-left">
+                            <span class="sb-icon">&#128640;</span>
+                            <span class="sb-label">System Updater</span>
+                        </span>
+                        <span class="sb-badge {{ ($updater['migrations']['pending_count'] ?? 0) > 0 ? 'warn' : 'ok' }}">
+                            {{ ($updater['migrations']['pending_count'] ?? 0) > 0 ? $updater['migrations']['pending_count'].' DB' : 'v'.($updater['version']['version'] ?? '2.1.0') }}
                         </span>
                     </button>
                 </div>
@@ -593,6 +636,7 @@
                         <button type="button" class="btn-sm btn-ok" data-jump="apps">Review Apps ({{ $pendingAppsCount }})</button>
                         <button type="button" class="btn-sm btn-sec" data-jump="runtime">Settings &amp; Policies</button>
                         <button type="button" class="btn-sm btn-warn" data-jump="diagnostics">Diagnostics Logs ({{ count($diagnosticsLog['entries']) }})</button>
+                        <button type="button" class="btn-sm btn-ok" data-jump="updater">System Updater (v{{ $updater['version']['version'] ?? '2.1.0' }})</button>
                         <form method="POST" action="{{ route('admin.cookies.randomize') }}">
                             @csrf
                             <button type="submit" class="btn-warn btn-sm">Randomize Cookie Order</button>
@@ -1532,6 +1576,292 @@ curl -i {{ $relayUrlVal !== '' ? $relayUrlVal : 'https://terabox-cf-relay.your-n
             </section>
 
             {{-- SECTION: AUDIT LOG --}}
+            {{-- SECTION: SYSTEM UPDATER & SAFE ROLLBACK --}}
+            <section class="section-panel" data-section-panel="updater" data-title="System Updater, Safe Downgrade & DB Migrations">
+                <div class="stats">
+                    <div class="stat">
+                        <div class="stat-label">Installed Version</div>
+                        <div class="stat-val" id="updCurrentVersion">v{{ $updater['version']['version'] ?? '2.1.0' }}</div>
+                        <div class="stat-sub">Channel: {{ strtoupper($updater['settings']['channel'] ?? 'stable') }} &bull; {{ $updater['settings']['repo'] ?? 'helpofai/HOA-Downloader' }}</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-label">Hosting Compatibility</div>
+                        <div class="stat-val">{{ !empty($updater['preflight']['ready']) ? 'Ready' : 'Needs Fix' }}</div>
+                        <div class="stat-sub">Pure PHP updater (no SSH / git needed)</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-label">Database Migrations</div>
+                        <div class="stat-val" id="updMigStat">{{ $updater['migrations']['applied_count'] ?? 0 }} applied &bull; {{ $updater['migrations']['pending_count'] ?? 0 }} pending</div>
+                        <div class="stat-sub">Driver: {{ strtoupper($dbDriver) }} &bull; Batch #{{ $updater['migrations']['last_batch'] ?? 0 }}</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-label">Safety Backups</div>
+                        <div class="stat-val" id="updBackupCount">{{ count($updater['backups'] ?? []) }} snapshots</div>
+                        <div class="stat-sub">Protected: .env, DB, uploads, FFmpeg</div>
+                    </div>
+                </div>
+
+                {{-- LIVE TERMINAL CARD --}}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>Live Updater Terminal &amp; Progress</h2>
+                            <div class="sub">Real-time streaming console for upgrades, downgrades, backups, and database migrations — built for shared hosting.</div>
+                        </div>
+                        <div class="row-actions">
+                            <button type="button" class="btn-sm btn-ok" id="updManualBackupBtn">+ Backup Now</button>
+                            <button type="button" class="btn-sm btn-sec" id="updCopyTermBtn">Copy Log</button>
+                            <button type="button" class="btn-sm btn-sec" id="updDownloadTermBtn">Download .log</button>
+                            <button type="button" class="btn-sm btn-sec" id="updClearTermBtn">Clear</button>
+                        </div>
+                    </div>
+                    <div class="upd-terminal-wrap">
+                        <div class="upd-term-head">
+                            <div class="upd-term-dots">
+                                <i></i><i></i><i></i>
+                                <span class="upd-term-title" id="updTermStatus">hoa-updater@shared-host ~ idle</span>
+                            </div>
+                            <div style="font-size:0.76rem;color:#93c5fd;font-family:ui-monospace,monospace;">
+                                <span id="updTermPct">0%</span> &bull; <span id="updTermElapsed">0.0s</span>
+                            </div>
+                        </div>
+                        <div class="upd-term-progress"><span id="updTermBar"></span></div>
+                        <div class="upd-term-body" id="updTermBody"><div class="term-line"><span class="term-ts">[ready]</span> <span class="term-ok">Shared-hosting-safe updater initialized.</span> Pick an action below — live output will stream here.</div></div>
+                    </div>
+                </div>
+
+                {{-- BEGINNER TABS CARD --}}
+                <div class="card">
+                    <div class="upd-tabs" role="tablist">
+                        <button type="button" class="upd-tab active" data-upd-tab="github">1-Click GitHub Update</button>
+                        <button type="button" class="upd-tab" data-upd-tab="manual">Upload ZIP / URL</button>
+                        <button type="button" class="upd-tab" data-upd-tab="migrations">Database Migrations ({{ $updater['migrations']['pending_count'] ?? 0 }} pending)</button>
+                        <button type="button" class="upd-tab" data-upd-tab="settings">Settings &amp; Safety Guide</button>
+                    </div>
+
+                    {{-- TAB 1: GITHUB --}}
+                    <div class="upd-pane active" data-upd-pane="github">
+                        <div class="row-actions" style="justify-content:space-between;">
+                            <div>
+                                <strong>Check &amp; Upgrade from GitHub</strong>
+                                <div class="sub">Repo: <code>{{ $updater['settings']['repo'] ?? 'helpofai/HOA-Downloader' }}</code> &bull; Branch: <code>{{ $updater['settings']['branch'] ?? 'main' }}</code></div>
+                            </div>
+                            <div class="row-actions">
+                                <button type="button" class="btn-sm btn-sec" id="updCheckBtn">Check for Updates</button>
+                                <button type="button" class="btn-sm btn-ok" id="updApplyGithubBtn">Safe Upgrade Now</button>
+                            </div>
+                        </div>
+                        <div class="upd-release-box idle" id="updCheckResultBox">
+                            @if (!empty($updater['settings']['last_check_result']))
+                                @php $lc = $updater['settings']['last_check_result']; @endphp
+                                Last check: <strong>{{ $lc['checked_at'] ?? '' }}</strong> —
+                                @if (!empty($lc['remote_version']))
+                                    Latest release: <code>v{{ $lc['remote_version'] }}</code>
+                                @elseif (!empty($lc['latest_commit']['sha']))
+                                    Latest commit: <code>{{ $lc['latest_commit']['sha'] }}</code> ({{ $lc['latest_commit']['message'] ?? '' }})
+                                @endif
+                            @else
+                                Click <strong>Check for Updates</strong> to inspect the latest GitHub release/commit before upgrading.
+                            @endif
+                        </div>
+                        <div class="upd-opts">
+                            <label class="upd-opt"><input type="checkbox" id="ghBackupFiles" checked> Auto-backup replaced files</label>
+                            <label class="upd-opt"><input type="checkbox" id="ghBackupDb" checked> Auto-backup database first</label>
+                            <label class="upd-opt"><input type="checkbox" id="ghMigrate" checked> Run pending DB migrations</label>
+                            <label class="upd-opt"><input type="checkbox" id="ghClearCache" checked> Clear Laravel caches</label>
+                            <label class="upd-opt"><input type="checkbox" id="ghPreserveFfmpeg" checked> Keep public/vendor/ffmpeg/</label>
+                        </div>
+                    </div>
+
+                    {{-- TAB 2: UPLOAD ZIP / URL --}}
+                    <div class="upd-pane" data-upd-pane="manual">
+                        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;">
+                            <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
+                                <h3 style="margin:0 0 6px;font-size:0.95rem;">Upload Update Package (.zip)</h3>
+                                <div class="sub" style="margin-bottom:10px;">Upload a release ZIP downloaded from GitHub or your PC. Automatically blocks Zip Slip &amp; protects <code>.env</code> / DB / uploads.</div>
+                                <input type="file" id="updZipFile" accept=".zip" style="margin-bottom:10px;width:100%;">
+                                <button type="button" class="btn-sm btn-ok" id="updApplyUploadBtn">Validate &amp; Install ZIP Safely</button>
+                            </div>
+                            <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
+                                <h3 style="margin:0 0 6px;font-size:0.95rem;">Install from Direct HTTPS URL</h3>
+                                <div class="sub" style="margin-bottom:10px;">Paste any direct HTTPS <code>.zip</code> archive URL (supports private repo token from Settings).</div>
+                                <input type="url" id="updPackageUrl" placeholder="https://github.com/helpofai/HOA-Downloader/archive/refs/heads/main.zip" style="margin-bottom:10px;width:100%;">
+                                <button type="button" class="btn-sm btn-ok" id="updApplyUrlBtn">Download &amp; Install from URL</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- TAB 3: DATABASE MIGRATIONS & MAINTENANCE --}}
+                    <div class="upd-pane" data-upd-pane="migrations">
+                        <div class="row-actions" style="justify-content:space-between;margin-bottom:12px;">
+                            <div class="row-actions">
+                                <button type="button" class="btn-sm btn-ok" id="updRunMigBtn">Backup DB &amp; Run Pending Migrations</button>
+                                <button type="button" class="btn-sm btn-warn" id="updRollbackMigBtn">Rollback Last Batch</button>
+                            </div>
+                            <div class="row-actions">
+                                <button type="button" class="btn-sm btn-sec" data-upd-maint="preflight">Run Preflight</button>
+                                <button type="button" class="btn-sm btn-sec" data-upd-maint="clear_cache">Clear Cache</button>
+                                <button type="button" class="btn-sm btn-sec" data-upd-maint="optimize">Optimize</button>
+                                <button type="button" class="btn-sm btn-sec" data-upd-maint="storage_link">Storage Link</button>
+                            </div>
+                        </div>
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                <tr><th>Migration File</th><th style="width:120px;">Status</th><th style="width:90px;">Batch</th></tr>
+                                </thead>
+                                <tbody id="updMigTableBody">
+                                @forelse ($updater['migrations']['items'] ?? [] as $m)
+                                    <tr>
+                                        <td><code>{{ $m['name'] }}</code></td>
+                                        <td><span class="pill {{ $m['status'] === 'applied' ? 'ok' : 'warn' }}">{{ strtoupper($m['status']) }}</span></td>
+                                        <td class="sub">{{ $m['batch'] ?? '-' }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="3" class="sub">No migration files found.</td></tr>
+                                @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    {{-- TAB 4: SETTINGS & BEGINNER GUIDE --}}
+                    <div class="upd-pane" data-upd-pane="settings">
+                        <form method="POST" action="{{ route('admin.updater.settings') }}">
+                            @csrf
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+                                <div>
+                                    <label class="sub">GitHub Repository (owner/repo)</label>
+                                    <input type="text" name="repo" value="{{ $updater['settings']['repo'] ?? 'helpofai/HOA-Downloader' }}" required style="width:100%;">
+                                </div>
+                                <div>
+                                    <label class="sub">Branch</label>
+                                    <input type="text" name="branch" value="{{ $updater['settings']['branch'] ?? 'main' }}" required style="width:100%;">
+                                </div>
+                                <div>
+                                    <label class="sub">Release Channel</label>
+                                    <select name="channel" style="width:100%;">
+                                        <option value="stable" {{ ($updater['settings']['channel'] ?? 'stable') === 'stable' ? 'selected' : '' }}>Stable</option>
+                                        <option value="beta" {{ ($updater['settings']['channel'] ?? '') === 'beta' ? 'selected' : '' }}>Beta</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="sub">Backups to Keep</label>
+                                    <input type="number" name="keep_backups" min="2" max="30" value="{{ $updater['settings']['keep_backups'] ?? 10 }}" required style="width:100%;">
+                                </div>
+                            </div>
+                            <div style="margin-top:10px;">
+                                <label class="sub">Optional GitHub Token (only for private repos — stored masked)</label>
+                                <input type="password" name="github_token" placeholder="{{ !empty($updater['settings']['has_github_token']) ? 'Token saved (leave blank to keep)' : 'ghp_...' }}" style="width:100%;max-width:460px;">
+                                @if (!empty($updater['settings']['has_github_token']))
+                                    <label class="sub" style="margin-left:8px;"><input type="checkbox" name="clear_github_token" value="1"> Clear saved token</label>
+                                @endif
+                            </div>
+                            <div class="upd-opts">
+                                <label class="upd-opt"><input type="checkbox" name="auto_backup_files" value="1" {{ !empty($updater['settings']['auto_backup_files']) ? 'checked' : '' }}> Default: backup files</label>
+                                <label class="upd-opt"><input type="checkbox" name="auto_backup_db" value="1" {{ !empty($updater['settings']['auto_backup_db']) ? 'checked' : '' }}> Default: backup database</label>
+                                <label class="upd-opt"><input type="checkbox" name="auto_migrate" value="1" {{ !empty($updater['settings']['auto_migrate']) ? 'checked' : '' }}> Default: run migrations</label>
+                                <label class="upd-opt"><input type="checkbox" name="auto_clear_cache" value="1" {{ !empty($updater['settings']['auto_clear_cache']) ? 'checked' : '' }}> Default: clear caches</label>
+                                <label class="upd-opt"><input type="checkbox" name="preserve_ffmpeg_wasm" value="1" {{ !empty($updater['settings']['preserve_ffmpeg_wasm']) ? 'checked' : '' }}> Default: preserve FFmpeg WASM</label>
+                            </div>
+                            <button type="submit" class="btn-sm btn-ok">Save Updater Settings</button>
+                        </form>
+                        <div class="upd-release-box idle" style="margin-top:14px;">
+                            <strong>Beginner Safety Guarantee:</strong> Every upgrade and downgrade runs 100% in pure PHP (works on cPanel/LiteSpeed shared hosting without SSH, <code>git</code>, or <code>proc_open</code>). The updater <strong>never</strong> overwrites <code>.env</code>, <code>storage/</code>, <code>database/*.sqlite*</code>, <code>public/uploads/</code>, or <code>public/vendor/ffmpeg/</code>, automatically creates a rollback snapshot before touching files, and saves a second safety snapshot before downgrading.
+                        </div>
+                    </div>
+                </div>
+
+                {{-- HOSTING PREFLIGHT CHECKS --}}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>Shared Hosting Compatibility Preflight</h2>
+                            <div class="sub">Memory: <code>{{ $updater['preflight']['environment']['memory_limit'] ?? '?' }}</code> &bull; Max exec: <code>{{ $updater['preflight']['environment']['max_execution_time'] ?? '?' }}s</code> &bull; Upload max: <code>{{ $updater['preflight']['environment']['upload_max_filesize'] ?? '?' }}</code></div>
+                        </div>
+                        <button type="button" class="btn-sm btn-sec" data-upd-maint="preflight">Re-check Environment</button>
+                    </div>
+                    <div class="upd-check-grid">
+                        @foreach ($updater['preflight']['checks'] ?? [] as $check)
+                            <div class="upd-check-card">
+                                <span class="upd-check-dot {{ $check['status'] }}"></span>
+                                <div>
+                                    <div style="font-size:0.84rem;font-weight:700;">{{ $check['label'] }}</div>
+                                    <div class="sub">{{ $check['detail'] }}</div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+
+                {{-- SAFE DOWNGRADE / BACKUP VAULT --}}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>Safe Downgrade &amp; Backup Vault</h2>
+                            <div class="sub">One-click rollback to any previous snapshot. Restoring automatically saves a safety copy of your current state first.</div>
+                        </div>
+                        <button type="button" class="btn-sm btn-sec" id="updRefreshVaultBtn">Refresh List</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                            <tr><th>Backup ID</th><th>Version</th><th>Reason</th><th>Contents</th><th>Size</th><th>Actions</th></tr>
+                            </thead>
+                            <tbody id="updBackupsBody">
+                            @forelse ($updater['backups'] ?? [] as $bk)
+                                <tr>
+                                    <td><code>{{ $bk['id'] }}</code><div class="sub">{{ $bk['created_at'] ?? '' }}</div></td>
+                                    <td><span class="pill ok">v{{ $bk['version'] ?? '?' }}</span></td>
+                                    <td class="sub">{{ $bk['reason'] ?? 'manual' }}</td>
+                                    <td class="sub">{{ $bk['file_count'] ?? 0 }} files{{ !empty($bk['has_db_backup']) ? ' + DB' : '' }}</td>
+                                    <td class="sub">{{ number_format(($bk['total_bytes'] ?? 0) / 1024, 1) }} KB</td>
+                                    <td>
+                                        <div class="row-actions">
+                                            <button type="button" class="btn-sm btn-warn" data-upd-rollback="{{ $bk['id'] }}" data-has-db="{{ !empty($bk['has_db_backup']) ? '1' : '0' }}">Rollback</button>
+                                            <a href="{{ route('admin.updater.backups.download', $bk['id']) }}" class="btn-sm btn-sec" style="text-decoration:none;">ZIP</a>
+                                            <button type="button" class="btn-sm btn-danger" data-upd-delete="{{ $bk['id'] }}">Delete</button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="6" class="sub">No backups yet. Click <strong>+ Backup Now</strong> to create your first snapshot.</td></tr>
+                            @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                {{-- HISTORY --}}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2>Updater History (Latest 50 Events)</h2>
+                            <div class="sub">Persistent log stored in <code>storage/app/updater/history.json</code>.</div>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                            <tr><th style="width:170px;">Timestamp</th><th style="width:130px;">Action</th><th style="width:80px;">Status</th><th>Details</th></tr>
+                            </thead>
+                            <tbody id="updHistoryBody">
+                            @forelse ($updater['history'] ?? [] as $h)
+                                <tr>
+                                    <td class="sub">{{ $h['timestamp'] ?? '' }}</td>
+                                    <td><code>{{ $h['action'] ?? '' }}</code></td>
+                                    <td><span class="pill {{ ($h['status'] ?? '') === 'ok' ? 'ok' : 'err' }}">{{ strtoupper($h['status'] ?? 'INFO') }}</span></td>
+                                    <td class="sub">{{ $h['message'] ?? '' }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="4" class="sub">No updater events recorded yet.</td></tr>
+                            @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
             {{-- SECTION: DIAGNOSTICS LOGS --}}
             <section class="section-panel" data-section-panel="diagnostics" data-title="Diagnostics & Upstream Error Logs">
                 <div class="card">
@@ -1715,6 +2045,323 @@ curl -i {{ $relayUrlVal !== '' ? $relayUrlVal : 'https://terabox-cf-relay.your-n
     if (document.querySelector(`.section-panel[data-section-panel="${initial}"]`)) {
         activateSection(initial);
     }
+
+    // =========================================================================
+    // System Updater: Live NDJSON Terminal, Check, Upgrade, Migrate & Rollback
+    // =========================================================================
+    const csrfToken = @json(csrf_token());
+    const updRoutes = {
+        status: @json(route('admin.updater.status')),
+        check: @json(route('admin.updater.check')),
+        backup: @json(route('admin.updater.backup')),
+        applyGithub: @json(route('admin.updater.apply.github')),
+        applyUrl: @json(route('admin.updater.apply.url')),
+        applyUpload: @json(route('admin.updater.apply.upload')),
+        migRun: @json(route('admin.updater.migrations.run')),
+        migRollback: @json(route('admin.updater.migrations.rollback')),
+        rollbackBase: @json(url('/admin/updater/rollback')),
+        deleteBase: @json(url('/admin/updater/backups')),
+        downloadBase: @json(url('/admin/updater/backups')),
+        maintBase: @json(url('/admin/updater/maintenance')),
+    };
+
+    const termBody = document.getElementById('updTermBody');
+    const termStatus = document.getElementById('updTermStatus');
+    const termPct = document.getElementById('updTermPct');
+    const termBar = document.getElementById('updTermBar');
+    const termElapsed = document.getElementById('updTermElapsed');
+    let termRunning = false;
+    let termTimer = null;
+    let termLines = [];
+
+    function termEscape(s) {
+        return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function appendTermLine(level, msg, ts) {
+        if (!termBody) return;
+        const stamp = ts || new Date().toTimeString().slice(0, 8);
+        const cls = ['step', 'ok', 'warn', 'error', 'info'].includes(level) ? 'term-' + level : 'term-info';
+        const tag = level === 'done' ? 'DONE' : String(level || 'info').toUpperCase();
+        const div = document.createElement('div');
+        div.className = 'term-line';
+        div.innerHTML = `<span class="term-ts">[${termEscape(stamp)}]</span> <span class="${cls}">[${termEscape(tag)}] ${termEscape(msg)}</span>`;
+        termBody.appendChild(div);
+        termBody.scrollTop = termBody.scrollHeight;
+        termLines.push(`[${stamp}] [${tag}] ${msg}`);
+    }
+    function setTermProgress(pct, statusText) {
+        const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+        if (termPct) termPct.textContent = `${Math.round(clamped)}%`;
+        if (termBar) termBar.style.width = `${clamped}%`;
+        if (statusText && termStatus) termStatus.textContent = statusText;
+    }
+
+    async function runUpdaterStream(label, url, options = {}) {
+        if (termRunning) {
+            appendTermLine('warn', 'Another updater task is currently running. Please wait.');
+            return null;
+        }
+        termRunning = true;
+        const start = performance.now();
+        setTermProgress(2, `hoa-updater@shared-host ~ ${label}`);
+        appendTermLine('step', `$ ${label}`);
+        clearInterval(termTimer);
+        termTimer = setInterval(() => {
+            if (termElapsed) termElapsed.textContent = `${((performance.now() - start) / 1000).toFixed(1)}s`;
+        }, 200);
+
+        let finalPayload = null;
+        try {
+            const headers = { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/x-ndjson, application/json', ...(options.headers || {}) };
+            const res = await fetch(url, { method: 'POST', headers, body: options.body });
+            if (!res.ok) {
+                let errText = `HTTP ${res.status}`;
+                try {
+                    const j = await res.json();
+                    errText = j.error || j.message || errText;
+                } catch {}
+                throw new Error(errText);
+            }
+            if (res.body && typeof res.body.getReader === 'function') {
+                const reader = res.body.getReader();
+                const decoder = new TextDecoder();
+                let buf = '';
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    buf += decoder.decode(value, { stream: true });
+                    const parts = buf.split('\n');
+                    buf = parts.pop() || '';
+                    for (const raw of parts) {
+                        const trimmed = raw.trim();
+                        if (!trimmed) continue;
+                        try {
+                            const ev = JSON.parse(trimmed);
+                            appendTermLine(ev.level || 'info', ev.msg || '', ev.ts);
+                            if (typeof ev.pct === 'number') setTermProgress(ev.pct);
+                            if (ev.done) finalPayload = ev;
+                        } catch {
+                            appendTermLine('info', trimmed);
+                        }
+                    }
+                }
+                if (buf.trim()) {
+                    try {
+                        const ev = JSON.parse(buf.trim());
+                        appendTermLine(ev.level || 'info', ev.msg || '', ev.ts);
+                        if (ev.done) finalPayload = ev;
+                    } catch {}
+                }
+            }
+            setTermProgress(100, finalPayload && finalPayload.ok === false ? 'hoa-updater@shared-host ~ failed' : 'hoa-updater@shared-host ~ done');
+            await refreshUpdaterStatus();
+            return finalPayload;
+        } catch (err) {
+            appendTermLine('error', err?.message || 'Request failed');
+            setTermProgress(100, 'hoa-updater@shared-host ~ error');
+            return { ok: false, msg: err?.message };
+        } finally {
+            clearInterval(termTimer);
+            if (termElapsed) termElapsed.textContent = `${((performance.now() - start) / 1000).toFixed(1)}s`;
+            termRunning = false;
+        }
+    }
+
+    async function refreshUpdaterStatus() {
+        try {
+            const res = await fetch(updRoutes.status, { headers: { 'Accept': 'application/json' } });
+            if (!res.ok) return;
+            const d = await res.json();
+            if (!d.ok) return;
+            const vEl = document.getElementById('updCurrentVersion');
+            if (vEl && d.version?.version) vEl.textContent = `v${d.version.version}`;
+            const mEl = document.getElementById('updMigStat');
+            if (mEl && d.migrations) mEl.textContent = `${d.migrations.applied_count} applied • ${d.migrations.pending_count} pending`;
+            const bEl = document.getElementById('updBackupCount');
+            if (bEl && Array.isArray(d.backups)) bEl.textContent = `${d.backups.length} snapshots`;
+
+            const migBody = document.getElementById('updMigTableBody');
+            if (migBody && Array.isArray(d.migrations?.items)) {
+                migBody.innerHTML = d.migrations.items.length ? d.migrations.items.map((m) =>
+                    `<tr><td><code>${termEscape(m.name)}</code></td><td><span class="pill ${m.status === 'applied' ? 'ok' : 'warn'}">${m.status.toUpperCase()}</span></td><td class="sub">${m.batch ?? '-'}</td></tr>`
+                ).join('') : '<tr><td colspan="3" class="sub">No migration files found.</td></tr>';
+            }
+
+            const bkBody = document.getElementById('updBackupsBody');
+            if (bkBody && Array.isArray(d.backups)) {
+                bkBody.innerHTML = d.backups.length ? d.backups.map((bk) =>
+                    `<tr><td><code>${termEscape(bk.id)}</code><div class="sub">${termEscape(bk.created_at || '')}</div></td>` +
+                    `<td><span class="pill ok">v${termEscape(bk.version || '?')}</span></td>` +
+                    `<td class="sub">${termEscape(bk.reason || 'manual')}</td>` +
+                    `<td class="sub">${bk.file_count || 0} files${bk.has_db_backup ? ' + DB' : ''}</td>` +
+                    `<td class="sub">${((bk.total_bytes || 0) / 1024).toFixed(1)} KB</td>` +
+                    `<td><div class="row-actions">` +
+                    `<button type="button" class="btn-sm btn-warn" data-upd-rollback="${termEscape(bk.id)}" data-has-db="${bk.has_db_backup ? '1' : '0'}">Rollback</button>` +
+                    `<a href="${updRoutes.downloadBase}/${encodeURIComponent(bk.id)}/download" class="btn-sm btn-sec" style="text-decoration:none;">ZIP</a>` +
+                    `<button type="button" class="btn-sm btn-danger" data-upd-delete="${termEscape(bk.id)}">Delete</button>` +
+                    `</div></td></tr>`
+                ).join('') : '<tr><td colspan="6" class="sub">No backups yet.</td></tr>';
+                bindVaultActions();
+            }
+
+            const histBody = document.getElementById('updHistoryBody');
+            if (histBody && Array.isArray(d.history)) {
+                histBody.innerHTML = d.history.length ? d.history.map((h) =>
+                    `<tr><td class="sub">${termEscape(h.timestamp || '')}</td><td><code>${termEscape(h.action || '')}</code></td>` +
+                    `<td><span class="pill ${h.status === 'ok' ? 'ok' : 'err'}">${termEscape(String(h.status || '').toUpperCase())}</span></td>` +
+                    `<td class="sub">${termEscape(h.message || '')}</td></tr>`
+                ).join('') : '<tr><td colspan="4" class="sub">No updater events recorded yet.</td></tr>';
+            }
+        } catch {}
+    }
+
+    function readGithubOptsForm() {
+        const fd = new FormData();
+        if (document.getElementById('ghBackupFiles')?.checked) fd.append('backup_files', '1');
+        if (document.getElementById('ghBackupDb')?.checked) fd.append('backup_db', '1');
+        if (document.getElementById('ghMigrate')?.checked) fd.append('run_migrations', '1');
+        if (document.getElementById('ghClearCache')?.checked) fd.append('clear_cache', '1');
+        if (document.getElementById('ghPreserveFfmpeg')?.checked) fd.append('preserve_ffmpeg', '1');
+        return fd;
+    }
+
+    function bindVaultActions() {
+        document.querySelectorAll('[data-upd-rollback]').forEach((btn) => {
+            btn.onclick = () => {
+                const id = btn.dataset.updRollback;
+                const hasDb = btn.dataset.hasDb === '1';
+                if (!confirm(`Safely downgrade/rollback to ${id}? A safety copy of your current state will be saved first.`)) return;
+                const restoreDb = hasDb && confirm('Also restore the DATABASE from this snapshot? (Cancel = restore code files only)');
+                const fd = new FormData();
+                if (restoreDb) fd.append('restore_db', '1');
+                runUpdaterStream(`rollback ${id}${restoreDb ? ' --with-db' : ''}`, `${updRoutes.rollbackBase}/${encodeURIComponent(id)}`, { body: fd });
+            };
+        });
+        document.querySelectorAll('[data-upd-delete]').forEach((btn) => {
+            btn.onclick = async () => {
+                const id = btn.dataset.updDelete;
+                if (!confirm(`Permanently delete backup ${id}?`)) return;
+                const res = await fetch(`${updRoutes.deleteBase}/${encodeURIComponent(id)}`, {
+                    method: 'DELETE',
+                    headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+                });
+                const j = await res.json().catch(() => ({}));
+                appendTermLine(res.ok ? 'ok' : 'error', j.message || `Delete HTTP ${res.status}`);
+                await refreshUpdaterStatus();
+            };
+        });
+    }
+    bindVaultActions();
+
+    // Tabs
+    document.querySelectorAll('.upd-tab[data-upd-tab]').forEach((tab) => {
+        tab.addEventListener('click', () => {
+            const target = tab.dataset.updTab;
+            document.querySelectorAll('.upd-tab').forEach((t) => t.classList.toggle('active', t === tab));
+            document.querySelectorAll('.upd-pane').forEach((p) => p.classList.toggle('active', p.dataset.updPane === target));
+        });
+    });
+
+    // Terminal controls
+    document.getElementById('updClearTermBtn')?.addEventListener('click', () => {
+        if (termBody) termBody.innerHTML = '';
+        termLines = [];
+        setTermProgress(0, 'hoa-updater@shared-host ~ idle');
+    });
+    document.getElementById('updCopyTermBtn')?.addEventListener('click', () => {
+        navigator.clipboard?.writeText(termLines.join('\n')).then(() => appendTermLine('ok', 'Log copied to clipboard.'));
+    });
+    document.getElementById('updDownloadTermBtn')?.addEventListener('click', () => {
+        const blob = new Blob([termLines.join('\n') + '\n'], { type: 'text/plain' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `hoa-updater-${Date.now()}.log`;
+        a.click();
+    });
+
+    document.getElementById('updManualBackupBtn')?.addEventListener('click', () => {
+        const fd = new FormData();
+        fd.append('include_db', '1');
+        runUpdaterStream('backup --with-db', updRoutes.backup, { body: fd });
+    });
+    document.getElementById('updRefreshVaultBtn')?.addEventListener('click', () => refreshUpdaterStatus());
+
+    document.getElementById('updCheckBtn')?.addEventListener('click', async () => {
+        const box = document.getElementById('updCheckResultBox');
+        appendTermLine('step', '$ check-updates --github');
+        setTermProgress(30, 'hoa-updater@shared-host ~ checking github');
+        try {
+            const res = await fetch(updRoutes.check, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+            });
+            const d = await res.json();
+            if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`);
+            if (box) {
+                box.className = 'upd-release-box';
+                const head = d.remote_version
+                    ? `Latest Release: <strong>v${termEscape(d.remote_version)}</strong> (installed: v${termEscape(d.current_version)})`
+                    : `Latest Commit: <strong>${termEscape(d.latest_commit?.sha || '')}</strong> — ${termEscape(d.latest_commit?.message || '')}`;
+                box.innerHTML = `${head}<div class="sub" style="margin-top:4px;">${termEscape(d.notes || '')}</div>`;
+            }
+            appendTermLine('ok', d.remote_version ? `GitHub check OK: latest v${d.remote_version}` : `GitHub check OK: commit ${d.latest_commit?.sha || ''}`);
+            setTermProgress(100, 'hoa-updater@shared-host ~ check done');
+        } catch (err) {
+            appendTermLine('error', err?.message || 'GitHub check failed');
+            if (box) {
+                box.className = 'upd-release-box idle';
+                box.textContent = err?.message || 'GitHub check failed';
+            }
+            setTermProgress(100, 'hoa-updater@shared-host ~ check failed');
+        }
+    });
+
+    document.getElementById('updApplyGithubBtn')?.addEventListener('click', () => {
+        if (!confirm('Start Safe Upgrade from GitHub? A safety backup will be created automatically first.')) return;
+        runUpdaterStream('upgrade --source=github --safe', updRoutes.applyGithub, { body: readGithubOptsForm() });
+    });
+
+    document.getElementById('updApplyUploadBtn')?.addEventListener('click', () => {
+        const input = document.getElementById('updZipFile');
+        const file = input?.files?.[0];
+        if (!file) {
+            appendTermLine('warn', 'Please select a .zip update package first.');
+            return;
+        }
+        const fd = readGithubOptsForm();
+        fd.append('package', file);
+        runUpdaterStream(`upgrade --source=upload ${file.name}`, updRoutes.applyUpload, { body: fd });
+    });
+
+    document.getElementById('updApplyUrlBtn')?.addEventListener('click', () => {
+        const url = document.getElementById('updPackageUrl')?.value?.trim();
+        if (!url) {
+            appendTermLine('warn', 'Please enter an HTTPS .zip update URL.');
+            return;
+        }
+        const fd = readGithubOptsForm();
+        fd.append('package_url', url);
+        runUpdaterStream(`upgrade --source=url`, updRoutes.applyUrl, { body: fd });
+    });
+
+    document.getElementById('updRunMigBtn')?.addEventListener('click', () => {
+        if (!confirm('Backup database and run all pending migrations?')) return;
+        const fd = new FormData();
+        fd.append('backup_db', '1');
+        runUpdaterStream('migrate --backup --force', updRoutes.migRun, { body: fd });
+    });
+
+    document.getElementById('updRollbackMigBtn')?.addEventListener('click', () => {
+        if (!confirm('Backup database and roll back the LAST migration batch?')) return;
+        runUpdaterStream('migrate:rollback --step=1 --backup', updRoutes.migRollback);
+    });
+
+    document.querySelectorAll('[data-upd-maint]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const action = btn.dataset.updMaint;
+            runUpdaterStream(`maintenance:${action}`, `${updRoutes.maintBase}/${encodeURIComponent(action)}`);
+        });
+    });
 })();
 </script>
 </body>

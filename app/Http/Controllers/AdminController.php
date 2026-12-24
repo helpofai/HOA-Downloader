@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\CookiePoolService;
 use App\Services\FfmpegService;
 use App\Services\SettingsService;
+use App\Services\SystemUpdaterService;
 use App\Services\TeraboxService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -191,6 +192,18 @@ class AdminController extends Controller
             'mirrorOrigins' => $this->settings->getMirrorOrigins(),
             'ffmpegStatus' => app(FfmpegService::class)->status(),
             'diagnosticsLog' => $this->readDiagnosticsLog(),
+            'updater' => (static function (): array {
+                $svc = app(SystemUpdaterService::class);
+
+                return [
+                    'version' => $svc->currentVersion(),
+                    'settings' => $svc->getPublicSettings(),
+                    'preflight' => $svc->preflight(),
+                    'migrations' => $svc->migrationStatus(),
+                    'backups' => $svc->listBackups(),
+                    'history' => $svc->getHistory(),
+                ];
+            })(),
         ]);
     }
 

@@ -492,6 +492,18 @@ class MultiPlatformMediaTest extends TestCase
         $this->assertTrue((bool) $mkv['available']);
 
         $this->get('/api/media/transcode?token=invalid')->assertStatus(403);
-        $this->get('/')->assertStatus(200)->assertSee('startManagedTranscodeDownload(');
+        $this->get('/')->assertStatus(200)
+            ->assertSee('startManagedTranscodeDownload(')
+            ->assertSee('id="dlBgPill"', false)
+            ->assertSee('dlm-ffmpeg-box')
+            ->assertSee('beforeunload')
+            ->assertSee('ffmpegBaseCandidates');
+
+        $htaccess = (string) file_get_contents(base_path('.htaccess'));
+        $allowPos = strpos($htaccess, 'RewriteRule ^vendor/(ffmpeg|hls)/');
+        $blockPos = strpos($htaccess, 'RewriteRule ^(app|bootstrap|config|database|resources|routes|storage|tests|vendor)/');
+        $this->assertNotFalse($allowPos);
+        $this->assertNotFalse($blockPos);
+        $this->assertLessThan($blockPos, $allowPos);
     }
 }

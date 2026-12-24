@@ -1,0 +1,9 @@
+{
+    "version": "2.1.0",
+    "channel": "stable",
+    "released_at": "2026-12-24",
+    "repo": "helpofai/HOA-Downloader",
+    "branch": "main",
+    "min_php": "8.3",
+    "notes": "Self-hosted multi-platform downloader with shared-hosting-safe updater, live terminal UI, automatic backups, and safe rollback."
+}
