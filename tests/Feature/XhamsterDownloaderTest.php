@@ -331,4 +331,63 @@ class XhamsterDownloaderTest extends TestCase
             ->assertJsonPath('success', false)
             ->assertJsonPath('error_code', 'upstream_unavailable');
     }
+
+    public function test_xhamster_routes_through_cloudflare_relay_and_detects_soft_blocks(): void
+    {
+        config()->set('terabox.use_cloudflare_relay', true);
+        config()->set('terabox.cloudflare_relay_url', 'https://relay.example.workers.dev');
+        config()->set('terabox.cloudflare_relay_secret', 'xh-relay-secret-123');
+
+        $relayHtml = '<html><head><title>Relay Clip - xHamster</title></head><body>'
+            .'<script>window.initials = '
+            .json_encode([
+                'videoModel' => [
+                    'idHashSlug' => 'xhRELAY1',
+                    'title' => 'Relay Clip',
+                    'sources' => ['mp4' => ['720p' => 'https://cdn.example.net/relay_720p.mp4']],
+                ],
+            ])
+            .';</script></body></html>';
+
+        Http::fake([
+            'https://relay.example.workers.dev' => function ($request) use ($relayHtml) {
+                $target = (string) ($request['url'] ?? '');
+                if (str_contains($target, 'xhBLOCKED1')) {
+                    return Http::response([
+                        'status' => 200,
+                        'headers' => ['content-type' => 'text/html'],
+                        'body' => '<html><title>Just a moment...</title><body>cf-challenge</body></html>',
+                    ], 200);
+                }
+
+                return Http::response([
+                    'status' => 200,
+                    'headers' => ['content-type' => 'text/html'],
+                    'body' => $relayHtml,
+                ], 200);
+            },
+            '*' => Http::response('Direct should not be hit', 500),
+        ]);
+
+        // 1. Relay returns real video page -> resolves cleanly
+        $ok = $this->postJson('/api/xhamster/resolve', [
+            'url' => 'https://xhamster19.com/videos/relay-clip-xhRELAY1',
+        ]);
+        $ok->assertStatus(200)
+            ->assertJsonPath('data.metadata.title', 'Relay Clip')
+            ->assertJsonPath('data.video_qualities.0.quality', '720p');
+
+        Http::assertSent(static fn ($req): bool => $req->url() === 'https://relay.example.workers.dev'
+            && $req->hasHeader('X-Relay-Secret', 'xh-relay-secret-123')
+            && str_contains((string) ($req['url'] ?? ''), 'xhRELAY1'));
+
+        // 2. HTTP 200 Cloudflare/bot challenge returns clear 502 upstream_blocked
+        $blocked = $this->postJson('/api/xhamster/resolve', [
+            'url' => 'https://xhamster19.com/videos/blocked-clip-xhBLOCKED1',
+        ]);
+        $blocked->assertStatus(502)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('error_code', 'upstream_blocked');
+        $this->assertStringContainsString('Cloudflare/bot challenge', (string) $blocked->json('error'));
+    }
 }

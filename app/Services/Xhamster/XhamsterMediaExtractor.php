@@ -5,12 +5,14 @@ namespace App\Services\Xhamster;
 use App\Exceptions\TeraboxException;
 use App\Services\FfmpegService;
 use Composer\CaBundle\CaBundle;
+use GuzzleHttp\Psr7\Response as Psr7Response;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -51,6 +53,7 @@ class XhamsterMediaExtractor
         $strategy = 'xhamster_initials_json';
         $lastStatus = 0;
         $lastError = null;
+        $lastSoftBlock = null;
 
         $primaryFetch = $this->safeFetchPage($parsed['canonical_url']);
         $resp = $primaryFetch['response'];
@@ -59,19 +62,27 @@ class XhamsterMediaExtractor
         $html = ($resp !== null && $resp->successful()) ? $resp->body() : '';
         $extracted = $html !== '' ? $this->parseHtmlPayload($html, $parsed) : $this->emptyPayload($parsed);
 
+        if ($extracted['video_qualities'] === []) {
+            $lastSoftBlock = $this->logPageDiagnostic('primary', $parsed['canonical_url'], $primaryFetch, $html);
+        }
+
         // Strategy 2: Embed player page fallback (/embed/<id>)
         if ($extracted['video_qualities'] === [] && $parsed['embed_url'] !== null && (bool) config('terabox.xhamster.enable_embed_fallback', true)) {
             $embedFetch = $this->safeFetchPage($parsed['embed_url'], $parsed['canonical_url']);
             $embedResp = $embedFetch['response'];
             if ($embedResp !== null && $embedResp->successful()) {
-                $embedParsed = $this->parseHtmlPayload($embedResp->body(), $parsed);
+                $embedHtml = $embedResp->body();
+                $embedParsed = $this->parseHtmlPayload($embedHtml, $parsed);
                 if ($embedParsed['video_qualities'] !== []) {
                     $extracted = $this->mergePayloads($extracted, $embedParsed);
                     $strategy = 'xhamster_embed_fallback';
+                } else {
+                    $lastSoftBlock = $this->logPageDiagnostic('embed', $parsed['embed_url'], $embedFetch, $embedHtml) ?? $lastSoftBlock;
                 }
             } elseif ($embedFetch['status'] > 0 || $embedFetch['error'] !== null) {
                 $lastStatus = $embedFetch['status'] ?: $lastStatus;
                 $lastError = $embedFetch['error'] ?? $lastError;
+                $this->logPageDiagnostic('embed', $parsed['embed_url'], $embedFetch, '');
             }
         }
 
@@ -83,16 +94,19 @@ class XhamsterMediaExtractor
                 if ($mirrorResp === null || ! $mirrorResp->successful()) {
                     $lastStatus = $mirrorFetch['status'] ?: $lastStatus;
                     $lastError = $mirrorFetch['error'] ?? $lastError;
+                    $this->logPageDiagnostic('mirror', $mirrorUrl, $mirrorFetch, '');
 
                     continue;
                 }
-                $mirrorParsed = $this->parseHtmlPayload($mirrorResp->body(), $parsed);
+                $mirrorHtml = $mirrorResp->body();
+                $mirrorParsed = $this->parseHtmlPayload($mirrorHtml, $parsed);
                 if ($mirrorParsed['video_qualities'] !== []) {
                     $extracted = $this->mergePayloads($extracted, $mirrorParsed);
                     $extracted['canonical_url'] = $mirrorUrl;
                     $strategy = 'xhamster_mirror_fallback';
                     break;
                 }
+                $lastSoftBlock = $this->logPageDiagnostic('mirror', $mirrorUrl, $mirrorFetch, $mirrorHtml) ?? $lastSoftBlock;
             }
         }
 
@@ -103,6 +117,15 @@ class XhamsterMediaExtractor
             if ($lastStatus > 0) {
                 throw new TeraboxException("Unable to fetch xHamster page (HTTP {$lastStatus}).", 502, null, 'upstream_unavailable');
             }
+        }
+
+        if ($extracted['video_qualities'] === [] && $lastSoftBlock !== null) {
+            throw new TeraboxException(
+                "xHamster blocked this request ({$lastSoftBlock}). Enable Cloudflare Worker relay, set an HTTP proxy, or add a valid xHamster cookie in Admin.",
+                502,
+                null,
+                'upstream_blocked'
+            );
         }
 
         // Hybrid HLS master playlist expansion if adaptive M3U8 is exposed
@@ -1010,14 +1033,25 @@ class XhamsterMediaExtractor
     }
 
     /**
-     * Execute an HTTP GET safely, converting cURL / DNS / SSL timeouts into structured results
-     * so fallback strategies and mirrors can continue without raising an uncaught 500 error.
+     * Execute an HTTP GET safely (routing through Cloudflare Worker relay when enabled),
+     * converting cURL / DNS / SSL timeouts into structured results so fallbacks can continue.
      *
-     * @return array{response: ?Response, status: int, error: ?string}
+     * @return array{response: ?Response, status: int, error: ?string, via_relay: bool}
      */
     private function safeFetchPage(string $url, ?string $referer = null): array
     {
         $resolvedReferer = $referer ?? $this->originFromUrl($url);
+
+        if ($this->shouldUseRelayForUrl($url)) {
+            $relayResult = $this->fetchViaCloudflareRelay($url, $resolvedReferer);
+            if ($relayResult['response'] !== null) {
+                return $relayResult;
+            }
+            Log::warning('xHamster Cloudflare relay fetch failed, falling back to direct request', [
+                'url' => $url,
+                'error' => $relayResult['error'],
+            ]);
+        }
 
         try {
             $resp = $this->browserHttp($resolvedReferer)->get($url);
@@ -1026,20 +1060,164 @@ class XhamsterMediaExtractor
                 'response' => $resp,
                 'status' => $resp->status(),
                 'error' => null,
+                'via_relay' => false,
             ];
         } catch (ConnectionException $e) {
             return [
                 'response' => null,
                 'status' => 0,
                 'error' => $e->getMessage(),
+                'via_relay' => false,
             ];
         } catch (\Throwable $e) {
             return [
                 'response' => null,
                 'status' => 0,
                 'error' => $e->getMessage(),
+                'via_relay' => false,
             ];
         }
+    }
+
+    private function shouldUseRelayForUrl(string $url): bool
+    {
+        if (! config('terabox.use_cloudflare_relay', false)) {
+            return false;
+        }
+        $relayUrl = trim((string) config('terabox.cloudflare_relay_url', ''));
+        if ($relayUrl === '') {
+            return false;
+        }
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        if ($host === '') {
+            return false;
+        }
+
+        $suffixes = array_merge(
+            (array) config('terabox.xhamster.allowed_hosts', []),
+            ['xhamster.com', 'xhamster19.com', 'xhamster18.com', 'xhamster42.com', 'xhamster43.com', 'xhamster.desi', 'xhmediacdn.com', 'xhcdn.com', 'ahcdn.com']
+        );
+
+        foreach (array_unique($suffixes) as $suffix) {
+            $s = strtolower(trim((string) $suffix));
+            if ($s !== '' && ($host === $s || str_ends_with($host, '.'.$s))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Fetch a target URL through the Cloudflare Worker relay using simple POST JSON.
+     *
+     * @return array{response: ?Response, status: int, error: ?string, via_relay: bool}
+     */
+    private function fetchViaCloudflareRelay(string $url, string $referer): array
+    {
+        $relayUrl = trim((string) config('terabox.cloudflare_relay_url', ''));
+        $secret = trim((string) config('terabox.cloudflare_relay_secret', ''));
+
+        $relayHeaders = ['Accept' => 'application/json'];
+        if ($secret !== '') {
+            $relayHeaders['X-Relay-Secret'] = $secret;
+        }
+
+        try {
+            $relayResp = Http::withHeaders($relayHeaders)
+                ->timeout(max(10, (int) config('terabox.timeout', 25)))
+                ->withOptions([
+                    'verify' => config('terabox.verify_ssl', true)
+                        ? CaBundle::getSystemCaRootBundlePath()
+                        : false,
+                    'connect_timeout' => max(5, min(15, (int) config('terabox.connect_timeout', 5) + 3)),
+                    'force_ip_resolve' => 'v4',
+                ])
+                ->post($relayUrl, [
+                    'method' => 'GET',
+                    'url' => $url,
+                    'headers' => $this->buildPageHeaders($referer),
+                    'stream' => false,
+                ]);
+
+            $payload = $relayResp->json();
+            if (is_array($payload) && isset($payload['status'])) {
+                $psr = new Psr7Response(
+                    status: (int) $payload['status'],
+                    headers: is_array($payload['headers'] ?? null) ? $payload['headers'] : [],
+                    body: (string) ($payload['body'] ?? ''),
+                );
+
+                return [
+                    'response' => new Response($psr),
+                    'status' => (int) $payload['status'],
+                    'error' => null,
+                    'via_relay' => true,
+                ];
+            }
+
+            return [
+                'response' => null,
+                'status' => $relayResp->status(),
+                'error' => "Relay returned invalid JSON (HTTP {$relayResp->status()}).",
+                'via_relay' => true,
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'response' => null,
+                'status' => 0,
+                'error' => $e->getMessage(),
+                'via_relay' => true,
+            ];
+        }
+    }
+
+    /**
+     * Log zero-secret xHamster diagnostic details (visible in /admin#diagnostics) and detect soft-blocks.
+     *
+     * @param  array{response: ?Response, status: int, error: ?string, via_relay?: bool}  $fetch
+     */
+    private function logPageDiagnostic(string $stage, string $url, array $fetch, string $html): ?string
+    {
+        $softBlock = $html !== '' ? $this->detectSoftBlock($html) : null;
+        $title = $html !== '' ? $this->extractHtmlTitle($html) : null;
+
+        Log::warning('xHamster page fetch diagnostic', [
+            'stage' => $stage,
+            'url' => $url,
+            'http_status' => $fetch['status'],
+            'via_relay' => (bool) ($fetch['via_relay'] ?? false),
+            'body_len' => strlen($html),
+            'title' => $title !== null ? mb_substr($title, 0, 120) : null,
+            'has_initials' => $html !== '' && str_contains($html, 'window.initials'),
+            'has_xplayer' => $html !== '' && str_contains($html, 'xplayerSettings'),
+            'soft_block' => $softBlock,
+            'error' => $fetch['error'],
+        ]);
+
+        return $softBlock;
+    }
+
+    private function detectSoftBlock(string $html): ?string
+    {
+        $lower = strtolower($html);
+        $patterns = [
+            'Cloudflare/bot challenge' => ['cf-challenge', 'just a moment...', 'attention required! | cloudflare', 'challenge-platform', 'turnstile'],
+            'geo-restriction' => ['not available in your country', 'blocked in your country', 'restricted in your region', 'geo-blocked'],
+            'age verification gate' => ['verify your age', 'age verification', 'are you 18'],
+            'removed or private video' => ['video has been removed', 'this video is deleted', 'video not found'],
+            'access denied / rate limit' => ['access denied', 'too many requests', 'temporarily blocked'],
+        ];
+
+        foreach ($patterns as $label => $needles) {
+            foreach ($needles as $needle) {
+                if (str_contains($lower, $needle)) {
+                    return $label;
+                }
+            }
+        }
+
+        return null;
     }
 
     private function originFromUrl(string $url): string
@@ -1052,6 +1230,30 @@ class XhamsterMediaExtractor
         }
 
         return 'https://xhamster.com/';
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function buildPageHeaders(string $referer): array
+    {
+        $headers = [
+            'User-Agent' => $this->pickUserAgent(),
+            'Referer' => $referer,
+            'Accept' => 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+            'Accept-Language' => 'en-US,en;q=0.9',
+            'Upgrade-Insecure-Requests' => '1',
+            'Sec-Fetch-Dest' => 'document',
+            'Sec-Fetch-Mode' => 'navigate',
+            'Sec-Fetch-Site' => 'same-origin',
+            'Cache-Control' => 'no-cache',
+        ];
+        $xhCookie = config('terabox.xhamster.cookie');
+        if (is_string($xhCookie) && trim($xhCookie) !== '') {
+            $headers['Cookie'] = trim($xhCookie);
+        }
+
+        return $headers;
     }
 
     private function browserHttp(string $referer): PendingRequest
@@ -1070,19 +1272,7 @@ class XhamsterMediaExtractor
             $options['proxy'] = trim($proxy);
         }
 
-        $headers = [
-            'User-Agent' => $this->pickUserAgent(),
-            'Referer' => $referer,
-            'Accept' => 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-            'Accept-Language' => 'en-US,en;q=0.9',
-            'Upgrade-Insecure-Requests' => '1',
-        ];
-        $xhCookie = config('terabox.xhamster.cookie');
-        if (is_string($xhCookie) && trim($xhCookie) !== '') {
-            $headers['Cookie'] = trim($xhCookie);
-        }
-
-        return Http::withHeaders($headers)->timeout(max(5, (int) config('terabox.timeout', 25)))->withOptions($options);
+        return Http::withHeaders($this->buildPageHeaders($referer))->timeout(max(5, (int) config('terabox.timeout', 25)))->withOptions($options);
     }
 
     private function pickUserAgent(): string
