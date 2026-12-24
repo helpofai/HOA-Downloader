@@ -4,6 +4,7 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DeveloperPortalController;
 use App\Http\Controllers\PlayerController;
+use App\Http\Controllers\SystemUpdaterController;
 use App\Models\MediaActivity;
 use App\Services\CookiePoolService;
 use App\Services\HumanVerificationService;
@@ -160,6 +161,24 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::post('/settings/clear-cache', [AdminController::class, 'clearCache'])->name('settings.clear_cache');
         Route::post('/settings/password', [AdminController::class, 'changePassword'])->name('settings.password');
         Route::post('/test-share', [AdminController::class, 'testShare'])->name('test_share');
+        Route::post('/diagnostics/clear', [AdminController::class, 'clearDiagnosticsLog'])->name('diagnostics.clear');
+
+        // Shared-hosting-safe System Updater, Migrations & Rollback
+        Route::prefix('updater')->name('updater.')->group(function (): void {
+            Route::get('/status', [SystemUpdaterController::class, 'status'])->name('status');
+            Route::post('/check', [SystemUpdaterController::class, 'checkUpdate'])->name('check');
+            Route::post('/settings', [SystemUpdaterController::class, 'saveSettings'])->name('settings');
+            Route::post('/backup', [SystemUpdaterController::class, 'createBackup'])->name('backup');
+            Route::get('/backups/{id}/download', [SystemUpdaterController::class, 'downloadBackup'])->name('backups.download');
+            Route::delete('/backups/{id}', [SystemUpdaterController::class, 'deleteBackup'])->name('backups.delete');
+            Route::post('/apply/github', [SystemUpdaterController::class, 'applyGithub'])->name('apply.github');
+            Route::post('/apply/url', [SystemUpdaterController::class, 'applyUrl'])->name('apply.url');
+            Route::post('/apply/upload', [SystemUpdaterController::class, 'applyUpload'])->name('apply.upload');
+            Route::post('/rollback/{id}', [SystemUpdaterController::class, 'rollback'])->name('rollback');
+            Route::post('/migrations/run', [SystemUpdaterController::class, 'runMigrations'])->name('migrations.run');
+            Route::post('/migrations/rollback', [SystemUpdaterController::class, 'rollbackMigrations'])->name('migrations.rollback');
+            Route::post('/maintenance/{action}', [SystemUpdaterController::class, 'maintenance'])->name('maintenance');
+        });
 
         // Multi-domain & mirror management (auto-syncs cloudflare-worker/relay.js)
         Route::post('/domains', [AdminController::class, 'addDomain'])->name('domains.add');

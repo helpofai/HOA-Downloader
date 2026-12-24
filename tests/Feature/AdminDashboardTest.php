@@ -437,6 +437,45 @@ class AdminDashboardTest extends TestCase
         @unlink($relayPath);
     }
 
+    public function test_diagnostics_log_viewer_redacts_secrets_and_clears_log(): void
+    {
+        $this->authenticateAdmin();
+
+        $logPath = storage_path('logs/laravel.log');
+        $hadExisting = is_file($logPath);
+        $previous = $hadExisting ? (string) file_get_contents($logPath) : null;
+
+        try {
+            if (! is_dir(dirname($logPath))) {
+                mkdir(dirname($logPath), 0755, true);
+            }
+
+            file_put_contents(
+                $logPath,
+                "[2026-12-23 19:30:00] testing.WARNING: TeraBox hydrateShareSignature /share/tplconfig failed {\"errno\":400210,\"cookie\":\"ndus=SUPER_SECRET_TOKEN_XYZ\",\"X-Relay-Secret\":\"MY_RELAY_SECRET\"}\n"
+            );
+
+            $response = $this->get('/admin');
+            $response->assertStatus(200)
+                ->assertSee('Upstream &amp; TeraBox Diagnostics Log', false)
+                ->assertSee('hydrateShareSignature /share/tplconfig failed')
+                ->assertSee('ndus=****')
+                ->assertDontSee('SUPER_SECRET_TOKEN_XYZ')
+                ->assertDontSee('MY_RELAY_SECRET');
+
+            $this->post('/admin/diagnostics/clear')
+                ->assertRedirect(route('admin.dashboard').'#diagnostics');
+
+            $this->assertSame('', (string) file_get_contents($logPath));
+        } finally {
+            if ($hadExisting && $previous !== null) {
+                file_put_contents($logPath, $previous);
+            } elseif (is_file($logPath)) {
+                @unlink($logPath);
+            }
+        }
+    }
+
     private function authenticateAdmin(): void
     {
         config()->set('terabox.admin_password', 'admin-test-pass');

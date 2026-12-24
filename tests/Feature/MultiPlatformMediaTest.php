@@ -684,5 +684,18 @@ class MultiPlatformMediaTest extends TestCase
             ->assertSee('/js/hoa-player.js', false)
             ->assertSee('new window.HoaProPlayer', false);
         $this->assertNull($embedResp->headers->get('X-Frame-Options'));
+        $this->get('/')->assertStatus(200)
+            ->assertSee('startManagedTranscodeDownload(')
+            ->assertSee('id="dlBgPill"', false)
+            ->assertSee('dlm-ffmpeg-box')
+            ->assertSee('beforeunload')
+            ->assertSee('ffmpegBaseCandidates');
+
+        $htaccess = (string) file_get_contents(base_path('.htaccess'));
+        $allowPos = strpos($htaccess, 'RewriteRule ^vendor/(ffmpeg|hls)/');
+        $blockPos = strpos($htaccess, 'RewriteRule ^(app|bootstrap|config|database|resources|routes|storage|tests|vendor)/');
+        $this->assertNotFalse($allowPos);
+        $this->assertNotFalse($blockPos);
+        $this->assertLessThan($blockPos, $allowPos);
     }
 }

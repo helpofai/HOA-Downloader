@@ -818,6 +818,109 @@
         .dlm-item-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
         .dlm-eta { font-size: 0.74rem; color: var(--muted); }
         .dlm-item-actions { display: flex; align-items: center; gap: 6px; }
+        .dlm-ffmpeg-box {
+            margin-top: 2px;
+            padding: 7px 9px;
+            border-radius: 9px;
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(167, 139, 250, 0.28);
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .dlm-ffmpeg-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.71rem;
+            font-weight: 600;
+            color: #c4b5fd;
+        }
+        .dlm-ffmpeg-track {
+            width: 100%;
+            height: 7px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.95);
+            border: 1px solid rgba(167, 139, 250, 0.25);
+            overflow: hidden;
+        }
+        .dlm-ffmpeg-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #8b5cf6, #ec4899, #22d3ee);
+            transition: width 0.16s ease-out;
+        }
+        .dlm-ffmpeg-fill.indeterminate {
+            width: 36%;
+            animation: dlmIndet 1.25s ease-in-out infinite;
+        }
+        .dlm-item.is-done .dlm-ffmpeg-fill { background: linear-gradient(90deg, #10b981, #34d399); }
+        .dlm-item.is-error .dlm-ffmpeg-fill { background: linear-gradient(90deg, #ef4444, #f87171); }
+        .dl-bg-pill {
+            position: fixed;
+            right: 22px;
+            bottom: 22px;
+            z-index: 89;
+            display: none;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 14px;
+            border-radius: 999px;
+            background: rgba(17, 26, 46, 0.96);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(96, 165, 250, 0.45);
+            box-shadow: 0 14px 36px rgba(2, 6, 23, 0.65);
+            color: var(--text);
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.15s ease, border-color 0.15s ease;
+        }
+        .dl-bg-pill:hover { transform: translateY(-2px); border-color: rgba(125, 211, 252, 0.8); }
+        .dl-bg-pill.active { display: inline-flex; }
+        .dl-bg-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #22d3ee;
+            box-shadow: 0 0 0 4px rgba(34, 211, 238, 0.22);
+            flex: 0 0 auto;
+        }
+        .dl-bg-dot.working { animation: dlmPulse 1.3s ease-in-out infinite; }
+        .dl-bg-dot.done { background: #34d399; box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.2); }
+        .dl-bg-dot.error { background: #f87171; box-shadow: 0 0 0 4px rgba(248, 113, 113, 0.2); }
+        @keyframes dlmPulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.25); opacity: 0.65; }
+        }
+        .dl-bg-bar {
+            width: 58px;
+            height: 6px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.9);
+            overflow: hidden;
+            flex: 0 0 auto;
+        }
+        .dl-bg-bar > span {
+            display: block;
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #3b82f6, #22d3ee, #34d399);
+            transition: width 0.18s ease-out;
+        }
+        .dlm-bg-note {
+            font-size: 0.69rem;
+            color: #93c5fd;
+            background: rgba(59, 130, 246, 0.1);
+            border-bottom: 1px solid rgba(59, 130, 246, 0.2);
+            padding: 5px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .dl-manager-modal.minimized .dlm-bg-note { display: none; }
         .dlm-footer {
             padding: 9px 14px;
             border-top: 1px solid var(--border);
@@ -1390,10 +1493,15 @@ GET {{ url('/api/openapi.json') }}</pre>
             <span class="dlm-count-pill" id="dlmSummaryPill">0 active</span>
         </div>
         <div class="dlm-head-actions">
+            <button type="button" class="dlm-icon-btn" id="dlmNotifyBtn" title="Enable background completion alerts">Bell</button>
             <button type="button" class="dlm-icon-btn" id="dlmClearBtn" title="Clear completed downloads">Clear</button>
-            <button type="button" class="dlm-icon-btn" id="dlmMinimizeBtn" title="Minimize or expand">_</button>
-            <button type="button" class="dlm-icon-btn" id="dlmCloseBtn" title="Close popup">✕</button>
+            <button type="button" class="dlm-icon-btn" id="dlmMinimizeBtn" title="Minimize to header (keeps running in background)">_</button>
+            <button type="button" class="dlm-icon-btn" id="dlmCloseBtn" title="Hide to background pill (downloads keep running)">✕</button>
         </div>
+    </div>
+    <div class="dlm-bg-note">
+        <span>Runs in background even if minimized or hidden</span>
+        <span id="dlmBgHint">Safe</span>
     </div>
     <div class="dlm-body" id="downloadManagerList"></div>
     <div class="dlm-footer">
@@ -1403,6 +1511,13 @@ GET {{ url('/api/openapi.json') }}</pre>
 </div>
 
 <script src="/js/hoa-player.js"></script>
+<button type="button" class="dl-bg-pill" id="dlBgPill" title="Open background downloads">
+    <span class="dl-bg-dot" id="dlBgDot"></span>
+    <span id="dlBgPillText">Downloads</span>
+    <span class="dl-bg-bar"><span id="dlBgPillBar"></span></span>
+    <span id="dlBgPillMeta" style="color:#67e8f9;font-size:0.74rem;">0 B/s</span>
+</button>
+
 <script>
 (() => {
     const sidebar = document.getElementById('landingSidebar');
@@ -1521,6 +1636,13 @@ GET {{ url('/api/openapi.json') }}</pre>
     const dlmClearBtn = document.getElementById('dlmClearBtn');
     const dlmMinimizeBtn = document.getElementById('dlmMinimizeBtn');
     const dlmCloseBtn = document.getElementById('dlmCloseBtn');
+    const dlmNotifyBtn = document.getElementById('dlmNotifyBtn');
+    const dlmBgHint = document.getElementById('dlmBgHint');
+    const dlBgPill = document.getElementById('dlBgPill');
+    const dlBgDot = document.getElementById('dlBgDot');
+    const dlBgPillText = document.getElementById('dlBgPillText');
+    const dlBgPillBar = document.getElementById('dlBgPillBar');
+    const dlBgPillMeta = document.getElementById('dlBgPillMeta');
     const openDownloadManagerBtn = document.getElementById('openDownloadManagerBtn');
     const topbarDlCount = document.getElementById('topbarDlCount');
 
@@ -1532,7 +1654,14 @@ GET {{ url('/api/openapi.json') }}</pre>
     const apiKeyRequired = {{ $apiKeyRequired ? 'true' : 'false' }};
     const requireHumanVerify = {{ $requireHumanVerify ? 'true' : 'false' }};
     const ffmpegStatus = @json($ffmpegStatus ?? ['mode' => 'unavailable', 'browser_wasm_ready' => false, 'server_ready' => false]);
+    const ffmpegBaseCandidates = Array.from(new Set([
+        @json(rtrim(asset('vendor/ffmpeg'), '/')),
+        '/vendor/ffmpeg',
+        '/public/vendor/ffmpeg',
+    ]));
     let browserFfmpegPromise = null;
+    let resolvedFfmpegBase = null;
+    let dlmNotifyEnabled = localStorage.getItem('hoa_dl_notify') === '1';
     let humanToken = @json($humanChallenge['token'] ?? null);
     let humanPass = sessionStorage.getItem('terabox_human_pass') || null;
     let historyState = @json($activitySummary);
@@ -1886,7 +2015,25 @@ GET {{ url('/api/openapi.json') }}</pre>
             if (!dragging) return;
             dragging = false;
             downloadManagerHeader.classList.remove('dragging');
+            try {
+                if (downloadManagerModal.style.left && downloadManagerModal.style.top) {
+                    localStorage.setItem('hoa_dlm_pos', JSON.stringify({
+                        left: downloadManagerModal.style.left,
+                        top: downloadManagerModal.style.top,
+                    }));
+                }
+            } catch {}
         }
+
+        try {
+            const savedPos = JSON.parse(localStorage.getItem('hoa_dlm_pos') || 'null');
+            if (savedPos && savedPos.left && savedPos.top) {
+                downloadManagerModal.style.right = 'auto';
+                downloadManagerModal.style.bottom = 'auto';
+                downloadManagerModal.style.left = savedPos.left;
+                downloadManagerModal.style.top = savedPos.top;
+            }
+        } catch {}
 
         downloadManagerHeader.addEventListener('mousedown', (e) => {
             if (e.button !== 0) return;
@@ -1909,38 +2056,102 @@ GET {{ url('/api/openapi.json') }}</pre>
         window.addEventListener('resize', clampDownloadModalPosition);
     })();
 
+    function updateNotifyBtnUi() {
+        if (!dlmNotifyBtn) return;
+        const supported = typeof Notification !== 'undefined';
+        if (!supported) {
+            dlmNotifyBtn.style.display = 'none';
+            return;
+        }
+        const active = dlmNotifyEnabled && Notification.permission === 'granted';
+        dlmNotifyBtn.textContent = active ? 'Alerts On' : 'Bell';
+        dlmNotifyBtn.style.borderColor = active ? 'rgba(52, 211, 153, 0.5)' : '';
+        dlmNotifyBtn.style.color = active ? '#6ee7b7' : '';
+    }
+
+    function maybeNotifyBackgroundComplete(title, body) {
+        if (!dlmNotifyEnabled || !document.hidden) return;
+        if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+        try {
+            new Notification(title, { body });
+        } catch {}
+    }
+
+    window.addEventListener('beforeunload', (e) => {
+        let hasActive = false;
+        for (const job of downloadJobs.values()) {
+            if (job.status === 'downloading') {
+                hasActive = true;
+                break;
+            }
+        }
+        if (hasActive) {
+            e.preventDefault();
+            e.returnValue = 'Downloads or FFmpeg conversions are still running in the background.';
+            return e.returnValue;
+        }
+    });
+
     function refreshDownloadManagerSummary() {
         let activeCount = 0;
+        let convertingCount = 0;
         let doneCount = 0;
+        let errorCount = 0;
         let totalSpeed = 0;
+        let pctSum = 0;
         for (const job of downloadJobs.values()) {
             if (job.status === 'downloading') {
                 activeCount += 1;
                 totalSpeed += job.speedBps || 0;
+                pctSum += Math.max(0, Math.min(100, Number(job.progressPct) || 0));
+                if (job.stage === 'converting' || job.stage === 'loading_ffmpeg') {
+                    convertingCount += 1;
+                }
             } else if (job.status === 'done') {
                 doneCount += 1;
+            } else if (job.status === 'error') {
+                errorCount += 1;
             }
         }
         const totalJobs = downloadJobs.size;
+        const avgPct = activeCount > 0 ? Math.round(pctSum / activeCount) : (doneCount > 0 ? 100 : 0);
+
         dlmSummaryPill.textContent = activeCount > 0
-            ? `${activeCount} active`
+            ? (convertingCount > 0 ? `${activeCount} active (${convertingCount} FFmpeg)` : `${activeCount} active`)
             : `${doneCount} done`;
-        dlmTotalSpeed.textContent = activeCount > 0 ? formatSpeed(totalSpeed) : 'Idle';
+        dlmTotalSpeed.textContent = activeCount > 0
+            ? (totalSpeed > 0 ? formatSpeed(totalSpeed) : (convertingCount > 0 ? 'WASM CPU' : 'Connecting...'))
+            : 'Idle';
         dlmFooterText.textContent = totalJobs > 0
             ? `${totalJobs} ${totalJobs === 1 ? 'task' : 'tasks'} • Drag header to move`
             : 'Drag header to move window';
+        if (dlmBgHint) {
+            dlmBgHint.textContent = activeCount > 0 ? `${avgPct}% overall` : 'Idle';
+        }
 
         if (totalJobs > 0) {
             openDownloadManagerBtn.style.display = 'inline-flex';
-            topbarDlCount.textContent = activeCount > 0 ? `${activeCount} active` : String(totalJobs);
+            topbarDlCount.textContent = activeCount > 0 ? `${activeCount} active • ${avgPct}%` : String(totalJobs);
+            const modalHidden = !downloadManagerModal.classList.contains('active');
+            dlBgPill.classList.toggle('active', modalHidden);
+            dlBgDot.className = 'dl-bg-dot ' + (activeCount > 0 ? 'working' : (errorCount > 0 && doneCount === 0 ? 'error' : 'done'));
+            dlBgPillText.textContent = activeCount > 0
+                ? (convertingCount > 0 ? `Converting ${avgPct}%` : `${activeCount} running • ${avgPct}%`)
+                : `${doneCount} done`;
+            dlBgPillBar.style.width = `${avgPct}%`;
+            dlBgPillMeta.textContent = activeCount > 0
+                ? (totalSpeed > 0 ? formatSpeed(totalSpeed) : 'FFmpeg')
+                : 'Open';
         } else {
             openDownloadManagerBtn.style.display = 'none';
+            dlBgPill.classList.remove('active');
             downloadManagerModal.classList.remove('active');
         }
     }
 
     function openDownloadManager(expand = true) {
         downloadManagerModal.classList.add('active');
+        dlBgPill.classList.remove('active');
         if (expand) {
             downloadManagerModal.classList.remove('minimized');
             dlmMinimizeBtn.textContent = '_';
@@ -1948,6 +2159,23 @@ GET {{ url('/api/openapi.json') }}</pre>
         clampDownloadModalPosition();
     }
 
+    updateNotifyBtnUi();
+    if (dlmNotifyBtn) {
+        dlmNotifyBtn.addEventListener('click', async () => {
+            if (typeof Notification === 'undefined') return;
+            if (Notification.permission === 'granted') {
+                dlmNotifyEnabled = !dlmNotifyEnabled;
+                localStorage.setItem('hoa_dl_notify', dlmNotifyEnabled ? '1' : '0');
+                updateNotifyBtnUi();
+                return;
+            }
+            const perm = await Notification.requestPermission();
+            dlmNotifyEnabled = perm === 'granted';
+            localStorage.setItem('hoa_dl_notify', dlmNotifyEnabled ? '1' : '0');
+            updateNotifyBtnUi();
+        });
+    }
+    dlBgPill.addEventListener('click', () => openDownloadManager(true));
     openDownloadManagerBtn.addEventListener('click', () => openDownloadManager(true));
     dlmMinimizeBtn.addEventListener('click', () => {
         const min = downloadManagerModal.classList.toggle('minimized');
@@ -1955,7 +2183,9 @@ GET {{ url('/api/openapi.json') }}</pre>
         clampDownloadModalPosition();
     });
     dlmCloseBtn.addEventListener('click', () => {
+        // Hide popup ONLY — active downloads & FFmpeg conversions continue in the background.
         downloadManagerModal.classList.remove('active');
+        refreshDownloadManagerSummary();
     });
     dlmClearBtn.addEventListener('click', () => {
         for (const [id, job] of downloadJobs.entries()) {
@@ -2038,6 +2268,8 @@ GET {{ url('/api/openapi.json') }}</pre>
             id: jobId,
             el: itemEl,
             status: 'downloading',
+            stage: 'downloading',
+            progressPct: 0,
             speedBps: 0,
             blobUrl: null,
             abortController,
@@ -2171,6 +2403,8 @@ GET {{ url('/api/openapi.json') }}</pre>
             const blobUrl = URL.createObjectURL(blob);
 
             job.status = 'done';
+            job.stage = 'done';
+            job.progressPct = 100;
             job.speedBps = 0;
             job.blobUrl = blobUrl;
 
@@ -2207,6 +2441,7 @@ GET {{ url('/api/openapi.json') }}</pre>
             actionsEl.appendChild(removeBtn);
 
             triggerBrowserBlobDownload(blobUrl, finalFilename);
+            maybeNotifyBackgroundComplete('Download completed', finalFilename);
             setDownloadButtonState(opts.button, 'done', 100);
             refreshDownloadManagerSummary();
 
@@ -2219,6 +2454,7 @@ GET {{ url('/api/openapi.json') }}</pre>
         } catch (err) {
             const isAborted = err?.name === 'AbortError';
             job.status = isAborted ? 'cancelled' : 'error';
+            job.stage = job.status;
             job.speedBps = 0;
 
             itemEl.classList.add('is-error');
@@ -2261,15 +2497,36 @@ GET {{ url('/api/openapi.json') }}</pre>
 
     function loadScriptOnce(src) {
         return new Promise((resolve, reject) => {
-            if (document.querySelector(`script[src="${src}"]`) && window.FFmpegWASM) {
+            const existing = document.querySelector(`script[src="${src}"]`);
+            if (existing && window.FFmpegWASM && typeof window.FFmpegWASM.FFmpeg === 'function') {
                 resolve();
                 return;
+            }
+            if (existing) {
+                existing.remove();
             }
             const s = document.createElement('script');
             s.src = src;
             s.async = true;
-            s.onload = () => resolve();
-            s.onerror = () => reject(new Error('Failed to load browser FFmpeg script: ' + src));
+            s.onload = () => {
+                if (window.FFmpegWASM && typeof window.FFmpegWASM.FFmpeg === 'function') {
+                    resolve();
+                } else {
+                    s.remove();
+                    reject(new Error(`Loaded ${src} but FFmpegWASM global is missing.`));
+                }
+            };
+            s.onerror = async () => {
+                s.remove();
+                let detail = '';
+                try {
+                    const probe = await fetch(src, { method: 'HEAD' });
+                    if (!probe.ok) {
+                        detail = ` (HTTP ${probe.status})`;
+                    }
+                } catch {}
+                reject(new Error(`Failed to load browser FFmpeg script: ${src}${detail}`));
+            };
             document.head.appendChild(s);
         });
     }
@@ -2277,14 +2534,32 @@ GET {{ url('/api/openapi.json') }}</pre>
     async function loadBrowserFfmpeg() {
         if (!browserFfmpegPromise) {
             browserFfmpegPromise = (async () => {
-                await loadScriptOnce('/vendor/ffmpeg/ffmpeg.js');
-                if (!window.FFmpegWASM || typeof window.FFmpegWASM.FFmpeg !== 'function') {
-                    throw new Error('FFmpegWASM runtime unavailable in this browser.');
+                let lastErr = null;
+                let workingBase = resolvedFfmpegBase;
+
+                if (!workingBase) {
+                    for (const base of ffmpegBaseCandidates) {
+                        try {
+                            await loadScriptOnce(`${base}/ffmpeg.js`);
+                            workingBase = base;
+                            resolvedFfmpegBase = base;
+                            break;
+                        } catch (err) {
+                            lastErr = err;
+                        }
+                    }
+                } else if (!window.FFmpegWASM || typeof window.FFmpegWASM.FFmpeg !== 'function') {
+                    await loadScriptOnce(`${workingBase}/ffmpeg.js`);
                 }
+
+                if (!workingBase || !window.FFmpegWASM || typeof window.FFmpegWASM.FFmpeg !== 'function') {
+                    throw lastErr || new Error('FFmpegWASM runtime unavailable in this browser. Verify public/vendor/ffmpeg/ is reachable.');
+                }
+
                 const instance = new window.FFmpegWASM.FFmpeg();
                 await instance.load({
-                    coreURL: '/vendor/ffmpeg/ffmpeg-core.js',
-                    wasmURL: '/vendor/ffmpeg/ffmpeg-core.wasm',
+                    coreURL: `${workingBase}/ffmpeg-core.js`,
+                    wasmURL: `${workingBase}/ffmpeg-core.wasm`,
                 });
                 return instance;
             })().catch((err) => {
@@ -2405,7 +2680,16 @@ GET {{ url('/api/openapi.json') }}</pre>
         tagEl.textContent = `${qualityLabel} • ${targetFormat.toUpperCase()} (WASM FFmpeg)`;
 
         const abortController = new AbortController();
-        const job = { id: jobId, el: itemEl, status: 'downloading', speedBps: 0, blobUrl: null, abortController };
+        const job = {
+            id: jobId,
+            el: itemEl,
+            status: 'downloading',
+            stage: 'downloading',
+            progressPct: 0,
+            speedBps: 0,
+            blobUrl: null,
+            abortController,
+        };
         downloadJobs.set(jobId, job);
         downloadManagerList.prepend(itemEl);
         openDownloadManager(true);
@@ -2538,6 +2822,8 @@ GET {{ url('/api/openapi.json') }}</pre>
             pctEl.textContent = '100%';
 
             job.speedBps = 0;
+            job.stage = 'loading_ffmpeg';
+            job.progressPct = 58;
             speedEl.textContent = 'WASM CPU';
             statusEl.textContent = 'Loading FFmpeg...';
             etaEl.textContent = 'Step 2/2: Loading self-hosted FFmpeg WASM...';
@@ -2600,6 +2886,8 @@ GET {{ url('/api/openapi.json') }}</pre>
                 const elapsedSec = Math.max((performance.now() - startedAt) / 1000, 0.1);
 
                 job.status = 'done';
+                job.stage = 'done';
+                job.progressPct = 100;
                 job.blobUrl = blobUrl;
                 itemEl.classList.add('is-done');
                 statusEl.className = 'dlm-status-pill done';
@@ -2637,6 +2925,7 @@ GET {{ url('/api/openapi.json') }}</pre>
                 actionsEl.appendChild(removeBtn);
 
                 triggerBrowserBlobDownload(blobUrl, filename);
+                maybeNotifyBackgroundComplete('FFmpeg conversion completed', filename);
                 setDownloadButtonState(opts.button, 'done', 100);
                 refreshDownloadManagerSummary();
 
@@ -2655,6 +2944,7 @@ GET {{ url('/api/openapi.json') }}</pre>
         } catch (err) {
             const isAborted = err?.name === 'AbortError';
             job.status = isAborted ? 'cancelled' : 'error';
+            job.stage = job.status;
             job.speedBps = 0;
 
             itemEl.classList.add('is-error');
