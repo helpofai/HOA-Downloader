@@ -301,11 +301,26 @@ class TeraboxHtmlParser
     {
         $filename = (string) ($item['server_filename'] ?? $item['filename'] ?? 'unnamed');
         $isDir = (bool) ((int) ($item['isdir'] ?? 0) === 1);
+        $rawPath = trim(str_replace('\\', '/', (string) ($item['path'] ?? '')));
+        if ($rawPath === '') {
+            $normalizedPath = '/'.$filename;
+        } else {
+            $normalizedPath = (string) preg_replace('#/+#', '/', '/'.ltrim($rawPath, '/'));
+            if ($normalizedPath !== '/') {
+                $normalizedPath = rtrim($normalizedPath, '/');
+            }
+        }
         $size = (int) ($item['size'] ?? 0);
         $categoryId = (int) ($item['category'] ?? 0);
         $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
         $isVideo = ! $isDir && ($categoryId === 1 || in_array($ext, self::VIDEO_EXTENSIONS, true));
+        $isAudio = ! $isDir && ($categoryId === 2 || in_array($ext, self::AUDIO_EXTENSIONS, true));
+        $isImage = ! $isDir && ($categoryId === 3 || in_array($ext, self::IMAGE_EXTENSIONS, true));
         $category = $this->resolveCategoryName($filename, $categoryId, $isDir);
+        $modifiedAt = isset($item['server_mtime']) && (int) $item['server_mtime'] > 0
+            ? (int) $item['server_mtime']
+            : (isset($item['local_mtime']) && (int) $item['local_mtime'] > 0 ? (int) $item['local_mtime'] : null);
+        $modifiedFormatted = $modifiedAt !== null ? date('Y-m-d H:i', $modifiedAt) : null;
 
         $thumbs = is_array($item['thumbs'] ?? null) ? $item['thumbs'] : [];
         $thumb = $thumbs['url3'] ?? $thumbs['url2'] ?? $thumbs['url1'] ?? $thumbs['icon'] ?? null;
@@ -314,20 +329,24 @@ class TeraboxHtmlParser
             'fs_id' => (string) ($item['fs_id'] ?? ''),
             'filename' => $filename,
             'file_name' => $filename,
-            'path' => (string) ($item['path'] ?? "/{$filename}"),
+            'path' => $normalizedPath,
+            'extension' => $isDir ? null : ($ext !== '' ? $ext : null),
             'size' => $size,
             'size_bytes' => $size,
-            'size_formatted' => $this->formatBytes($size),
-            'file_size' => $this->formatBytes($size),
+            'size_formatted' => $isDir ? 'Folder' : $this->formatBytes($size),
+            'file_size' => $isDir ? 'Folder' : $this->formatBytes($size),
             'is_dir' => $isDir,
             'is_video' => $isVideo,
+            'is_audio' => $isAudio,
+            'is_image' => $isImage,
             'mime_type' => $this->guessMimeType($filename, $isDir),
             'category' => $category,
             'category_id' => $categoryId,
             'md5' => $item['md5'] ?? null,
             'thumb' => is_string($thumb) ? $thumb : null,
             'thumbnail' => is_string($thumb) ? $thumb : null,
-            'modified_at' => isset($item['server_mtime']) ? (int) $item['server_mtime'] : null,
+            'modified_at' => $modifiedAt,
+            'modified_formatted' => $modifiedFormatted,
             'dlink' => $dlink !== '' ? $dlink : null,
             'direct_url' => ($directUrl !== null && $directUrl !== '') ? $directUrl : ($dlink !== '' ? $dlink : null),
         ];

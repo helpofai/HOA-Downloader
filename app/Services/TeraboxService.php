@@ -154,7 +154,8 @@ class TeraboxService
     {
         $parsed = $this->parseShareUrl($url);
         $surl = $parsed['surl'];
-        $dir = trim((string) ($options['dir'] ?? '/'));
+        $dir = trim(str_replace('\\', '/', (string) ($options['dir'] ?? '/')));
+        $dir = $dir === '' || $dir === '/' ? '/' : rtrim((string) preg_replace('#/+#', '/', '/'.ltrim($dir, '/')), '/');
         if ($dir === '') {
             $dir = '/';
         }
@@ -640,7 +641,7 @@ class TeraboxService
         // Strategy 3: WAP (/wap/share/filelist with mobile User-Agent)
         if ($listData === null) {
             try {
-                $listData = $this->shareClient->fetchWapShareList($activeOrigin, $incomingOrigin, $surl, $activeCookie, $budget);
+                $listData = $this->shareClient->fetchWapShareList($activeOrigin, $incomingOrigin, $surl, $activeCookie, $budget, $dir);
                 $strategyUsed = 'wap';
             } catch (TeraboxException $e) {
                 if ($this->shareClient->isTerminalError($e)) {

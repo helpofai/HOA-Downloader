@@ -418,7 +418,7 @@ class AdminController extends Controller
         ]);
 
         $keyValue = ! empty($validated['generate']) || empty($validated['key'])
-            ? 'tbx_'.Str::random(32)
+            ? 'hoa_'.Str::random(32)
             : trim((string) $validated['key']);
 
         $keys = $this->settings->getApiKeys();

@@ -48,7 +48,7 @@ class ApiToken extends Model
 
     public static function generateRawToken(): string
     {
-        return 'tbx_live_'.Str::random(40);
+        return 'hoa_live_'.Str::random(40);
     }
 
     public static function hashToken(string $rawToken): string

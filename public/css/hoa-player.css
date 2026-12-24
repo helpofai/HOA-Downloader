@@ -1,0 +1,424 @@
+.hoa-vp {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    max-height: 520px;
+    background: #030712;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    box-shadow: 0 18px 45px rgba(0, 0, 0, 0.55);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    touch-action: manipulation;
+}
+.hoa-vp.is-embed {
+    aspect-ratio: auto;
+    max-height: none;
+    height: 100%;
+    border-radius: 0;
+    border: none;
+}
+.hoa-vp:fullscreen, .hoa-vp:-webkit-full-screen {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+    border: none;
+}
+.hoa-vp video {
+    width: 100%;
+    height: 100%;
+    max-height: none !important;
+    display: block !important;
+    object-fit: contain;
+    background: #000;
+    border: none !important;
+    border-radius: 0 !important;
+}
+.hoa-vp-top {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    padding: 8px 12px 22px;
+    background: linear-gradient(180deg, rgba(2, 6, 23, 0.8), transparent);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    z-index: 6;
+    pointer-events: none;
+    transition: opacity 0.22s ease, transform 0.22s ease;
+}
+.hoa-vp-title {
+    color: #f8fafc;
+    font-size: 0.82rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.85);
+}
+.hoa-vp-badges {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+}
+.hoa-vp-badge {
+    font-size: 0.64rem;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: rgba(59, 130, 246, 0.28);
+    border: 1px solid rgba(96, 165, 250, 0.45);
+    color: #bfdbfe;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.hoa-vp-badge.hls {
+    background: rgba(16, 185, 129, 0.24);
+    border-color: rgba(52, 211, 153, 0.45);
+    color: #6ee7b7;
+}
+.hoa-vp-center-btn {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 58px; height: 58px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(15, 23, 42, 0.76);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 6;
+    transition: transform 0.16s ease, opacity 0.2s ease, background 0.16s ease;
+    padding: 0;
+}
+.hoa-vp-center-btn:hover {
+    background: rgba(59, 130, 246, 0.9);
+    transform: translate(-50%, -50%) scale(1.06);
+}
+.hoa-vp.is-playing.is-idle .hoa-vp-center-btn,
+.hoa-vp.is-buffering .hoa-vp-center-btn {
+    opacity: 0;
+    pointer-events: none;
+}
+.hoa-vp-spinner {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 40px; height: 40px;
+    border: 3px solid rgba(255, 255, 255, 0.22);
+    border-top-color: #3b82f6;
+    border-radius: 999px;
+    z-index: 7;
+    display: none;
+    animation: hoaVpSpin 0.8s linear infinite;
+    pointer-events: none;
+}
+.hoa-vp.is-buffering .hoa-vp-spinner { display: block; }
+@keyframes hoaVpSpin { to { transform: translate(-50%, -50%) rotate(360deg); } }
+
+.hoa-vp-toast {
+    position: absolute;
+    top: 16%; left: 50%;
+    transform: translateX(-50%);
+    padding: 6px 13px;
+    border-radius: 999px;
+    background: rgba(2, 6, 23, 0.86);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    color: #fff;
+    font-size: 0.78rem;
+    font-weight: 700;
+    z-index: 8;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+    white-space: nowrap;
+}
+.hoa-vp-toast.show { opacity: 1; }
+
+.hoa-vp-hint {
+    position: absolute;
+    top: 38px;
+    left: 10px;
+    z-index: 10;
+    display: none;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    color: #fef3c7;
+    font-size: 0.72rem;
+    font-weight: 700;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+    cursor: pointer;
+}
+.hoa-vp-hint.show { display: inline-flex; }
+.hoa-vp-hint button {
+    background: rgba(245, 158, 11, 0.25);
+    border: 1px solid rgba(251, 191, 36, 0.5);
+    color: #fff;
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.hoa-vp-skip-ripple {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 72px; height: 72px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(4px);
+    color: #fff;
+    font-size: 0.78rem;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 8;
+    opacity: 0;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.hoa-vp-skip-ripple.left { left: 10%; }
+.hoa-vp-skip-ripple.right { right: 10%; }
+.hoa-vp-skip-ripple.show { opacity: 1; transform: translateY(-50%) scale(1.06); }
+
+.hoa-vp-error {
+    position: absolute;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.92);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 18px;
+    text-align: center;
+    z-index: 12;
+    color: #fecaca;
+    font-size: 0.86rem;
+}
+.hoa-vp-error.show { display: flex; }
+
+/* Ultra-slim single-row bottom controls bar (never wraps onto multiple rows!) */
+.hoa-vp-controls {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    padding: 18px 10px 8px;
+    background: linear-gradient(0deg, rgba(2, 6, 23, 0.92) 20%, rgba(2, 6, 23, 0.45) 70%, transparent);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    z-index: 9;
+    transition: opacity 0.22s ease, transform 0.22s ease;
+}
+.hoa-vp.is-playing.is-idle .hoa-vp-controls {
+    opacity: 0;
+    transform: translateY(8px);
+    pointer-events: none;
+}
+.hoa-vp.is-playing.is-idle .hoa-vp-top {
+    opacity: 0;
+    transform: translateY(-6px);
+    pointer-events: none;
+}
+
+.hoa-vp-progress {
+    position: relative;
+    width: 100%;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    touch-action: none;
+}
+.hoa-vp-track {
+    position: relative;
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.24);
+    overflow: visible;
+    transition: height 0.14s ease;
+}
+.hoa-vp-progress:hover .hoa-vp-track,
+.hoa-vp-progress.is-scrubbing .hoa-vp-track { height: 6px; }
+.hoa-vp-buffered {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.36);
+}
+.hoa-vp-played {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #3b82f6, #10b981);
+}
+.hoa-vp-played::after {
+    content: '';
+    position: absolute;
+    right: -5px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 11px;
+    height: 11px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+.hoa-vp-tip {
+    position: absolute;
+    bottom: 20px;
+    transform: translateX(-50%);
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: #0f172a;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    color: #f8fafc;
+    font-size: 0.7rem;
+    font-weight: 700;
+    pointer-events: none;
+    display: none;
+    white-space: nowrap;
+}
+.hoa-vp-progress:hover .hoa-vp-tip,
+.hoa-vp-progress.is-scrubbing .hoa-vp-tip { display: block; }
+
+.hoa-vp-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: nowrap;
+    min-width: 0;
+}
+.hoa-vp-left, .hoa-vp-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    flex-wrap: nowrap;
+}
+.hoa-vp-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    color: #f1f5f9;
+    border-radius: 8px;
+    height: 30px;
+    min-width: 30px;
+    padding: 0 6px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    cursor: pointer;
+    transition: background 0.14s ease, border-color 0.14s ease;
+    flex-shrink: 0;
+}
+.hoa-vp-btn:hover { background: rgba(255, 255, 255, 0.14); }
+.hoa-vp-btn.active { background: rgba(59, 130, 246, 0.36); border-color: rgba(96, 165, 250, 0.6); }
+.hoa-vp-time {
+    color: #e2e8f0;
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+    padding: 0 3px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.hoa-vp-vol {
+    width: 60px;
+    accent-color: #3b82f6;
+    cursor: pointer;
+}
+
+/* Sleek floating Settings Popover (Quality, Speed, Loop, PiP, Download) */
+.hoa-vp-menu {
+    position: absolute;
+    right: 10px;
+    bottom: 58px;
+    width: min(220px, calc(100% - 20px));
+    max-height: calc(100% - 76px);
+    overflow-y: auto;
+    background: rgba(15, 23, 42, 0.96);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    border-radius: 12px;
+    padding: 10px;
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 11;
+    box-shadow: 0 14px 35px rgba(0, 0, 0, 0.6);
+}
+.hoa-vp-menu.open { display: flex; }
+.hoa-vp-menu-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.76rem;
+    color: #cbd5e1;
+}
+.hoa-vp-select {
+    background: rgba(30, 41, 59, 0.95);
+    border: 1px solid rgba(148, 163, 184, 0.32);
+    color: #f8fafc;
+    border-radius: 7px;
+    height: 28px;
+    padding: 0 7px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    outline: none;
+    cursor: pointer;
+    max-width: 120px;
+}
+.hoa-vp-menu-actions {
+    display: flex;
+    gap: 6px;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+    padding-top: 8px;
+}
+.hoa-vp-menu-actions .hoa-vp-btn {
+    flex: 1;
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(148, 163, 184, 0.22);
+    font-size: 0.72rem;
+    height: 28px;
+}
+
+/* Mobile optimization: zero screen-blocking, single ultra-slim bottom row */
+@media (max-width: 640px) {
+    .hoa-vp { border-radius: 10px; }
+    .hoa-vp-top { padding: 6px 10px 16px; }
+    .hoa-vp-title { font-size: 0.74rem; }
+    .hoa-vp-center-btn { width: 48px; height: 48px; }
+    .hoa-vp-controls { padding: 14px 8px 6px; gap: 2px; }
+    .hoa-vp-btn { height: 28px; min-width: 28px; padding: 0 5px; }
+    .hoa-vp-time { font-size: 0.68rem; }
+    .hoa-vp-vol,
+    .hoa-vp-skip-btn,
+    .hoa-vp-desktop-only { display: none !important; }
+    .hoa-vp-menu {
+        bottom: 48px;
+        right: 8px;
+        width: min(210px, calc(100% - 16px));
+        padding: 8px;
+        gap: 6px;
+    }
+}

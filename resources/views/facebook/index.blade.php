@@ -367,6 +367,7 @@
         urlInput.focus();
     });
 
+    const webUiToken = @json($webUiToken ?? '');
     if (humanVerifyBtn) {
         humanVerifyBtn.addEventListener('click', async () => {
             const res = await fetch('/api/human/verify', {
@@ -570,7 +571,11 @@
         try {
             const res = await fetch('/api/facebook/resolve', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    ...(webUiToken ? { 'X-HOA-Web-Token': webUiToken } : {}),
+                },
                 body: JSON.stringify({
                     url: urlInput.value.trim(),
                     ...(humanPass ? { human_pass: humanPass } : {}),

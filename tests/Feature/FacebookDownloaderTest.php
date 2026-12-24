@@ -200,4 +200,55 @@ class FacebookDownloaderTest extends TestCase
             ->assertJsonPath('error_code', 'unauthorized');
         $this->getJson('/api/health')->assertStatus(200);
     }
+
+    public function test_built_in_web_ui_works_when_api_key_is_required_while_external_clients_get_401(): void
+    {
+        config()->set('terabox.require_guest_human_verify', false);
+        config()->set('terabox.require_api_key', true);
+        config()->set('terabox.facebook.require_api_key', true);
+
+        Http::fake([
+            'https://www.facebook.com/*' => Http::response(
+                '<html><head><meta property="og:title" content="Web UI Video" /></head><body><script>{"browser_native_hd_url":"https://video.xx.fbcdn.net/hd.mp4"}</script></body></html>',
+                200
+            ),
+            'https://video.xx.fbcdn.net/*' => Http::response('fake-video-bytes', 200, ['Content-Type' => 'video/mp4']),
+        ]);
+
+        // 1. External app with no key gets 401
+        $this->postJson('/api/facebook/resolve', ['url' => 'https://www.facebook.com/watch/?v=999999'])
+            ->assertStatus(401)
+            ->assertJsonPath('error_code', 'unauthorized');
+
+        // 2. External app with forged web UI token gets 401
+        $this->postJson('/api/facebook/resolve', ['url' => 'https://www.facebook.com/watch/?v=999999'], [
+            'X-HOA-Web-Token' => (time() + 3600).'.forgedsignature',
+        ])->assertStatus(401);
+
+        // 3. Built-in web UI loads homepage (establishing session + token) and resolves without an API key
+        $home = $this->get('/')->assertStatus(200);
+        preg_match('/const webUiToken = "([^"]+)";/', $home->getContent(), $m);
+        $this->assertNotEmpty($m[1] ?? '');
+
+        $sessionCookies = [];
+        foreach ($home->headers->getCookies() as $cookie) {
+            $sessionCookies[$cookie->getName()] = $cookie->getValue();
+        }
+
+        $res = $this->withCredentials()->withUnencryptedCookies($sessionCookies)->postJson('/api/facebook/resolve', [
+            'url' => 'https://www.facebook.com/watch/?v=999999',
+        ], [
+            'X-HOA-Web-Token' => $m[1],
+        ])->assertStatus(200)
+            ->assertJsonPath('success', true);
+
+        $streamUrl = (string) $res->json('data.video_qualities.0.stream_url');
+        $this->assertStringContainsString('ui_tok=', $streamUrl);
+
+        // 4. Stream URL without ui_tok fails 401; with ui_tok succeeds 200
+        $withoutUiTok = preg_replace('/([?&])ui_tok=[^&]*&?/', '$1', $streamUrl);
+        $withoutUiTok = rtrim((string) $withoutUiTok, '?&');
+        $this->get($withoutUiTok)->assertStatus(401);
+        $this->get($streamUrl)->assertStatus(200);
+    }
 }

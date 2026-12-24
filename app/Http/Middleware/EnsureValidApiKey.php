@@ -3,7 +3,9 @@
 namespace App\Http\Middleware;
 
 use App\Models\ApiToken;
+use App\Services\WebUiAccessService;
 use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,6 +25,18 @@ class EnsureValidApiKey
         if ($provided === null || $provided === '') {
             if (! $requireApiKey) {
                 return $next($request);
+            }
+
+            /** @var WebUiAccessService $webUi */
+            $webUi = app(WebUiAccessService::class);
+            if ($webUi->isTrustedWebUiRequest($request)) {
+                $response = $next($request);
+
+                if ($webUi->isValidHeaderToken($request) && $response instanceof JsonResponse) {
+                    $webUi->appendLinkTokenToResponse($response, $webUi->mintLinkToken());
+                }
+
+                return $response;
             }
 
             return response()->json([

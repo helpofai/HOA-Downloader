@@ -90,7 +90,7 @@ class AdminDashboardTest extends TestCase
         $keys = app(SettingsService::class)->getApiKeys();
         $this->assertCount(1, $keys);
         $generatedKey = $keys[0]['key'];
-        $this->assertStringStartsWith('tbx_', $generatedKey);
+        $this->assertStringStartsWith('hoa_', $generatedKey);
 
         // Save settings enabling require_api_key + random strategy + randomize UA
         $this->post('/admin/settings', [

@@ -274,9 +274,9 @@ Every application & downloader variable defined in [`config/terabox.php`](config
 
 When `TERABOX_REQUIRE_API_KEY=true` (or when passing a scoped per-app developer token created in `/portal`):
 - **Accepted Headers / Query Params:**
-  - `X-API-Key: tbx_live_...`
-  - `Authorization: Bearer tbx_live_...`
-  - `?api_key=tbx_live_...` or `?key=tbx_live_...`
+  - `X-API-Key: hoa_live_...`
+  - `Authorization: Bearer hoa_live_...`
+  - `?api_key=hoa_live_...` or `?key=hoa_live_...`
 - **Available App Token Scopes:** `resolve`, `stream`, `download`, `admin`
 
 ### Endpoints
@@ -322,13 +322,13 @@ When `TERABOX_REQUIRE_API_KEY=true` (or when passing a scoped per-app developer 
 # Multi-platform resolve (TeraBox, YouTube, Facebook, Instagram, TikTok, X)
 curl -X POST http://127.0.0.1:8000/api/media/resolve \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: tbx_live_YOUR_TOKEN" \
+  -H "X-API-Key: hoa_live_YOUR_TOKEN" \
   -d '{"url":"https://dm.terabox.app/sharing/link?surl=pjwm2_R5LwNUledx0xsgKA","platform":"auto"}'
 
 # Batch resolve TeraBox shares
 curl -X POST http://127.0.0.1:8000/api/batch \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: tbx_live_YOUR_TOKEN" \
+  -H "X-API-Key: hoa_live_YOUR_TOKEN" \
   -d '{"links":["https://terabox.com/s/1xxxx","https://1024terabox.com/s/1yyyy"]}'
 ```
 
@@ -358,7 +358,7 @@ php artisan terabox:download "https://terabox.com/s/1xxxx" --dir="/Movies" --all
 
 ## Security Features
 
-- **Token & Signature Hygiene:** Developer API tokens (`tbx_live_...`) are hashed via **SHA-256** in `api_tokens`; raw secrets are shown once at creation/rotation. Stream & segment URLs use HMAC-SHA256 signatures bound to `APP_KEY`.
+- **Token & Signature Hygiene:** Developer API tokens (`hoa_live_...`) are hashed via **SHA-256** in `api_tokens`; raw secrets are shown once at creation/rotation. Stream & segment URLs use HMAC-SHA256 signatures bound to `APP_KEY`.
 - **Network & SSRF Protection:** Upstream redirects and domains are strictly checked against `supported_domains` / `ALLOWED_TARGET_SUFFIXES`, preventing open-proxy SSRF abuse.
 - **Per-App Guardrails:** Supports IPv4/IPv6 CIDR allowlists (`allowed_ips`), web origin restrictions (`allowed_origins`), sliding per-minute rate limits (`rate_limit_per_minute`), and daily request quotas (`daily_quota`).
 - **Brute-Force & Bot Protection:** Login/registration endpoints are throttled (`5/min`), unauthenticated resolve calls enforce signed human challenges (`HumanVerificationService`), and [`SecurityHeaders`](app/Http/Middleware/SecurityHeaders.php) sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, and `Permissions-Policy`.

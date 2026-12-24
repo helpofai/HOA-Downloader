@@ -134,6 +134,11 @@ class MediaExtractorService
         }
         $primary ??= $files[0] ?? null;
 
+        $primaryPublished = ! empty($primary['modified_formatted'])
+            ? (string) $primary['modified_formatted']
+            : (! empty($primary['modified_at']) ? date('Y-m-d H:i', (int) $primary['modified_at']) : null);
+        $primarySizeBytes = (int) ($primary['size_bytes'] ?? $primary['size'] ?? 0);
+
         $videoQualities = [];
         if (is_array($primary) && empty($primary['is_dir'])) {
             $videoQualities[] = [
@@ -141,8 +146,11 @@ class MediaExtractorService
                 'label' => 'Original ('.($primary['size_formatted'] ?? 'File').')',
                 'format' => strtolower(pathinfo((string) ($primary['filename'] ?? 'mp4'), PATHINFO_EXTENSION) ?: 'mp4'),
                 'mime_type' => (string) ($primary['mime_type'] ?? 'video/mp4'),
-                'size_bytes' => (int) ($primary['size'] ?? 0),
+                'size_bytes' => $primarySizeBytes,
                 'size_formatted' => (string) ($primary['size_formatted'] ?? '0 B'),
+                'modified_at' => $primary['modified_at'] ?? null,
+                'modified_formatted' => $primaryPublished,
+                'published_at' => $primaryPublished,
                 'has_audio' => true,
                 'source_type' => 'terabox_direct',
                 'fs_id' => (string) ($primary['fs_id'] ?? ''),
@@ -158,6 +166,9 @@ class MediaExtractorService
                         'mime_type' => 'application/vnd.apple.mpegurl',
                         'size_bytes' => null,
                         'size_formatted' => 'Adaptive',
+                        'modified_at' => $primary['modified_at'] ?? null,
+                        'modified_formatted' => $primaryPublished,
+                        'published_at' => $primaryPublished,
                         'has_audio' => true,
                         'source_type' => 'terabox_hls',
                         'hls_quality' => $q,
@@ -187,9 +198,10 @@ class MediaExtractorService
                 'duration_seconds' => null,
                 'duration_formatted' => null,
                 'views' => null,
-                'published_at' => ! empty($primary['modified_at']) ? date('Y-m-d H:i', (int) $primary['modified_at']) : null,
+                'published_at' => $primaryPublished,
                 'thumbnail' => $primary['thumb'] ?? null,
-                'size_formatted' => $primary['size_formatted'] ?? null,
+                'size_bytes' => $primarySizeBytes > 0 ? $primarySizeBytes : null,
+                'size_formatted' => ($primary !== null && empty($primary['is_dir'])) ? ($primary['size_formatted'] ?? null) : null,
                 'mime_type' => $primary['mime_type'] ?? null,
                 'share_id' => $resolved['share']['shareid'] ?: $resolved['surl'],
                 'md5' => $primary['md5'] ?? null,
@@ -198,8 +210,8 @@ class MediaExtractorService
             ],
             'files' => $files,
             'video_qualities' => $videoQualities,
-            'audio_formats' => $this->buildAudioOptions([], $tbTranscodeSource),
-            'video_containers' => $this->buildContainerOptions($primary['filename'] ?? 'video.mp4', $tbTranscodeSource),
+            'audio_formats' => $this->buildAudioOptions([], $tbTranscodeSource, null, $primarySizeBytes, $primaryPublished),
+            'video_containers' => $this->buildContainerOptions($primary['filename'] ?? 'video.mp4', $tbTranscodeSource, null, $primarySizeBytes, $primaryPublished),
         ];
     }
 
@@ -270,22 +282,33 @@ class MediaExtractorService
         $videoQualities = [];
         $nativeAudioFormats = [];
 
+        $durationFmt = $durationSec ? $this->formatDuration($durationSec) : null;
+        $publishedAt = $micro['publishDate'] ?? null;
+
         foreach ($rawFormats as $fmt) {
             if (! is_array($fmt) || empty($fmt['url'])) {
                 continue;
             }
             $mime = (string) ($fmt['mimeType'] ?? '');
             $contentLen = isset($fmt['contentLength']) ? (int) $fmt['contentLength'] : null;
+            $codec = preg_match('/codecs="([^"]+)"/i', $mime, $cm) ? explode('.', $cm[1])[0] : null;
+            $bitrateKbps = isset($fmt['bitrate']) ? (int) round((int) $fmt['bitrate'] / 1000) : null;
 
             if (str_starts_with($mime, 'audio/')) {
-                $bitrateKbps = isset($fmt['bitrate']) ? (int) round((int) $fmt['bitrate'] / 1000) : 128;
+                $audioKbps = $bitrateKbps ?? 128;
                 $ext = str_contains($mime, 'mp4') ? 'm4a' : (str_contains($mime, 'webm') ? 'opus' : 'audio');
                 $nativeAudioFormats[] = [
                     'format' => $ext,
-                    'bitrate' => "{$bitrateKbps}kbps",
-                    'label' => strtoupper($ext)." ({$bitrateKbps} kbps Native)",
+                    'bitrate' => "{$audioKbps}kbps",
+                    'bitrate_kbps' => $audioKbps,
+                    'codec' => $codec,
+                    'label' => strtoupper($ext)." ({$audioKbps} kbps Native)",
                     'mime_type' => explode(';', $mime)[0],
+                    'size_bytes' => $contentLen,
                     'size_formatted' => $contentLen ? $this->formatBytes($contentLen) : 'Stream',
+                    'duration_seconds' => $durationSec,
+                    'duration_formatted' => $durationFmt,
+                    'published_at' => $publishedAt,
                     'native' => true,
                     'requires_ffmpeg' => false,
                     'url' => (string) $fmt['url'],
@@ -305,11 +328,16 @@ class MediaExtractorService
                     'label' => $qLabel.($hasAudio ? ' (Video+Audio)' : ' (Video Only)'),
                     'format' => $ext,
                     'mime_type' => explode(';', $mime)[0],
+                    'codec' => $codec,
+                    'bitrate_kbps' => $bitrateKbps,
                     'width' => $fmt['width'] ?? null,
                     'height' => $height ?: null,
                     'fps' => $fmt['fps'] ?? null,
                     'size_bytes' => $contentLen,
                     'size_formatted' => $contentLen ? $this->formatBytes($contentLen) : 'Stream',
+                    'duration_seconds' => $durationSec,
+                    'duration_formatted' => $durationFmt,
+                    'published_at' => $publishedAt,
                     'has_audio' => $hasAudio,
                     'source_type' => 'direct_url',
                     'url' => (string) $fmt['url'],
@@ -320,13 +348,18 @@ class MediaExtractorService
         usort($videoQualities, static fn (array $a, array $b): int => ((int) ($b['height'] ?? 0)) <=> ((int) ($a['height'] ?? 0)));
 
         $firstPlayable = null;
+        $firstSizeBytes = 0;
         foreach ($videoQualities as $vq) {
             if (! empty($vq['has_audio'])) {
                 $firstPlayable = $vq['url'];
+                $firstSizeBytes = (int) ($vq['size_bytes'] ?? 0);
                 break;
             }
         }
         $firstPlayable ??= $videoQualities[0]['url'] ?? null;
+        if ($firstSizeBytes === 0) {
+            $firstSizeBytes = (int) ($videoQualities[0]['size_bytes'] ?? 0);
+        }
 
         return [
             'platform' => 'youtube',
@@ -341,10 +374,11 @@ class MediaExtractorService
                 'title' => $title,
                 'author' => $author,
                 'duration_seconds' => $durationSec,
-                'duration_formatted' => $durationSec ? $this->formatDuration($durationSec) : null,
+                'duration_formatted' => $durationFmt,
                 'views' => isset($details['viewCount']) ? number_format((int) $details['viewCount']) : null,
-                'published_at' => $micro['publishDate'] ?? null,
+                'published_at' => $publishedAt,
                 'thumbnail' => $bestThumb,
+                'size_bytes' => $firstSizeBytes > 0 ? $firstSizeBytes : null,
                 'size_formatted' => $videoQualities[0]['size_formatted'] ?? null,
                 'mime_type' => $videoQualities[0]['mime_type'] ?? 'video/mp4',
                 'share_id' => $videoId,
@@ -352,10 +386,10 @@ class MediaExtractorService
                 'file_count' => count($videoQualities),
                 'description' => isset($details['shortDescription']) ? mb_substr((string) $details['shortDescription'], 0, 260) : null,
             ],
-            'files' => $this->qualitiesAsFileEntries($title, $videoQualities, $bestThumb),
+            'files' => $this->qualitiesAsFileEntries($title, $videoQualities, $bestThumb, $durationFmt, $publishedAt),
             'video_qualities' => $videoQualities,
-            'audio_formats' => $this->buildAudioOptions($nativeAudioFormats, $firstPlayable),
-            'video_containers' => $this->buildContainerOptions($title.'.mp4', $firstPlayable),
+            'audio_formats' => $this->buildAudioOptions($nativeAudioFormats, $firstPlayable, $durationSec, $firstSizeBytes, $publishedAt),
+            'video_containers' => $this->buildContainerOptions($title.'.mp4', $firstPlayable, $durationSec, $firstSizeBytes, $publishedAt),
             'note' => $videoQualities === []
                 ? 'YouTube returned ciphered/protected streams for this video without an external JS solver.'
                 : null,
@@ -376,6 +410,17 @@ class MediaExtractorService
         $thumb = $extracted['thumbnail'] ?? null;
         $sourceUrl = $videoQualities[0]['url'] ?? null;
 
+        $durationSec = isset($extracted['duration_seconds']) ? (int) $extracted['duration_seconds'] : null;
+        $durationFmt = $extracted['duration_formatted'] ?? ($durationSec ? $this->formatDuration($durationSec) : null);
+        $videoQualities = array_map(static function (array $q) use ($durationSec, $durationFmt): array {
+            return [
+                ...$q,
+                'duration_seconds' => $q['duration_seconds'] ?? $durationSec,
+                'duration_formatted' => $q['duration_formatted'] ?? $durationFmt,
+            ];
+        }, $videoQualities);
+        $firstSizeBytes = (int) ($videoQualities[0]['size_bytes'] ?? 0);
+
         return [
             'platform' => 'facebook',
             'platform_label' => 'Facebook',
@@ -390,22 +435,23 @@ class MediaExtractorService
             'metadata' => [
                 'title' => $title,
                 'author' => $extracted['author'] ?? 'Facebook',
-                'duration_seconds' => $extracted['duration_seconds'] ?? null,
-                'duration_formatted' => $extracted['duration_formatted'] ?? null,
+                'duration_seconds' => $durationSec,
+                'duration_formatted' => $durationFmt,
                 'views' => null,
                 'published_at' => null,
                 'thumbnail' => $thumb,
-                'size_formatted' => null,
+                'size_bytes' => $firstSizeBytes > 0 ? $firstSizeBytes : null,
+                'size_formatted' => $videoQualities[0]['size_formatted'] ?? null,
                 'mime_type' => 'video/mp4',
                 'share_id' => $extracted['video_id'] ?? null,
                 'md5' => null,
                 'file_count' => count($videoQualities),
                 'description' => $extracted['description'] ?? null,
             ],
-            'files' => $this->qualitiesAsFileEntries($title, $videoQualities, $thumb),
+            'files' => $this->qualitiesAsFileEntries($title, $videoQualities, $thumb, $durationFmt),
             'video_qualities' => $videoQualities,
-            'audio_formats' => $this->buildAudioOptions($nativeAudio, $sourceUrl),
-            'video_containers' => $this->buildContainerOptions('facebook-video.mp4', $sourceUrl),
+            'audio_formats' => $this->buildAudioOptions($nativeAudio, $sourceUrl, $durationSec, $firstSizeBytes),
+            'video_containers' => $this->buildContainerOptions('facebook-video.mp4', $sourceUrl, $durationSec, $firstSizeBytes),
             'note' => $videoQualities === [] ? 'Facebook did not expose a public video stream (post or reel may be private or require login).' : null,
         ];
     }
@@ -432,6 +478,17 @@ class MediaExtractorService
         }
         $sourceUrl ??= $videoQualities[0]['url'] ?? null;
 
+        $durationSec = isset($extracted['duration_seconds']) ? (int) $extracted['duration_seconds'] : null;
+        $durationFmt = $extracted['duration_formatted'] ?? ($durationSec ? $this->formatDuration($durationSec) : null);
+        $videoQualities = array_map(static function (array $q) use ($durationSec, $durationFmt): array {
+            return [
+                ...$q,
+                'duration_seconds' => $q['duration_seconds'] ?? $durationSec,
+                'duration_formatted' => $q['duration_formatted'] ?? $durationFmt,
+            ];
+        }, $videoQualities);
+        $firstSizeBytes = (int) ($videoQualities[0]['size_bytes'] ?? 0);
+
         return [
             'platform' => 'xhamster',
             'platform_label' => 'xHamster',
@@ -446,22 +503,23 @@ class MediaExtractorService
             'metadata' => [
                 'title' => $title,
                 'author' => $extracted['author'] ?? 'xHamster',
-                'duration_seconds' => $extracted['duration_seconds'] ?? null,
-                'duration_formatted' => $extracted['duration_formatted'] ?? null,
+                'duration_seconds' => $durationSec,
+                'duration_formatted' => $durationFmt,
                 'views' => $extracted['views'] ?? null,
                 'published_at' => null,
                 'thumbnail' => $thumb,
-                'size_formatted' => null,
+                'size_bytes' => $firstSizeBytes > 0 ? $firstSizeBytes : null,
+                'size_formatted' => $videoQualities[0]['size_formatted'] ?? null,
                 'mime_type' => 'video/mp4',
                 'share_id' => $extracted['video_id'] ?? null,
                 'md5' => null,
                 'file_count' => count($videoQualities),
                 'description' => $extracted['description'] ?? null,
             ],
-            'files' => $this->qualitiesAsFileEntries($title, $videoQualities, $thumb),
+            'files' => $this->qualitiesAsFileEntries($title, $videoQualities, $thumb, $durationFmt),
             'video_qualities' => $videoQualities,
-            'audio_formats' => $this->buildAudioOptions($nativeAudio, $sourceUrl),
-            'video_containers' => $this->buildContainerOptions('xhamster-video.mp4', $sourceUrl),
+            'audio_formats' => $this->buildAudioOptions($nativeAudio, $sourceUrl, $durationSec, $firstSizeBytes),
+            'video_containers' => $this->buildContainerOptions('xhamster-video.mp4', $sourceUrl, $durationSec, $firstSizeBytes),
             'note' => $videoQualities === [] ? 'xHamster did not expose a public video stream (enable Mirror/Embed fallback or configure optional Cookie in Admin).' : null,
         ];
     }
@@ -634,8 +692,13 @@ class MediaExtractorService
      * @param  list<array<string, mixed>>  $nativeAudio
      * @return list<array<string, mixed>>
      */
-    private function buildAudioOptions(array $nativeAudio, ?string $sourceVideoUrl): array
-    {
+    private function buildAudioOptions(
+        array $nativeAudio,
+        ?string $sourceVideoUrl,
+        ?int $durationSeconds = null,
+        int $sourceSizeBytes = 0,
+        ?string $modifiedFormatted = null,
+    ): array {
         $status = $this->ffmpeg->status();
         $serverReady = $status['server_ready'];
         $browserReady = $status['browser_wasm_ready'];
@@ -643,15 +706,25 @@ class MediaExtractorService
         $transcodeAvailable = $hasSource && ($serverReady || $browserReady);
         $mode = $serverReady ? 'server' : ($browserReady ? 'browser_wasm' : 'unavailable');
         $modeLabel = $serverReady ? 'Server FFmpeg' : ($browserReady ? 'Browser FFmpeg' : 'Requires FFmpeg');
+        $durationFmt = ($durationSeconds !== null && $durationSeconds > 0) ? $this->formatDuration($durationSeconds) : null;
         $options = $nativeAudio;
 
         foreach (['128', '192', '320', '360'] as $kbps) {
+            $estBytes = ($durationSeconds !== null && $durationSeconds > 0)
+                ? (int) round(((int) $kbps * 1000 / 8) * $durationSeconds)
+                : null;
+            $estLabel = $estBytes !== null ? '~'.$this->formatBytes($estBytes) : null;
             $options[] = [
                 'format' => 'mp3',
                 'bitrate' => "{$kbps}kbps",
+                'bitrate_kbps' => (int) $kbps,
                 'label' => "MP3 ({$kbps} kbps)",
                 'mime_type' => 'audio/mpeg',
-                'size_formatted' => $transcodeAvailable ? $modeLabel : 'Requires FFmpeg',
+                'size_bytes' => $estBytes,
+                'size_formatted' => $estLabel ?? ($transcodeAvailable ? $modeLabel : 'Requires FFmpeg'),
+                'duration_seconds' => $durationSeconds,
+                'duration_formatted' => $durationFmt,
+                'published_at' => $modifiedFormatted,
                 'native' => false,
                 'requires_ffmpeg' => true,
                 'transcode_mode' => $mode,
@@ -669,9 +742,20 @@ class MediaExtractorService
                 }
             }
             if (! $alreadyNative) {
+                $estKbps = match ($ext) {
+                    'm4a' => 128,
+                    'opus' => 96,
+                    'wav' => 1411,
+                    default => 128,
+                };
+                $estBytes = ($durationSeconds !== null && $durationSeconds > 0)
+                    ? (int) round(($estKbps * 1000 / 8) * $durationSeconds)
+                    : null;
+                $estLabel = $estBytes !== null ? '~'.$this->formatBytes($estBytes) : null;
                 $options[] = [
                     'format' => $ext,
-                    'bitrate' => 'original',
+                    'bitrate' => $ext === 'wav' ? '1411kbps' : 'original',
+                    'bitrate_kbps' => $estKbps,
                     'label' => strtoupper($ext).' Audio',
                     'mime_type' => match ($ext) {
                         'm4a' => 'audio/mp4',
@@ -679,7 +763,11 @@ class MediaExtractorService
                         'wav' => 'audio/wav',
                         default => 'audio/mpeg',
                     },
-                    'size_formatted' => $transcodeAvailable ? $modeLabel : 'Requires FFmpeg',
+                    'size_bytes' => $estBytes,
+                    'size_formatted' => $estLabel ?? ($transcodeAvailable ? $modeLabel : 'Requires FFmpeg'),
+                    'duration_seconds' => $durationSeconds,
+                    'duration_formatted' => $durationFmt,
+                    'published_at' => $modifiedFormatted,
                     'native' => false,
                     'requires_ffmpeg' => true,
                     'transcode_mode' => $mode,
@@ -695,13 +783,19 @@ class MediaExtractorService
     /**
      * @return list<array<string, mixed>>
      */
-    private function buildContainerOptions(string $filename, ?string $sourceVideoUrl = null): array
-    {
+    private function buildContainerOptions(
+        string $filename,
+        ?string $sourceVideoUrl = null,
+        ?int $durationSeconds = null,
+        int $sourceSizeBytes = 0,
+        ?string $modifiedFormatted = null,
+    ): array {
         $nativeExt = strtolower(pathinfo($filename, PATHINFO_EXTENSION) ?: 'mp4');
         $status = $this->ffmpeg->status();
         $serverReady = $status['server_ready'];
         $browserReady = $status['browser_wasm_ready'];
         $hasSource = $sourceVideoUrl !== null && trim($sourceVideoUrl) !== '';
+        $durationFmt = ($durationSeconds !== null && $durationSeconds > 0) ? $this->formatDuration($durationSeconds) : null;
         $containers = ['mp4', 'mkv', 'avi', 'webm', 'mov'];
         $out = [];
 
@@ -709,10 +803,18 @@ class MediaExtractorService
             $isNative = $ext === $nativeExt;
             $transcodeAvailable = ! $isNative && $hasSource && ($serverReady || $browserReady);
             $mode = $isNative ? 'native' : ($serverReady ? 'server' : ($browserReady ? 'browser_wasm' : 'unavailable'));
+            $sizeFormatted = $sourceSizeBytes > 0
+                ? ($isNative ? $this->formatBytes($sourceSizeBytes) : '~'.$this->formatBytes($sourceSizeBytes))
+                : null;
 
             $out[] = [
                 'format' => $ext,
                 'label' => strtoupper($ext).($isNative ? ' (Native)' : ($serverReady ? ' (Server FFmpeg)' : ($browserReady ? ' (Browser FFmpeg)' : ''))),
+                'size_bytes' => $sourceSizeBytes > 0 ? $sourceSizeBytes : null,
+                'size_formatted' => $sizeFormatted,
+                'duration_seconds' => $durationSeconds,
+                'duration_formatted' => $durationFmt,
+                'published_at' => $modifiedFormatted,
                 'native' => $isNative,
                 'requires_ffmpeg' => ! $isNative,
                 'transcode_mode' => $mode,
@@ -728,18 +830,31 @@ class MediaExtractorService
      * @param  list<array<string, mixed>>  $qualities
      * @return list<array<string, mixed>>
      */
-    private function qualitiesAsFileEntries(string $title, array $qualities, ?string $thumb): array
-    {
+    private function qualitiesAsFileEntries(
+        string $title,
+        array $qualities,
+        ?string $thumb,
+        ?string $durationFormatted = null,
+        ?string $publishedAt = null,
+    ): array {
         $entries = [];
         foreach ($qualities as $idx => $q) {
             $ext = (string) ($q['format'] ?? 'mp4');
             $safeName = preg_replace('/[^A-Za-z0-9._-]+/', '_', $title) ?: 'video';
+            $sizeBytes = (int) ($q['size_bytes'] ?? 0);
             $entries[] = [
                 'fs_id' => (string) ($idx + 1),
                 'filename' => "{$safeName}_{$q['quality']}.{$ext}",
                 'path' => "/{$safeName}.{$ext}",
-                'size' => (int) ($q['size_bytes'] ?? 0),
+                'extension' => $ext,
+                'size' => $sizeBytes,
+                'size_bytes' => $sizeBytes,
                 'size_formatted' => (string) ($q['size_formatted'] ?? 'Stream'),
+                'duration_formatted' => $q['duration_formatted'] ?? $durationFormatted,
+                'modified_formatted' => $q['published_at'] ?? $publishedAt,
+                'width' => $q['width'] ?? null,
+                'height' => $q['height'] ?? null,
+                'fps' => $q['fps'] ?? null,
                 'is_dir' => false,
                 'is_video' => true,
                 'mime_type' => (string) ($q['mime_type'] ?? 'video/mp4'),

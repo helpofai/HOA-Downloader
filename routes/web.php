@@ -9,6 +9,7 @@ use App\Models\MediaActivity;
 use App\Services\CookiePoolService;
 use App\Services\HumanVerificationService;
 use App\Services\MediaExtractorService;
+use App\Services\WebUiAccessService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -16,13 +17,15 @@ Route::get('/', function (
     Request $request,
     CookiePoolService $cookiePool,
     MediaExtractorService $mediaExtractor,
-    HumanVerificationService $humanVerify
+    HumanVerificationService $humanVerify,
+    WebUiAccessService $webUiAccess
 ) {
     $user = $request->user();
     $requireHuman = (bool) config('terabox.require_guest_human_verify', true) && $user === null;
 
     return view('downloader', [
         'apiKeyRequired' => (bool) config('terabox.require_api_key', false),
+        'webUiToken' => $webUiAccess->issueToken($request),
         'allowCustomCookie' => (bool) config('terabox.allow_custom_cookie', true),
         'cookieStatus' => $cookiePool->status(),
         'platforms' => MediaExtractorService::PLATFORMS,
@@ -39,13 +42,15 @@ Route::view('/welcome', 'welcome')->name('welcome');
 Route::get('/facebook', function (
     Request $request,
     MediaExtractorService $mediaExtractor,
-    HumanVerificationService $humanVerify
+    HumanVerificationService $humanVerify,
+    WebUiAccessService $webUiAccess
 ) {
     $user = $request->user();
     $requireHuman = (bool) config('terabox.require_guest_human_verify', true) && $user === null;
 
     return view('facebook.index', [
         'apiKeyRequired' => (bool) config('terabox.require_api_key', false),
+        'webUiToken' => $webUiAccess->issueToken($request),
         'ffmpegStatus' => $mediaExtractor->ffmpegStatus(),
         'requireHumanVerify' => $requireHuman,
         'humanChallenge' => $requireHuman ? $humanVerify->issueChallenge() : null,
@@ -55,13 +60,15 @@ Route::get('/facebook', function (
 Route::get('/xhamster', function (
     Request $request,
     MediaExtractorService $mediaExtractor,
-    HumanVerificationService $humanVerify
+    HumanVerificationService $humanVerify,
+    WebUiAccessService $webUiAccess
 ) {
     $user = $request->user();
     $requireHuman = (bool) config('terabox.require_guest_human_verify', true) && $user === null;
 
     return view('xhamster.xhamster', [
         'apiKeyRequired' => (bool) config('terabox.require_api_key', false),
+        'webUiToken' => $webUiAccess->issueToken($request),
         'ffmpegStatus' => $mediaExtractor->ffmpegStatus(),
         'requireHumanVerify' => $requireHuman,
         'humanChallenge' => $requireHuman ? $humanVerify->issueChallenge() : null,

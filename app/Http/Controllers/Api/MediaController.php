@@ -269,9 +269,15 @@ class MediaController extends Controller
             }
         }
         $primaryAudioSourceUrl ??= $primarySourceDownloadUrl;
-        $primaryFsId = $result['platform'] === 'terabox'
-            ? (string) ($result['files'][0]['fs_id'] ?? '')
-            : '';
+        $primaryFsId = '';
+        if ($result['platform'] === 'terabox') {
+            foreach ($result['files'] as $tbFile) {
+                if (empty($tbFile['is_dir']) && ! empty($tbFile['fs_id'])) {
+                    $primaryFsId = (string) $tbFile['fs_id'];
+                    break;
+                }
+            }
+        }
 
         $result['audio_formats'] = array_map(function (array $a) use ($apiKey, $safeBase, $result, $userId, $primaryAudioSourceUrl, $primaryFsId, $validated, $pwd): array {
             if (! empty($a['url']) && empty($a['requires_ffmpeg'])) {

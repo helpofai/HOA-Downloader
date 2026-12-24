@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\StreamProxyService;
+use App\Services\Terabox\TeraboxShareClient;
 use App\Services\TeraboxService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -303,5 +304,122 @@ class TeraboxApiTest extends TestCase
         $this->assertTrue($proxy->shouldRelayHost('https://cdn.terabox.fun/video.mp4'));
         $this->assertTrue($proxy->shouldRelayHost('https://d.1024terabox.app/video.mp4'));
         $this->assertFalse($proxy->shouldRelayHost('https://evil.example.com/video.mp4'));
+    }
+
+    public function test_terabox_subfolder_browsing_normalizes_paths_and_propagates_dir_metadata(): void
+    {
+        config()->set('terabox.cookies', ['ndus=folder_test_cookie']);
+        config()->set('terabox.cache_ttl', 0);
+        config()->set('terabox.require_guest_human_verify', false);
+
+        $seenListQueries = [];
+        $seenWapQueries = [];
+
+        Http::fake(function ($request) use (&$seenListQueries, &$seenWapQueries) {
+            $url = $request->url();
+            if (str_contains($url, '/sharing/link')) {
+                return Http::response('{"jsToken":"ABCDEF1234567890ABCDEF12"}', 200);
+            }
+            if (str_contains($url, '/share/list')) {
+                parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
+                $seenListQueries[] = $q;
+
+                if (($q['dir'] ?? null) === '/FolderA') {
+                    return Http::response([
+                        'errno' => 0,
+                        'share_id' => 555,
+                        'uk' => 666,
+                        'sign' => 'sig-sub',
+                        'timestamp' => 1700000100,
+                        'list' => [[
+                            'fs_id' => '902',
+                            'server_filename' => 'inside.mp4',
+                            'path' => '/FolderA/inside.mp4',
+                            'size' => 10485760,
+                            'isdir' => 0,
+                            'category' => 1,
+                            'server_mtime' => 1700000000,
+                            'dlink' => 'https://d.terabox.com/file/inside',
+                        ]],
+                    ], 200);
+                }
+
+                return Http::response([
+                    'errno' => 0,
+                    'share_id' => 555,
+                    'uk' => 666,
+                    'sign' => 'sig-root',
+                    'timestamp' => 1700000000,
+                    'list' => [
+                        [
+                            'fs_id' => '900',
+                            'server_filename' => 'FolderA',
+                            'path' => 'FolderA',
+                            'size' => 0,
+                            'isdir' => 1,
+                            'category' => 6,
+                            'server_mtime' => 1700000000,
+                        ],
+                        [
+                            'fs_id' => '901',
+                            'server_filename' => 'root-clip.mp4',
+                            'path' => '/root-clip.mp4',
+                            'size' => 5242880,
+                            'isdir' => 0,
+                            'category' => 1,
+                            'server_mtime' => 1700000000,
+                            'dlink' => 'https://d.terabox.com/file/root-clip',
+                        ],
+                    ],
+                ], 200);
+            }
+            if (str_contains($url, '/wap/share/filelist')) {
+                parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
+                $seenWapQueries[] = $q;
+
+                return Http::response('<script>window.__INITIAL_STATE__ = {"list":[{"fs_id":"999","server_filename":"wap_sub.mp4","path":"/WapDir/wap_sub.mp4","size":2048,"isdir":0,"category":1}]};</script>', 200);
+            }
+
+            return Http::response('', 200);
+        });
+
+        // 1. Root resolve returns normalized folder path, Folder size label, modified time, and extension
+        $rootResp = $this->postJson('/api/media/resolve', [
+            'url' => 'https://www.terabox.com/s/1folderShare',
+            'platform' => 'terabox',
+        ])->assertStatus(200)
+            ->assertJsonPath('data.dir', '/')
+            ->assertJsonPath('data.files.0.path', '/FolderA')
+            ->assertJsonPath('data.files.0.size_formatted', 'Folder')
+            ->assertJsonPath('data.files.0.is_dir', true)
+            ->assertJsonPath('data.files.1.extension', 'mp4')
+            ->assertJsonPath('data.video_qualities.0.fs_id', '901');
+
+        $this->assertNotEmpty($rootResp->json('data.files.0.modified_formatted'));
+        $this->assertNotEmpty($rootResp->json('data.files.1.modified_formatted'));
+
+        // 2. Clicking folder without leading slash still normalizes to /FolderA and sends root=0
+        $subResp = $this->postJson('/api/media/resolve', [
+            'url' => 'https://www.terabox.com/s/1folderShare',
+            'platform' => 'terabox',
+            'dir' => 'FolderA',
+        ])->assertStatus(200)
+            ->assertJsonPath('data.dir', '/FolderA')
+            ->assertJsonPath('data.files.0.filename', 'inside.mp4')
+            ->assertJsonPath('data.files.0.size_formatted', '10.00 MB')
+            ->assertJsonPath('data.files.0.extension', 'mp4');
+
+        $this->assertNotEmpty($subResp->json('data.video_qualities.0.modified_formatted'));
+        $subQuery = collect($seenListQueries)->first(static fn (array $q): bool => ($q['dir'] ?? null) === '/FolderA');
+        $this->assertNotNull($subQuery);
+        $this->assertSame('0', $subQuery['root'] ?? null);
+
+        // 3. Direct WAP fallback passes dir parameter properly
+        $client = app(TeraboxShareClient::class);
+        $origin = 'https://www.terabox.com';
+        $budget = 10;
+        $wapData = $client->fetchWapShareList($origin, $origin, '1folderShare', '', $budget, 'WapDir');
+        $this->assertSame('wap_sub.mp4', $wapData['list'][0]['server_filename']);
+        $this->assertSame('/WapDir', $seenWapQueries[0]['dir'] ?? null);
     }
 }

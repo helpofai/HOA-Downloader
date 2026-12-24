@@ -102,7 +102,7 @@ class AuthAndDeveloperPortalTest extends TestCase
 
         $rawToken = session('new_raw_token');
         $this->assertIsString($rawToken);
-        $this->assertStringStartsWith('tbx_live_', $rawToken);
+        $this->assertStringStartsWith('hoa_live_', $rawToken);
 
         $tokenRecord = ApiToken::query()->where('api_app_id', $app->id)->firstOrFail();
         $this->assertNotSame($rawToken, $tokenRecord->key_hash);

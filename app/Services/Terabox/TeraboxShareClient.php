@@ -164,6 +164,9 @@ class TeraboxShareClient
         bool $signed,
         int &$budget,
     ): array {
+        $dir = $this->normalizeDirPath($dir);
+        $isRoot = $dir === '/';
+        $effectiveCookie = $this->http->withUnlockCookie($cookie, (string) ($tokens['randsk'] ?? ''));
         $shortUrlVariants = $this->shortUrlCandidates($surl);
         $origins = $this->http->candidateOrigins($origin, $incomingOrigin);
         $lastError = null;
@@ -183,17 +186,19 @@ class TeraboxShareClient
                     'dp-logid' => $signed ? ($tokens['dp_logid'] ?? '') : '',
                     'jsToken' => $signed ? ($tokens['js_token'] ?? '') : '',
                     'shorturl' => $candidateShortUrl,
-                    'root' => $dir === '/' ? '1' : '0',
-                    'dir' => $dir === '/' ? null : $dir,
+                    'root' => $isRoot ? '1' : '0',
+                    'dir' => $isRoot ? null : $dir,
                     'page' => (string) $page,
                     'num' => (string) $limit,
                     'order' => 'name',
                     'desc' => '0',
                     'showempty' => '0',
+                    'by' => 'name',
+                    'sekey' => ! $isRoot && ! empty($tokens['randsk']) ? (string) $tokens['randsk'] : null,
                 ], static fn (mixed $v): bool => $v !== null && $v !== '');
 
                 try {
-                    $listResponse = $this->http->upstreamGet("{$candidateOrigin}/share/list", $query, $cookie, $referer);
+                    $listResponse = $this->http->upstreamGet("{$candidateOrigin}/share/list", $query, $effectiveCookie, $referer);
                 } catch (\Throwable $e) {
                     $lastError = $this->pickMoreInformativeError(
                         $lastError,
@@ -248,20 +253,21 @@ class TeraboxShareClient
                     }
                     $this->http->consumeBudget($budget);
                     try {
-                        $directResp = $this->http->upstreamGet("{$directOrigin}/share/list", [
+                        $directResp = $this->http->upstreamGet("{$directOrigin}/share/list", array_filter([
                             'app_id' => '250528',
                             'web' => '1',
                             'channel' => 'dubox',
                             'clienttype' => '0',
                             'shorturl' => $candidateShortUrl,
-                            'root' => $dir === '/' ? '1' : '0',
-                            'dir' => $dir === '/' ? null : $dir,
+                            'root' => $isRoot ? '1' : '0',
+                            'dir' => $isRoot ? null : $dir,
                             'page' => (string) $page,
                             'num' => (string) $limit,
                             'order' => 'name',
                             'desc' => '0',
                             'showempty' => '0',
-                        ], '', $referer, bypassRelay: true);
+                            'by' => 'name',
+                        ], static fn (mixed $v): bool => $v !== null && $v !== ''), '', $referer, bypassRelay: true);
                         $directJson = $directResp->json();
                         if (is_array($directJson) && (int) ($directJson['errno'] ?? -1) === 0) {
                             $origin = $directOrigin;
@@ -283,8 +289,9 @@ class TeraboxShareClient
      *
      * @return array<string, mixed>
      */
-    public function fetchWapShareList(string &$origin, string $incomingOrigin, string $surl, string $cookie, int &$budget): array
+    public function fetchWapShareList(string &$origin, string $incomingOrigin, string $surl, string $cookie, int &$budget, string $dir = '/'): array
     {
+        $dir = $this->normalizeDirPath($dir);
         $origins = $this->http->candidateOrigins($origin, $incomingOrigin);
         $lastError = null;
         $connectionFailures = 0;
@@ -295,8 +302,13 @@ class TeraboxShareClient
             }
             $this->http->consumeBudget($budget);
 
+            $wapQuery = array_filter([
+                'surl' => $surl,
+                'dir' => $dir !== '/' ? $dir : null,
+            ], static fn (mixed $v): bool => $v !== null && $v !== '');
+
             try {
-                $wapResp = $this->http->upstreamGet("{$candidateOrigin}/wap/share/filelist", ['surl' => $surl], $cookie, "{$candidateOrigin}/", true);
+                $wapResp = $this->http->upstreamGet("{$candidateOrigin}/wap/share/filelist", $wapQuery, $cookie, "{$candidateOrigin}/", true);
             } catch (\Throwable $e) {
                 $connectionFailures++;
                 $lastError = $this->pickMoreInformativeError(
@@ -586,5 +598,18 @@ class TeraboxShareClient
         }
 
         return array_values(array_unique($candidates));
+    }
+
+    private function normalizeDirPath(string $dir): string
+    {
+        $trimmed = trim(str_replace('\\', '/', $dir));
+        if ($trimmed === '' || $trimmed === '/') {
+            return '/';
+        }
+
+        $normalized = '/'.ltrim($trimmed, '/');
+        $normalized = preg_replace('#/+#', '/', $normalized) ?? $normalized;
+
+        return $normalized !== '/' ? rtrim($normalized, '/') : '/';
     }
 }
