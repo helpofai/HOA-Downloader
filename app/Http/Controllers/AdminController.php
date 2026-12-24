@@ -6,6 +6,8 @@ use App\Models\ApiApp;
 use App\Models\AuthAuditLog;
 use App\Models\MediaActivity;
 use App\Models\User;
+use App\Services\Admin\AdminDomainManager;
+use App\Services\Admin\DiagnosticsLogService;
 use App\Services\CookiePoolService;
 use App\Services\FfmpegService;
 use App\Services\MediaExtractorService;
@@ -208,7 +210,7 @@ class AdminController extends Controller
                 'played' => MediaActivity::query()->where('platform', 'xhamster')->where('action_type', MediaActivity::ACTION_PLAYED)->count(),
                 'downloaded' => MediaActivity::query()->where('platform', 'xhamster')->where('action_type', MediaActivity::ACTION_DOWNLOADED)->count(),
             ],
-            'diagnosticsLog' => $this->readDiagnosticsLog(),
+            'diagnosticsLog' => app(DiagnosticsLogService::class)->read(),
             'updater' => (static function (): array {
                 $svc = app(SystemUpdaterService::class);
 
@@ -573,69 +575,17 @@ class AdminController extends Controller
             'domain' => ['required', 'string', 'max:2048'],
         ]);
 
-        $platform = $validated['platform'];
-        $chunks = preg_split('/[\s,]+/', trim($validated['domain'])) ?: [];
-        $hosts = [];
-        foreach ($chunks as $chunk) {
-            $host = $this->extractHostname($chunk);
-            if ($host !== '' && ! in_array($host, $hosts, true)) {
-                $hosts[] = $host;
-            }
-        }
+        $domainManager = app(AdminDomainManager::class);
+        $hosts = $domainManager->parseHostList($validated['domain']);
 
         if ($hosts === []) {
             return redirect()->to(route('admin.dashboard').'#domains')->with('error', 'Please enter a valid domain or subdomain.');
         }
 
-        $added = 0;
-        if ($platform === 'terabox') {
-            $list = $this->settings->getSupportedDomains();
-            foreach ($hosts as $h) {
-                if (! in_array($h, $list, true)) {
-                    $list[] = $h;
-                    $added++;
-                }
-            }
-            $this->settings->saveSupportedDomains($list);
-        } elseif ($platform === 'facebook') {
-            $fb = $this->settings->getFacebookSettings();
-            $list = is_array($fb['allowed_hosts'] ?? null) ? $fb['allowed_hosts'] : [];
-            foreach ($hosts as $h) {
-                if (! in_array($h, $list, true)) {
-                    $list[] = $h;
-                    $added++;
-                }
-            }
-            $fb['allowed_hosts'] = $list;
-            $this->settings->saveFacebookSettings($fb);
-        } elseif ($platform === 'xhamster') {
-            $xh = $this->settings->getXhamsterSettings();
-            $list = is_array($xh['allowed_hosts'] ?? null) ? $xh['allowed_hosts'] : [];
-            foreach ($hosts as $h) {
-                if (! in_array($h, $list, true)) {
-                    $list[] = $h;
-                    $added++;
-                }
-            }
-            $xh['allowed_hosts'] = $list;
-            $this->settings->saveXhamsterSettings($xh);
-        } else {
-            $map = $this->settings->getPlatformDomains();
-            $list = $map[$platform] ?? [];
-            foreach ($hosts as $h) {
-                if (! in_array($h, $list, true)) {
-                    $list[] = $h;
-                    $added++;
-                }
-            }
-            $map[$platform] = $list;
-            $this->settings->savePlatformDomains($map);
-        }
-
-        $sync = $this->settings->syncRelayWorker();
+        $result = $domainManager->addPlatformHosts($validated['platform'], $hosts);
 
         return redirect()->to(route('admin.dashboard').'#domains')
-            ->with('status', "Added {$added} domain(s) to ".strtoupper($platform)." & auto-synced {$sync['count']} hosts to cloudflare-worker/relay.js.");
+            ->with('status', "Added {$result['added']} domain(s) to ".strtoupper($validated['platform'])." & auto-synced {$result['count']} hosts to cloudflare-worker/relay.js.");
     }
 
     public function deletePlatformDomain(Request $request): RedirectResponse
@@ -647,25 +597,7 @@ class AdminController extends Controller
 
         $platform = $validated['platform'];
         $target = strtolower(trim($validated['domain']));
-        $filterFn = static fn (string $d): bool => $d !== $target;
-
-        if ($platform === 'terabox') {
-            $this->settings->saveSupportedDomains(array_values(array_filter($this->settings->getSupportedDomains(), $filterFn)));
-        } elseif ($platform === 'facebook') {
-            $fb = $this->settings->getFacebookSettings();
-            $fb['allowed_hosts'] = array_values(array_filter((array) ($fb['allowed_hosts'] ?? []), $filterFn));
-            $this->settings->saveFacebookSettings($fb);
-        } elseif ($platform === 'xhamster') {
-            $xh = $this->settings->getXhamsterSettings();
-            $xh['allowed_hosts'] = array_values(array_filter((array) ($xh['allowed_hosts'] ?? []), $filterFn));
-            $this->settings->saveXhamsterSettings($xh);
-        } else {
-            $map = $this->settings->getPlatformDomains();
-            $map[$platform] = array_values(array_filter($map[$platform] ?? [], $filterFn));
-            $this->settings->savePlatformDomains($map);
-        }
-
-        $sync = $this->settings->syncRelayWorker();
+        $sync = app(AdminDomainManager::class)->removePlatformHost($platform, $target);
 
         return redirect()->to(route('admin.dashboard').'#domains')
             ->with('status', "Removed {$target} from ".strtoupper($platform)." & updated cloudflare-worker/relay.js ({$sync['count']} hosts).");
@@ -962,105 +894,14 @@ class AdminController extends Controller
                 ->with('error', 'xHamster test failed: '.$e->getMessage());
         }
     }
-    public function clearDiagnosticsLog(Request $request): RedirectResponse
+
+    public function clearDiagnosticsLog(Request $request, DiagnosticsLogService $diagnostics): RedirectResponse
     {
-        $logPath = storage_path('logs/laravel.log');
-        if (is_file($logPath)) {
-            @file_put_contents($logPath, '');
-        }
+        $diagnostics->clear();
 
         AuthAuditLog::record('diagnostics_log_cleared', Auth::id(), Auth::id(), $request);
 
         return redirect()->to(route('admin.dashboard').'#diagnostics')->with('status', 'Diagnostics log cleared.');
-    }
-
-    /**
-     * Read and redact the latest diagnostic entries from storage/logs/laravel.log.
-     *
-     * @return array{
-     *     path: string,
-     *     exists: bool,
-     *     size_bytes: int,
-     *     updated_at: ?string,
-     *     entries: list<array{timestamp: string, level: string, message: string}>
-     * }
-     */
-    private function readDiagnosticsLog(int $maxEntries = 50): array
-    {
-        $logPath = storage_path('logs/laravel.log');
-        if (! is_file($logPath) || ! is_readable($logPath)) {
-            return [
-                'path' => $logPath,
-                'exists' => false,
-                'size_bytes' => 0,
-                'updated_at' => null,
-                'entries' => [],
-            ];
-        }
-
-        $size = (int) (filesize($logPath) ?: 0);
-        $updated = filemtime($logPath);
-        $readBytes = min($size, 262144);
-        $raw = '';
-        if ($readBytes > 0) {
-            $fh = @fopen($logPath, 'rb');
-            if ($fh !== false) {
-                fseek($fh, -$readBytes, SEEK_END);
-                $raw = (string) fread($fh, $readBytes);
-                fclose($fh);
-            }
-        }
-
-        $lines = preg_split('/\r\n|\r|\n/', $raw) ?: [];
-        $entries = [];
-        foreach (array_reverse($lines) as $line) {
-            $line = trim($line);
-            if ($line === '') {
-                continue;
-            }
-            if (! preg_match('/^\[([^\]]+)\]\s+[A-Za-z0-9_.-]+\.(WARNING|ERROR|CRITICAL|ALERT|EMERGENCY|INFO|NOTICE):\s+(.*)$/', $line, $m)) {
-                continue;
-            }
-            $level = strtoupper($m[2]);
-            $message = $this->redactLogSecrets($m[3]);
-            $isRelevant = in_array($level, ['WARNING', 'ERROR', 'CRITICAL', 'ALERT', 'EMERGENCY'], true)
-                || stripos($message, 'TeraBox') !== false
-                || stripos($message, 'xHamster') !== false
-                || stripos($message, 'relay') !== false;
-            if (! $isRelevant) {
-                continue;
-            }
-
-            $entries[] = [
-                'timestamp' => $m[1],
-                'level' => $level,
-                'message' => mb_substr($message, 0, 1200),
-            ];
-
-            if (count($entries) >= $maxEntries) {
-                break;
-            }
-        }
-
-        return [
-            'path' => $logPath,
-            'exists' => true,
-            'size_bytes' => $size,
-            'updated_at' => $updated !== false ? date('Y-m-d H:i:s', $updated) : null,
-            'entries' => $entries,
-        ];
-    }
-
-    private function redactLogSecrets(string $text): string
-    {
-        $patterns = [
-            '/(ndus=)[^;\s"\',}]+/i' => '$1****',
-            '/(ndut_fmt=)[^;\s"\',}]+/i' => '$1****',
-            '/(X-Relay-Secret[\'"]?\s*[:=]\s*[\'"]?)[^\s"\',}]+/i' => '$1****',
-            '/(Bearer\s+)[A-Za-z0-9._-]+/i' => '$1****',
-        ];
-
-        return (string) (preg_replace(array_keys($patterns), array_values($patterns), $text) ?? $text);
     }
 
     private function maskCookie(string $cookie): string
@@ -1080,17 +921,6 @@ class AdminController extends Controller
 
     private function extractHostname(string $raw): string
     {
-        $trimmed = trim($raw);
-        if ($trimmed === '') {
-            return '';
-        }
-
-        if (! preg_match('#^https?://#i', $trimmed)) {
-            $trimmed = 'https://'.$trimmed;
-        }
-
-        $host = parse_url($trimmed, PHP_URL_HOST);
-
-        return is_string($host) ? strtolower(trim($host)) : '';
+        return app(AdminDomainManager::class)->extractHostname($raw);
     }
 }
