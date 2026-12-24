@@ -17,21 +17,24 @@
     <meta property="og:url" content="{{ url()->current() }}">
     <meta name="twitter:card" content="summary">
     <title>{{ config('app.name', 'HOA Downloader') }} &mdash; Multi-Platform Video Downloader &amp; API</title>
+    @php
+        $ldJson = [
+            '@context' => 'https://schema.org',
+            '@type' => 'WebApplication',
+            'name' => config('app.name', 'HOA Downloader'),
+            'url' => route('home'),
+            'applicationCategory' => 'MultimediaApplication',
+            'operatingSystem' => 'All',
+            'description' => config('app.description'),
+            'author' => [
+                '@type' => 'Organization',
+                'name' => config('app.author', 'Rajib Adhikary and the HelpOfAi team'),
+                'url' => config('app.author_uri', 'https://helpofai.com'),
+            ],
+        ];
+    @endphp
     <script type="application/ld+json">
-    {!! json_encode([
-        '@context' => 'https://schema.org',
-        '@type' => 'WebApplication',
-        'name' => config('app.name', 'HOA Downloader'),
-        'url' => route('home'),
-        'applicationCategory' => 'MultimediaApplication',
-        'operatingSystem' => 'All',
-        'description' => config('app.description'),
-        'author' => [
-            '@type' => 'Organization',
-            'name' => config('app.author', 'Rajib Adhikary and the HelpOfAi team'),
-            'url' => config('app.author_uri', 'https://helpofai.com'),
-        ],
-    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
+    {!! json_encode($ldJson, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
     </script>
     <style>
         :root {
@@ -1290,7 +1293,7 @@
                             <div class="player-wrap" id="playerWrap">
                                 <div class="player-header">
                                     <div class="player-title-wrap">
-                                        <span class="pill ok">PRO PLAYER</span>
+                                        <span class="pill ok">HOA Pro Player</span>
                                         <div class="player-title-text" id="playerTitle">Video Player</div>
                                     </div>
                                     <div class="dl-row-actions">
@@ -2321,6 +2324,7 @@ GET {{ url('/api/openapi.json') }}</pre>
 
             if (totalBytes > 0) {
                 const cappedPct = receivedBytes > totalBytes ? 99.0 : Math.min(99.5, (receivedBytes / totalBytes) * 100);
+                job.progressPct = cappedPct;
                 fillEl.classList.remove('indeterminate');
                 fillEl.style.width = `${cappedPct.toFixed(1)}%`;
                 pctEl.textContent = `${cappedPct.toFixed(1)}%`;
