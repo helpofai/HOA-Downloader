@@ -290,8 +290,11 @@ class SystemUpdaterService
         $latestRelease = null;
         $latestCommit = null;
         $remoteVersion = null;
-        $downloadUrl = "https://api.github.com/repos/{$repo}/zipball/{$branch}";
+        $downloadUrl = $token !== ''
+            ? "https://api.github.com/repos/{$repo}/zipball/{$branch}"
+            : "https://github.com/{$repo}/archive/refs/heads/{$branch}.zip";
         $notes = '';
+        $source = 'github_api';
 
         // 1. Check latest GitHub Release (if any)
         $releaseResp = Http::withHeaders($headers)->timeout(15)->get("https://api.github.com/repos/{$repo}/releases/latest");
@@ -329,14 +332,38 @@ class SystemUpdaterService
             }
         }
 
+        // 3. Shared-hosting fallback: if api.github.com hits the 60 req/hr IP rate limit (HTTP 403),
+        // fall back to the public Atom commit feed (not subject to API rate limits).
+        if ($latestRelease === null && $latestCommit === null && in_array($commitResp->status(), [403, 429], true)) {
+            $atomResp = Http::withHeaders([
+                'User-Agent' => $headers['User-Agent'],
+                'Accept' => 'application/atom+xml, application/xml, text/xml, */*',
+            ])->timeout(15)->get("https://github.com/{$repo}/commits/{$branch}.atom");
+
+            if ($atomResp->successful()) {
+                $latestCommit = $this->parseGithubAtomLatestCommit($atomResp->body());
+                if ($latestCommit !== null) {
+                    $source = 'github_atom_fallback';
+                    $downloadUrl = "https://github.com/{$repo}/archive/refs/heads/{$branch}.zip";
+                }
+            }
+        }
+
         if ($latestRelease === null && $latestCommit === null) {
             $status = $commitResp->status();
-            throw new \RuntimeException("Could not reach GitHub API for {$repo} (HTTP {$status}). Check repository name, branch, or add a GitHub token for private repos.");
+            $isRateLimit = $status === 429
+                || $commitResp->header('X-RateLimit-Remaining') === '0'
+                || stripos($commitResp->body(), 'rate limit') !== false;
+            $hint = $isRateLimit
+                ? 'GitHub API rate limit reached on this shared hosting IP. Add an optional GitHub token in Settings or use Upload ZIP.'
+                : 'Check repository name, branch, or add a GitHub token for private repos.';
+            throw new \RuntimeException("Could not reach GitHub API for {$repo} (HTTP {$status}). {$hint}");
         }
 
         $hasNewRelease = $remoteVersion !== null && version_compare($remoteVersion, (string) $current['version'], '>');
         $result = [
             'ok' => true,
+            'source' => $source,
             'checked_at' => now()->toIso8601String(),
             'repo' => $repo,
             'branch' => $branch,
@@ -356,6 +383,46 @@ class SystemUpdaterService
         ]);
 
         return $result;
+    }
+
+    /**
+     * Parse the newest commit entry from GitHub's public commits/{branch}.atom feed.
+     *
+     * @return array{sha: string, full_sha: string, message: string, date: string, author: string}|null
+     */
+    private function parseGithubAtomLatestCommit(string $xml): ?array
+    {
+        if (trim($xml) === '') {
+            return null;
+        }
+
+        $prev = libxml_use_internal_errors(true);
+        try {
+            $feed = simplexml_load_string($xml);
+            if ($feed === false || empty($feed->entry)) {
+                return null;
+            }
+            $entry = $feed->entry[0];
+            $id = (string) ($entry->id ?? '');
+            $fullSha = '';
+            if (preg_match('/([0-9a-f]{40})/i', $id, $m)) {
+                $fullSha = strtolower($m[1]);
+            }
+            if ($fullSha === '') {
+                return null;
+            }
+
+            return [
+                'sha' => substr($fullSha, 0, 7),
+                'full_sha' => $fullSha,
+                'message' => trim((string) ($entry->title ?? '')),
+                'date' => trim((string) ($entry->updated ?? '')),
+                'author' => trim((string) ($entry->author->name ?? '')),
+            ];
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($prev);
+        }
     }
 
     /**

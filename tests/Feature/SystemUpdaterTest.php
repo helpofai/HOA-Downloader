@@ -108,6 +108,38 @@ class SystemUpdaterTest extends TestCase
             ->assertJsonPath('latest_commit.sha', 'abcdef1');
     }
 
+    public function test_check_update_falls_back_to_github_atom_feed_when_api_rate_limited(): void
+    {
+        $this->authenticateAdmin();
+
+        $atom = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>tag:github.com,2008:Grit::Commit/97fb6dd1234567890abcdef1234567890abcdef1</id>
+    <updated>2026-12-24T09:45:00Z</updated>
+    <title>Fix JSON-LD @context directive</title>
+    <author><name>helpofai</name></author>
+  </entry>
+</feed>
+XML;
+
+        Http::fake([
+            'https://api.github.com/*' => Http::response(['message' => 'API rate limit exceeded'], 403, [
+                'X-RateLimit-Remaining' => '0',
+            ]),
+            'https://github.com/helpofai/HOA-Downloader/commits/main.atom' => Http::response($atom, 200),
+        ]);
+
+        $this->postJson('/admin/updater/check')
+            ->assertStatus(200)
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('source', 'github_atom_fallback')
+            ->assertJsonPath('latest_commit.sha', '97fb6dd')
+            ->assertJsonPath('latest_commit.message', 'Fix JSON-LD @context directive')
+            ->assertJsonPath('download_url', 'https://github.com/helpofai/HOA-Downloader/archive/refs/heads/main.zip');
+    }
+
     public function test_safe_zip_upgrade_preserves_env_blocks_zip_slip_and_rolls_back(): void
     {
         $svc = new SystemUpdaterService(
