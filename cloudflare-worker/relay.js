@@ -1,11 +1,29 @@
 /**
- * Optional Cloudflare Worker Upstream Relay for HOA Downloader API calls (TB, YT, FB, IG, TT, X, XH).
- * Deploy on Cloudflare Workers Free tier (100k req/day) so outbound requests originate
- * from Cloudflare edge IPs instead of your shared-hosting datacenter IP.
+ * ============================================================================
+ * HOA Downloader — Cloudflare Worker Upstream Relay
+ * ============================================================================
+ * Purpose:
+ *   Forwards approved upstream HTTP requests (TeraBox, YouTube, Instagram,
+ *   TikTok, X/Twitter, Facebook, xHamster) through Cloudflare edge IPs.
  *
- * Secret binding: wrangler secret put RELAY_SECRET
+ * Security:
+ *   - Constant-time `X-Relay-Secret` authentication (when RELAY_SECRET is set)
+ *   - Strict domain allowlist (`ALLOWED_TARGET_SUFFIXES`) against SSRF
+ *   - Manual redirect validation on every hop (blocks open-redirect SSRF)
+ *   - Strips sensitive/hop-by-hop headers before forwarding upstream
+ *
+ * Setup:
+ *   wrangler secret put RELAY_SECRET
+ *   NOTE: `app/Services/RelaySyncService.php` auto-syncs ALLOWED_TARGET_SUFFIXES.
+ * ============================================================================
  */
+
+// ----------------------------------------------------------------------------
+// 1. Multi-Platform SSRF Domain Allowlist
+//    Only URLs matching these host suffixes (or XHAMSTER_MIRROR_REGEX) are allowed.
+// ----------------------------------------------------------------------------
 const ALLOWED_TARGET_SUFFIXES = [
+    // --- TeraBox (TB) — Main domains, short-link & mirror hosts ---
     'terabox.com',
     'terabox.app',
     'terabox.club',
@@ -37,16 +55,19 @@ const ALLOWED_TARGET_SUFFIXES = [
     'www.teraboxapp.com',
     'www.terabox.app',
     'dm.1024tera.com',
+    // --- YouTube (YT) — Watch, Shorts, Embed & Media CDN ---
     'youtube.com',
     'www.youtube.com',
     'm.youtube.com',
     'youtu.be',
     'googlevideo.com',
     'ytimg.com',
+    // --- Instagram (IG) — Pages & CDN ---
     'instagram.com',
     'www.instagram.com',
     'instagr.am',
     'cdninstagram.com',
+    // --- TikTok (TT) — Pages, short links & CDN ---
     'tiktok.com',
     'www.tiktok.com',
     'vm.tiktok.com',
@@ -54,6 +75,7 @@ const ALLOWED_TARGET_SUFFIXES = [
     'tiktokcdn.com',
     'tiktokv.com',
     'musical.ly',
+    // --- X / Twitter (X) — Posts, short links & media CDN ---
     'x.com',
     'www.x.com',
     'twitter.com',
@@ -61,6 +83,7 @@ const ALLOWED_TARGET_SUFFIXES = [
     'mobile.twitter.com',
     't.co',
     'twimg.com',
+    // --- Facebook (FB) — Watch, Reels, mbasic & short links ---
     'facebook.com',
     'www.facebook.com',
     'm.facebook.com',
@@ -70,6 +93,7 @@ const ALLOWED_TARGET_SUFFIXES = [
     'www.fb.watch',
     'fb.com',
     'www.fb.com',
+    // --- xHamster (XH) — Main site & regional mirrors ---
     'xhamster.com',
     'www.xhamster.com',
     'm.xhamster.com',
@@ -81,6 +105,7 @@ const ALLOWED_TARGET_SUFFIXES = [
     'xhamster.desi',
     'xhamsterlive.com',
     'xh.video',
+    // --- Shared Media CDNs & Extra Platform Hosts ---
     'teraboxcdn.com',
     'teraboxcdn.net',
     'terabox.fun',
@@ -95,6 +120,10 @@ const ALLOWED_TARGET_SUFFIXES = [
     'ahcdn.com',
 ];
 
+// ----------------------------------------------------------------------------
+// 2. xHamster Detection & Default Browser Headers
+//    xHamster rejects bare requests; apply desktop headers when caller omits them.
+// ----------------------------------------------------------------------------
 const XHAMSTER_HOST_SUFFIXES = [
     'xhamster.com',
     'xhamster19.com',
@@ -111,11 +140,15 @@ const XHAMSTER_MIRROR_REGEX = /^(?:[a-z0-9-]+\.)?xhamster\d*\.(?:com|desi|name|t
 const XHAMSTER_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const XHAMSTER_REFERER = 'https://www.xhamster.com/';
 
+// ----------------------------------------------------------------------------
+// 3. Allowlist, Security & Header Sanitization Helpers
+// ----------------------------------------------------------------------------
 function hostMatchesSuffixes(hostname, suffixes) {
     const host = hostname.toLowerCase();
     return suffixes.some((s) => host === s || host.endsWith('.' + s));
 }
 
+/** Check URL scheme (http/https only) and domain suffix against SSRF allowlist. */
 function isAllowedTarget(rawUrl) {
     try {
         const parsed = new URL(rawUrl);
@@ -127,6 +160,7 @@ function isAllowedTarget(rawUrl) {
     }
 }
 
+/** Check whether the target belongs to xHamster or one of its numbered mirrors. */
 function isXhamsterUrl(rawUrl) {
     try {
         const host = new URL(rawUrl).hostname.toLowerCase();
@@ -136,6 +170,7 @@ function isXhamsterUrl(rawUrl) {
     }
 }
 
+/** Constant-time string comparison to prevent timing side-channel attacks on RELAY_SECRET. */
 function timingSafeEqual(a, b) {
     if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
     let diff = 0;
@@ -145,6 +180,7 @@ function timingSafeEqual(a, b) {
     return diff === 0;
 }
 
+/** Strip hop-by-hop and sensitive client headers before sending upstream. */
 function sanitizeUpstreamHeaders(rawHeaders) {
     const blocked = new Set(['host', 'x-relay-secret', 'cf-connecting-ip', 'x-forwarded-for', 'content-length']);
     const clean = {};
@@ -156,6 +192,10 @@ function sanitizeUpstreamHeaders(rawHeaders) {
     return clean;
 }
 
+/**
+ * Follow HTTP redirects manually (up to maxHops), validating every Location hop
+ * against the allowlist so an upstream 30x cannot pivot to internal/private IPs.
+ */
 async function fetchWithAllowedRedirects(initialUrl, init, maxHops = 5) {
     let currentUrl = initialUrl;
     let currentMethod = init.method || 'GET';
@@ -199,8 +239,13 @@ async function fetchWithAllowedRedirects(initialUrl, init, maxHops = 5) {
     throw new Error('Too many redirects');
 }
 
+// ----------------------------------------------------------------------------
+// 4. Cloudflare Worker Request Handler
+//    GET/HEAD -> health JSON | POST -> authenticated JSON or raw stream relay
+// ----------------------------------------------------------------------------
 export default {
     async fetch(request, env) {
+        // Health check endpoint (used by /admin#proxies "Test" button)
         if (request.method !== 'POST') {
             return Response.json({
                 ok: true,
@@ -209,6 +254,7 @@ export default {
             });
         }
 
+        // Reject unauthenticated POST requests when RELAY_SECRET is configured
         if (env.RELAY_SECRET && !timingSafeEqual(request.headers.get('X-Relay-Secret') || '', String(env.RELAY_SECRET))) {
             return Response.json({ error: 'Unauthorized relay request' }, { status: 401 });
         }
@@ -289,6 +335,7 @@ export default {
             });
         }
 
+        // Stream mode: pipe raw binary bytes (used for CDN video/audio downloads)
         if (payload?.stream === true) {
             const streamHeaders = new Headers(upstream.headers);
             streamHeaders.set('X-Relay-Upstream-Status', String(upstream.status));
@@ -298,6 +345,7 @@ export default {
             });
         }
 
+        // JSON mode (default): return status, normalized headers (incl. set-cookie array), and text body
         const body = method === 'HEAD' ? '' : await upstream.text();
         const headers = {};
         upstream.headers.forEach((v, k) => {

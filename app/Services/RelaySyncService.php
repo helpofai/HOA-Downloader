@@ -12,8 +12,12 @@ class RelaySyncService
     private const CDN_SUFFIXES = [
         'teraboxcdn.com',
         'teraboxcdn.net',
+        'terabox.fun',
+        '1024terabox.app',
+        'baidupcs.com',
         'duboxcdn.com',
         'googlevideo.com',
+        'youtube-nocookie.com',
         'ytimg.com',
         'fbcdn.net',
         'fbsbx.com',
@@ -51,6 +55,11 @@ class RelaySyncService
                     $rawHosts[] = (string) $host;
                 }
             }
+        }
+
+        // 2b. YouTube dedicated allowed hosts
+        foreach ((array) config('terabox.youtube.allowed_hosts', []) as $host) {
+            $rawHosts[] = (string) $host;
         }
 
         // 3. Facebook (FB)
