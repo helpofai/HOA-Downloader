@@ -194,9 +194,11 @@ class YtDlpService
         }
 
         return (bool) Cache::remember(self::SPAWN_CACHE_KEY, 300, function (): bool {
-            $cmd = PHP_BINARY !== '' && is_file(PHP_BINARY)
-                ? [PHP_BINARY, '-v']
-                : (DIRECTORY_SEPARATOR === '\\' ? ['cmd', '/c', 'echo', 'ok'] : ['/bin/echo', 'ok']);
+            // Test an external OS binary (not PHP_BINARY) because some shared hosts
+            // allow spawning PHP itself while blocking python3/yt-dlp/ffmpeg.
+            $cmd = DIRECTORY_SEPARATOR === '\\'
+                ? ['cmd', '/c', 'echo', 'ok']
+                : (is_file('/bin/echo') ? ['/bin/echo', 'ok'] : ['/usr/bin/python3', '--version']);
             $res = $this->runCommand($cmd, 4);
 
             return $res['exit_code'] === 0;
@@ -822,9 +824,15 @@ class YtDlpService
                 ]);
             }
         }
+        error_clear_last();
         $proc = @proc_open($command, $descriptors, $pipes, null, $env);
         if (! is_resource($proc)) {
-            return ['exit_code' => -1, 'stdout' => '', 'stderr' => 'Failed to spawn process via proc_open().'];
+            $lastErr = error_get_last();
+            $detail = is_array($lastErr) && ! empty($lastErr['message'])
+                ? ' ('.$this->logger->redact((string) $lastErr['message']).')'
+                : '';
+
+            return ['exit_code' => -1, 'stdout' => '', 'stderr' => 'Failed to spawn process via proc_open().'.$detail];
         }
 
         fclose($pipes[0]);
