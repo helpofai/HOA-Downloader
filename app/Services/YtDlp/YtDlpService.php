@@ -90,7 +90,7 @@ class YtDlpService
             if (! is_file($candidate)) {
                 continue;
             }
-            if (DIRECTORY_SEPARATOR === '/' && ! is_executable($candidate)) {
+            if (DIRECTORY_SEPARATOR === '/' && ! is_executable($candidate) && ! $this->isRunnableZipapp($candidate)) {
                 continue;
             }
 
@@ -141,7 +141,7 @@ class YtDlpService
         }
 
         $cached = Cache::remember(self::VERSION_CACHE_KEY, 600, function () use ($bin): string {
-            $res = $this->runCommand([$bin, '--version'], 8);
+            $res = $this->runCommand([...$this->buildInvocation($bin), '--version'], 12);
 
             return $res['exit_code'] === 0 ? trim($res['stdout']) : '';
         });
@@ -186,6 +186,15 @@ class YtDlpService
         $tmpWritable = is_dir($tmpDir) ? is_writable($tmpDir) : is_writable(storage_path('app'));
 
         $ready = $procOpen && $bin !== null && ! empty($settings['enabled']) && $settings['mode'] !== 'off';
+        $unexecFile = null;
+        if ($bin === null) {
+            foreach ([base_path('bin/yt-dlp'), base_path('bin/yt-dlp.exe')] as $cand) {
+                if (is_file($cand)) {
+                    $unexecFile = $cand;
+                    break;
+                }
+            }
+        }
 
         return [
             'ready' => $ready,
@@ -193,8 +202,10 @@ class YtDlpService
             'mode' => (string) $settings['mode'],
             'proc_open' => $procOpen,
             'binary_path' => $bin,
+            'binary_not_executable' => $unexecFile,
             'version' => $ver,
             'js_runtime' => $jsRuntime,
+            'python_binary' => $this->detectPythonBinary(),
             'ffmpeg_ready' => ! empty($ffmpeg['server_ready']),
             'ffmpeg_path' => $ffmpeg['binary_path'] ?? null,
             'pot_provider_url' => $settings['pot_provider_url'],
@@ -250,7 +261,7 @@ class YtDlpService
 
         try {
             $args = [
-                $bin,
+                ...$this->buildInvocation($bin),
                 '--dump-json',
                 '--no-playlist',
                 '--no-warnings',
@@ -350,7 +361,7 @@ class YtDlpService
             return ['ok' => false, 'output' => 'yt-dlp binary is missing or proc_open() is disabled.', 'version' => null, 'duration_ms' => 0];
         }
 
-        $res = $this->runCommand([$bin, '-U'], 60);
+        $res = $this->runCommand([...$this->buildInvocation($bin), '-U'], 60);
         $durationMs = (int) round((microtime(true) - $started) * 1000);
         $combined = $this->logger->redact(trim($res['stdout']."\n".$res['stderr']));
         $ver = $this->version(true);
@@ -456,24 +467,82 @@ class YtDlpService
             if (! $isWin) {
                 @chmod($destPath, 0755);
             }
+            clearstatcache(true, $destPath);
 
-            $ver = $this->canExecuteProcesses() ? $this->version(true) : null;
+            // Probe the freshly installed binary directly and log real stderr/exit code
+            $probe = $this->canExecuteProcesses()
+                ? $this->runCommand([...$this->buildInvocation($destPath), '--version'], 12)
+                : ['exit_code' => -1, 'stdout' => '', 'stderr' => 'PHP proc_open() is disabled.'];
+            $ver = ($probe['exit_code'] === 0 && trim($probe['stdout']) !== '') ? trim($probe['stdout']) : null;
+            $pythonBin = $this->detectPythonBinary();
+
+            // Shared-hosting fallback (CloudLinux/old glibc/noexec): install pure-Python zipapp `yt-dlp`
+            if ($ver === null && ! $isWin && $this->canExecuteProcesses() && $pythonBin !== null) {
+                $zipUrl = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp';
+                $zipTmp = $destPath.'.zipapp.'.Str::random(8);
+                try {
+                    $zipResp = Http::withHeaders([
+                        'User-Agent' => 'HOA-Downloader-YtDlp-Installer/1.0',
+                        'Accept' => 'application/octet-stream',
+                    ])->timeout(120)->withOptions([
+                        'verify' => $verify,
+                        'connect_timeout' => 15,
+                        'allow_redirects' => true,
+                        'sink' => $zipTmp,
+                    ])->get($zipUrl);
+
+                    $zipBytes = is_file($zipTmp) ? (int) filesize($zipTmp) : 0;
+                    if ($zipResp->successful() && $zipBytes > 512 * 1024 && @rename($zipTmp, $destPath)) {
+                        @chmod($destPath, 0755);
+                        clearstatcache(true, $destPath);
+                        $zipProbe = $this->runCommand([$pythonBin, $destPath, '--version'], 12);
+                        if ($zipProbe['exit_code'] === 0 && trim($zipProbe['stdout']) !== '') {
+                            $asset = 'yt-dlp (Python zipapp)';
+                            $bytes = $zipBytes;
+                            $ver = trim($zipProbe['stdout']);
+                            $probe = $zipProbe;
+                        }
+                    }
+                } catch (\Throwable) {
+                    // Keep original probe details for logging below
+                } finally {
+                    if (is_file($zipTmp)) {
+                        @unlink($zipTmp);
+                    }
+                }
+            }
+
+            Cache::forget(self::VERSION_CACHE_KEY);
+            if ($ver !== null) {
+                Cache::put(self::VERSION_CACHE_KEY, $ver, 600);
+            }
+
+            $perms = is_file($destPath) ? substr(sprintf('%o', (int) fileperms($destPath)), -4) : null;
             $note = $ver !== null
                 ? "Installed {$asset} v{$ver} into bin/."
                 : ($this->canExecuteProcesses()
-                    ? "Downloaded {$asset} into bin/, but --version probe failed (check glibc/exec permissions)."
+                    ? "Downloaded {$asset} into bin/, but --version probe failed (exit {$probe['exit_code']})."
                     : "Downloaded {$asset} into bin/, but PHP proc_open() is disabled.");
 
-            $this->logger->record('INFO', 'system', 'install_binary', $note, ['asset' => $asset, 'bytes' => $bytes, 'version' => $ver], $durationMs);
+            $this->logger->record($ver !== null ? 'INFO' : 'WARNING', 'system', 'install_binary', $note, [
+                'asset' => $asset,
+                'bytes' => $bytes,
+                'version' => $ver,
+                'perms' => $perms,
+                'is_executable' => is_executable($destPath),
+                'python3' => $pythonBin,
+                'exit_code' => $probe['exit_code'],
+                'stderr' => mb_substr(trim($probe['stderr']), 0, 400),
+            ], $durationMs);
 
             return [
-                'ok' => true,
+                'ok' => $ver !== null || ! $this->canExecuteProcesses(),
                 'asset' => $asset,
                 'path' => $destPath,
                 'version' => $ver,
                 'bytes' => $bytes,
                 'duration_ms' => $durationMs,
-                'message' => $note,
+                'message' => $note.($ver === null && trim($probe['stderr']) !== '' ? ' '.mb_substr(trim($probe['stderr']), 0, 200) : ''),
             ];
         } catch (\Throwable $e) {
             $durationMs = (int) round((microtime(true) - $started) * 1000);
@@ -605,6 +674,55 @@ class YtDlpService
         return $file;
     }
 
+    public function detectPythonBinary(): ?string
+    {
+        if (! $this->canExecuteProcesses()) {
+            return null;
+        }
+        foreach (['python3', 'python'] as $bin) {
+            $res = $this->runCommand(DIRECTORY_SEPARATOR === '\\' ? ['where', $bin] : ['which', $bin], 3);
+            if ($res['exit_code'] === 0 && trim($res['stdout']) !== '') {
+                $first = trim((string) strtok($res['stdout'], "\r\n"));
+                if ($first !== '') {
+                    return $first;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Pure-Python yt-dlp zipapps start with a shebang (#!) and run via `python3 bin/yt-dlp`
+     * even when shared hosting mounts bin/ or /tmp with noexec or has older glibc.
+     */
+    public function isRunnableZipapp(string $path): bool
+    {
+        if (! is_file($path) || ! is_readable($path)) {
+            return false;
+        }
+        $head = (string) @file_get_contents($path, false, null, 0, 64);
+
+        return str_starts_with($head, '#!') && str_contains(strtolower($head), 'python') && $this->detectPythonBinary() !== null;
+    }
+
+    /**
+     * Build safe argv prefix for executing either a native binary or a Python zipapp.
+     *
+     * @return list<string>
+     */
+    public function buildInvocation(string $bin): array
+    {
+        if (DIRECTORY_SEPARATOR === '/' && $this->isRunnableZipapp($bin)) {
+            $py = $this->detectPythonBinary();
+            if ($py !== null) {
+                return [$py, $bin];
+            }
+        }
+
+        return [$bin];
+    }
+
     /**
      * Execute a binary with strict array-argv and hard wall-clock timeout.
      *
@@ -618,7 +736,22 @@ class YtDlpService
             1 => ['pipe', 'w'],
             2 => ['pipe', 'w'],
         ];
-        $proc = @proc_open($command, $descriptors, $pipes);
+        // Pass a writable TMPDIR so PyInstaller yt-dlp_linux works even when /tmp is mounted noexec
+        $env = null;
+        if (DIRECTORY_SEPARATOR === '/') {
+            $tmpDir = storage_path('app/ytdlp-tmp');
+            if (! is_dir($tmpDir)) {
+                @mkdir($tmpDir, 0755, true);
+            }
+            if (is_dir($tmpDir) && is_writable($tmpDir)) {
+                $env = array_merge($_ENV ?: [], [
+                    'PATH' => (string) (getenv('PATH') ?: '/usr/local/bin:/usr/bin:/bin'),
+                    'HOME' => (string) (getenv('HOME') ?: $tmpDir),
+                    'TMPDIR' => $tmpDir,
+                ]);
+            }
+        }
+        $proc = @proc_open($command, $descriptors, $pipes, null, $env);
         if (! is_resource($proc)) {
             return ['exit_code' => -1, 'stdout' => '', 'stderr' => 'Failed to spawn process via proc_open().'];
         }

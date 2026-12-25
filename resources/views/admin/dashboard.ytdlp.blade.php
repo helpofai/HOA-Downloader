@@ -157,8 +157,8 @@
                                     </tr>
                                     <tr>
                                         <td><code>yt-dlp</code> Binary</td>
-                                        <td><span class="pill {{ !empty($ytdlpStatus['binary_path']) ? 'ok' : 'warn' }}">{{ !empty($ytdlpStatus['binary_path']) ? 'Found' : 'Missing' }}</span></td>
-                                        <td class="muted"><code>{{ $ytdlpStatus['binary_path'] ?? 'bin/yt-dlp' }}</code></td>
+                                        <td><span class="pill {{ !empty($ytdlpStatus['binary_path']) ? 'ok' : (!empty($ytdlpStatus['binary_not_executable']) ? 'bad' : 'warn') }}">{{ !empty($ytdlpStatus['binary_path']) ? 'Found' : (!empty($ytdlpStatus['binary_not_executable']) ? 'No Exec' : 'Missing') }}</span></td>
+                                        <td class="muted"><code>{{ $ytdlpStatus['binary_path'] ?? ($ytdlpStatus['binary_not_executable'] ? $ytdlpStatus['binary_not_executable'].' (not executable)' : 'bin/yt-dlp') }}</code></td>
                                     </tr>
                                     <tr>
                                         <td><code>yt-dlp</code> Version</td>
