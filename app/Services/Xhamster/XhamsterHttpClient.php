@@ -25,35 +25,37 @@ class XhamsterHttpClient
      *
      * @return array{response: ?Response, status: int, error: ?string, via_relay: bool}
      */
-    public function safeFetchPage(string $url, ?string $referer = null): array
+    public function safeFetchPage(string $url, ?string $referer = null, bool $skipRelay = false): array
     {
         $resolvedReferer = $referer ?? $this->originFromUrl($url);
-        $pool = app(ProxyPoolService::class)->sendWithFailover(
-            'xhamster',
-            'GET',
-            $url,
-            $this->buildPageHeaders($resolvedReferer),
-            null,
-            $this->extractStickyKey($url),
-        );
-        if ($pool !== null && $pool['response'] !== null) {
-            return [
-                'response' => $pool['response'],
-                'status' => $pool['status'],
-                'error' => $pool['error'],
-                'via_relay' => str_starts_with((string) ($pool['via'] ?? ''), 'relay:'),
-            ];
-        }
-
-        if ($this->shouldUseRelayForUrl($url)) {
-            $relayResult = $this->fetchViaCloudflareRelay($url, $resolvedReferer);
-            if ($relayResult['response'] !== null) {
-                return $relayResult;
+        if (! $skipRelay) {
+            $pool = app(ProxyPoolService::class)->sendWithFailover(
+                'xhamster',
+                'GET',
+                $url,
+                $this->buildPageHeaders($resolvedReferer),
+                null,
+                $this->extractStickyKey($url),
+            );
+            if ($pool !== null && $pool['response'] !== null) {
+                return [
+                    'response' => $pool['response'],
+                    'status' => $pool['status'],
+                    'error' => $pool['error'],
+                    'via_relay' => str_starts_with((string) ($pool['via'] ?? ''), 'relay:'),
+                ];
             }
-            Log::warning('xHamster Cloudflare relay fetch failed, falling back to direct request', [
-                'url' => $url,
-                'error' => $relayResult['error'],
-            ]);
+
+            if ($this->shouldUseRelayForUrl($url)) {
+                $relayResult = $this->fetchViaCloudflareRelay($url, $resolvedReferer);
+                if ($relayResult['response'] !== null) {
+                    return $relayResult;
+                }
+                Log::warning('xHamster Cloudflare relay fetch failed, falling back to direct request', [
+                    'url' => $url,
+                    'error' => $relayResult['error'],
+                ]);
+            }
         }
 
         try {

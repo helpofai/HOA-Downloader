@@ -3,6 +3,7 @@
 namespace App\Services\YouTube;
 
 use App\Exceptions\TeraboxException;
+use App\Services\Proxy\ProxyPoolService;
 use Illuminate\Support\Facades\Log;
 
 class YouTubeMediaExtractor
@@ -97,7 +98,8 @@ class YouTubeMediaExtractor
             ];
         }
 
-        $tryInnerTube = function (array $clients, ?string $key) use (&$playerJson, &$strategy, &$lastStatus, &$lastError, &$streamUserAgent, $videoId): bool {
+        $usedRelay = false;
+        $tryInnerTube = function (array $clients, ?string $key, bool $skipRelay = false) use (&$playerJson, &$strategy, &$lastStatus, &$lastError, &$streamUserAgent, &$usedRelay, $videoId): bool {
             $endpoint = $key !== null
                 ? "https://www.youtube.com/youtubei/v1/player?key={$key}&prettyPrint=false"
                 : 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false';
@@ -112,7 +114,11 @@ class YouTubeMediaExtractor
                         'racyCheckOk' => true,
                     ],
                     $clientDef['headers'],
+                    $skipRelay,
                 );
+                if (! empty($innerFetch['via_relay'])) {
+                    $usedRelay = true;
+                }
                 $innerResp = $innerFetch['response'];
                 $lastStatus = $innerFetch['status'] ?: $lastStatus;
                 $lastError = $innerFetch['error'] ?? $lastError;
@@ -121,7 +127,7 @@ class YouTubeMediaExtractor
                     $candidate = $innerResp->json();
                     if (is_array($candidate) && $this->hasDirectPlayableUrl($candidate)) {
                         $playerJson = $candidate;
-                        $strategy = $clientDef['strategy'];
+                        $strategy = ! empty($innerFetch['via_relay']) ? $clientDef['strategy'].'_relay' : $clientDef['strategy'];
                         $streamUserAgent = $clientDef['headers']['User-Agent'] ?? null;
 
                         return true;
@@ -135,11 +141,23 @@ class YouTubeMediaExtractor
             return false;
         };
 
-        $tryInnerTube($playerClients, null);
+        // Prefer direct InnerTube first when Proxy Pool is off so googlevideo url_ip matches our download IP (prevents HTTP 403)
+        $poolEnabled = app(ProxyPoolService::class)->getPoolSettings()['enabled'];
+        if ($poolEnabled) {
+            $gotPlayable = $tryInnerTube($playerClients, null, false);
+            if (! $gotPlayable && $usedRelay) {
+                $gotPlayable = $tryInnerTube($playerClients, null, true);
+            }
+        } else {
+            $gotPlayable = $tryInnerTube($playerClients, null, true);
+            if (! $gotPlayable && (bool) config('terabox.use_cloudflare_relay', false)) {
+                $gotPlayable = $tryInnerTube($playerClients, null, false);
+            }
+        }
 
         // If IOS returned only adaptive video-only streams, merge muxed (audio+video) formats from ANDROID_VR
         $extraMuxedFormats = [];
-        if ($strategy === 'youtube_innertube_ios' && ! $this->hasMuxedPlayableUrl($playerJson) && (bool) config('terabox.youtube.enable_innertube_android', true)) {
+        if (str_starts_with($strategy, 'youtube_innertube_ios') && ! $this->hasMuxedPlayableUrl($playerJson) && (bool) config('terabox.youtube.enable_innertube_android', true)) {
             $vrFetch = $this->http->safePostJson(
                 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false',
                 [
@@ -164,6 +182,7 @@ class YouTubeMediaExtractor
                     'X-YouTube-Client-Name' => '28',
                     'X-YouTube-Client-Version' => '1.56.21',
                 ],
+                ! str_ends_with($strategy, '_relay'),
             );
             $vrJson = $vrFetch['response']?->json();
             if (is_array($vrJson) && is_array($vrJson['streamingData']['formats'] ?? null)) {

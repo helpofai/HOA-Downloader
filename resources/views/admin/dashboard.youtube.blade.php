@@ -94,4 +94,103 @@
                         </div>
                     </div>
                 </div>
+
+                {{-- Complete Beginner Guide: Optional YouTube Cookie & Custom User-Agent --}}
+                <div class="card" style="margin-top:16px;">
+                    <div class="card-head">
+                        <div>
+                            <h2>Beginner Step-by-Step Guide: YouTube Cookie &amp; Custom User-Agent</h2>
+                            <div class="sub">How to fix <code>LOGIN_REQUIRED: Sign in to confirm you&rsquo;re not a bot</code>, when to use a custom User-Agent, and what a cookie can (and cannot) fix.</div>
+                        </div>
+                        <span class="pill {{ !empty($youtubeSettings['cookie']) ? 'ok' : 'warn' }}">
+                            Cookie: {{ !empty($youtubeSettings['cookie']) ? 'Saved (masked)' : 'Not set' }}
+                        </span>
+                    </div>
+
+                    <details class="collapse-box" open>
+                        <summary>1. How to Get a YouTube Cookie (Step-by-Step, Beginner Friendly)</summary>
+                        <div class="sub" style="line-height:1.7;">
+                            <strong>Important safety rule first:</strong> Create a <strong>free secondary / throwaway Google account</strong>. Never paste cookies from your main personal Google / Gmail account.
+                            <br><br>
+                            <strong>Step 1:</strong> Open an <strong>Incognito / Private browser window</strong> (Chrome, Edge, or Brave) and sign in to <code>https://www.youtube.com</code> with your secondary account.<br>
+                            <strong>Step 2:</strong> Press <strong><code>F12</code></strong> (or right-click anywhere &rarr; <strong>Inspect</strong>) to open DevTools.<br>
+                            <strong>Step 3:</strong> Click the <strong>Network</strong> tab &rarr; filter by <strong>Fetch/XHR</strong> &rarr; reload the YouTube page (<code>F5</code>).<br>
+                            <strong>Step 4:</strong> Click any request to <code>www.youtube.com</code> (for example <code>player?</code> or <code>browse?</code> or the first document request).<br>
+                            <strong>Step 5:</strong> In the right panel under <strong>Headers &rarr; Request Headers</strong>, find the line starting with <strong><code>cookie:</code></strong>.<br>
+                            <strong>Step 6:</strong> Right-click the value after <code>cookie:</code> &rarr; <strong>Copy value</strong> (do NOT copy the word <code>cookie:</code> itself).<br>
+                            <strong>Step 7:</strong> Paste it into <strong>Optional YouTube Cookie</strong> above and click <strong>Save YouTube Settings</strong>.
+                            <br><br>
+                            <strong>Example format (fake placeholder values):</strong>
+                            <pre style="margin:6px 0 8px; padding:10px 12px; border-radius:8px; background:rgba(0,0,0,0.28); overflow:auto;"><code>CONSENT=YES+cb.20210328-17-p0.en+FX+917; SID=EXAMPLE_SID; HSID=EXAMPLE_HSID; SSID=EXAMPLE_SSID; APISID=EXAMPLE_APISID; SAPISID=EXAMPLE_SAPISID; __Secure-1PSID=EXAMPLE_1PSID; __Secure-3PSID=EXAMPLE_3PSID</code></pre>
+                            <em>Tip:</em> Close the Incognito window <strong>without clicking Sign Out</strong>. If you click Sign Out, Google immediately invalidates the cookie! (You can also export cookies using a trusted browser extension in <em>Header String</em> format.)
+                        </div>
+                    </details>
+
+                    <details class="collapse-box">
+                        <summary>2. Custom User-Agent (Optional) &mdash; When to Change It</summary>
+                        <div class="sub" style="line-height:1.7;">
+                            <strong>Most users should leave this blank.</strong> When blank, the server automatically sends the matching native InnerTube User-Agent (e.g. iOS / Android VR) for API resolves and the global browser User-Agent for HTML watch pages.
+                            <br><br>
+                            <strong>Only set a Custom User-Agent if:</strong><br>
+                            &bull; You want your HTML/embed requests to match the exact desktop browser where you exported your YouTube cookie.<br>
+                            &bull; To copy yours: open <code>chrome://version</code> (or Console &rarr; type <code>navigator.userAgent</code>) and paste the single line below.
+                            <br><br>
+                            <strong>Example Desktop Chrome User-Agent:</strong>
+                            <pre style="margin:6px 0 8px; padding:10px 12px; border-radius:8px; background:rgba(0,0,0,0.28); overflow:auto;"><code>Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36</code></pre>
+                            <em>Note:</em> InnerTube <code>IOS</code> / <code>ANDROID_VR</code> calls still override with their native client User-Agent automatically so YouTube keeps returning unencrypted playable streams.
+                        </div>
+                    </details>
+
+                    <details class="collapse-box" open>
+                        <summary>3. Honest Answer: Will a YouTube Cookie Fix <em>All</em> Issues?</summary>
+                        <div class="sub" style="line-height:1.7;">
+                            <div class="table-wrap" style="margin-top:6px;">
+                                <table>
+                                    <thead>
+                                    <tr>
+                                        <th>Issue / Error</th>
+                                        <th>Fixed by Cookie?</th>
+                                        <th>What Actually Fixes It</th>
+                                    </tr>
+                                    </thead>
+                                    <tbody>
+                                    <tr>
+                                        <td><code>LOGIN_REQUIRED: Sign in to confirm you&rsquo;re not a bot</code></td>
+                                        <td><span class="pill ok">Usually YES</span></td>
+                                        <td>Secondary YouTube cookie clears most bot-score gates immediately.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Age-restricted public videos</td>
+                                        <td><span class="pill ok">Usually YES</span></td>
+                                        <td>Requires a signed-in 18+ Google account cookie.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>The uploader has not made this video available in your country</code></td>
+                                        <td><span class="pill off">NO</span></td>
+                                        <td>Geo-block is based on <strong>IP country</strong>. Add a relay/proxy in an allowed region (e.g. <code>IN</code>, <code>SG</code>, <code>US</code>) in <strong>Proxy &amp; Relay Pool</strong>.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>HTTP 403</code> on download (<code>googlevideo.com</code>)</td>
+                                        <td><span class="pill off">NO</span></td>
+                                        <td>IP mismatch between resolve &amp; download (already matched automatically by our extractor; re-resolve for a fresh token).</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Members-only / private / deleted / DRM videos</td>
+                                        <td><span class="pill off">NO</span></td>
+                                        <td>Not publicly accessible without ownership/membership or DRM decryption.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Cookie stops working after days/weeks</td>
+                                        <td><span class="pill warn">Needs Refresh</span></td>
+                                        <td>Google rotates <code>__Secure-1PSID</code> periodically or after heavy traffic. Re-copy from a fresh session &amp; update here.</td>
+                                    </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div style="margin-top:10px;">
+                                <strong>Best production combination:</strong> Secondary YouTube cookie (here) + 2&ndash;3 multi-region relays in <strong>Proxy &amp; Relay Pool</strong> (<code>/admin#proxies</code>) with a small Tier 2 residential proxy backup.
+                            </div>
+                        </div>
+                    </details>
+                </div>
             </section>

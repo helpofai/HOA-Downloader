@@ -64,7 +64,7 @@ trait HandlesSignedMediaTokens
             filename: (string) ($payload['filename'] ?? 'media.mp4'),
             mimeType: (string) ($payload['mime_type'] ?? 'video/mp4'),
             headers: [
-                'User-Agent' => (string) config('terabox.user_agent'),
+                'User-Agent' => (string) ($payload['user_agent'] ?? config('terabox.user_agent')),
                 'Referer' => (string) ($payload['referer'] ?? $defaultReferer),
                 'Accept' => '*/*',
             ],
@@ -72,6 +72,7 @@ trait HandlesSignedMediaTokens
             asAttachment: $asAttachment,
             headOnly: $request->isMethod('HEAD'),
             contentLength: isset($payload['size_bytes']) ? (int) $payload['size_bytes'] : null,
+            forceRelay: ! empty($payload['force_relay']),
         );
     }
 

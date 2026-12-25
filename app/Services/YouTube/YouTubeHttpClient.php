@@ -38,35 +38,37 @@ class YouTubeHttpClient
      *
      * @return array{response: ?Response, status: int, error: ?string, via_relay: bool}
      */
-    public function safeGet(string $url, string $referer = 'https://www.youtube.com/'): array
+    public function safeGet(string $url, string $referer = 'https://www.youtube.com/', bool $skipRelay = false): array
     {
         $headers = $this->buildHeaders($referer);
-        $pool = app(ProxyPoolService::class)->sendWithFailover(
-            'youtube',
-            'GET',
-            $url,
-            $headers,
-            null,
-            $this->extractStickyKey($url),
-        );
-        if ($pool !== null && $pool['response'] !== null) {
-            return [
-                'response' => $pool['response'],
-                'status' => $pool['status'],
-                'error' => $pool['error'],
-                'via_relay' => str_starts_with((string) ($pool['via'] ?? ''), 'relay:'),
-            ];
-        }
-
-        if ($this->shouldUseRelay($url)) {
-            $relay = $this->sendViaRelay('GET', $url, $headers);
-            if ($relay['response'] !== null) {
-                return $relay;
+        if (! $skipRelay) {
+            $pool = app(ProxyPoolService::class)->sendWithFailover(
+                'youtube',
+                'GET',
+                $url,
+                $headers,
+                null,
+                $this->extractStickyKey($url),
+            );
+            if ($pool !== null && $pool['response'] !== null) {
+                return [
+                    'response' => $pool['response'],
+                    'status' => $pool['status'],
+                    'error' => $pool['error'],
+                    'via_relay' => str_starts_with((string) ($pool['via'] ?? ''), 'relay:'),
+                ];
             }
-            Log::warning('YouTube Cloudflare relay GET failed, falling back to direct request', [
-                'url' => $url,
-                'error' => $relay['error'],
-            ]);
+
+            if ($this->shouldUseRelay($url)) {
+                $relay = $this->sendViaRelay('GET', $url, $headers);
+                if ($relay['response'] !== null) {
+                    return $relay;
+                }
+                Log::warning('YouTube Cloudflare relay GET failed, falling back to direct request', [
+                    'url' => $url,
+                    'error' => $relay['error'],
+                ]);
+            }
         }
 
         try {
@@ -95,7 +97,7 @@ class YouTubeHttpClient
      * @param  array<string, string>  $extraHeaders
      * @return array{response: ?Response, status: int, error: ?string, via_relay: bool}
      */
-    public function safePostJson(string $url, array $payload, array $extraHeaders = []): array
+    public function safePostJson(string $url, array $payload, array $extraHeaders = [], bool $skipRelay = false): array
     {
         $headers = array_merge($this->buildHeaders('https://www.youtube.com/'), [
             'Content-Type' => 'application/json',
@@ -104,30 +106,32 @@ class YouTubeHttpClient
         ], $extraHeaders);
 
         $encodedBody = (string) json_encode($payload);
-        $stickyKey = isset($payload['videoId']) && is_string($payload['videoId'])
-            ? $payload['videoId']
-            : $this->extractStickyKey($url);
-        $pool = app(ProxyPoolService::class)->sendWithFailover(
-            'youtube',
-            'POST',
-            $url,
-            $headers,
-            $encodedBody,
-            $stickyKey,
-        );
-        if ($pool !== null && $pool['response'] !== null) {
-            return [
-                'response' => $pool['response'],
-                'status' => $pool['status'],
-                'error' => $pool['error'],
-                'via_relay' => str_starts_with((string) ($pool['via'] ?? ''), 'relay:'),
-            ];
-        }
+        if (! $skipRelay) {
+            $stickyKey = isset($payload['videoId']) && is_string($payload['videoId'])
+                ? $payload['videoId']
+                : $this->extractStickyKey($url);
+            $pool = app(ProxyPoolService::class)->sendWithFailover(
+                'youtube',
+                'POST',
+                $url,
+                $headers,
+                $encodedBody,
+                $stickyKey,
+            );
+            if ($pool !== null && $pool['response'] !== null) {
+                return [
+                    'response' => $pool['response'],
+                    'status' => $pool['status'],
+                    'error' => $pool['error'],
+                    'via_relay' => str_starts_with((string) ($pool['via'] ?? ''), 'relay:'),
+                ];
+            }
 
-        if ($this->shouldUseRelay($url)) {
-            $relay = $this->sendViaRelay('POST', $url, $headers, $encodedBody);
-            if ($relay['response'] !== null) {
-                return $relay;
+            if ($this->shouldUseRelay($url)) {
+                $relay = $this->sendViaRelay('POST', $url, $headers, $encodedBody);
+                if ($relay['response'] !== null) {
+                    return $relay;
+                }
             }
         }
 

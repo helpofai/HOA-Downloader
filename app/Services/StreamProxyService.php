@@ -26,6 +26,7 @@ class StreamProxyService
         bool $headOnly = false,
         ?callable $onExpired = null,
         ?int $contentLength = null,
+        bool $forceRelay = false,
     ): StreamedResponse {
         $disposition = $asAttachment ? 'attachment' : 'inline';
         $safeFilename = str_replace(['"', "\r", "\n", '\\', '/'], '_', $filename);
@@ -55,7 +56,8 @@ class StreamProxyService
             $safeFilename,
             $mimeType,
             $headOnly,
-            $onExpired
+            $onExpired,
+            $forceRelay
         ): void {
             if (function_exists('set_time_limit')) {
                 @set_time_limit(0);
@@ -74,6 +76,7 @@ class StreamProxyService
                 mimeType: $mimeType,
                 headOnly: $headOnly,
                 suppressOn403Or410: $onExpired !== null,
+                forceRelay: $forceRelay,
             );
 
             if (($status === 403 || $status === 404 || $status === 410) && $onExpired !== null) {
@@ -203,13 +206,14 @@ class StreamProxyService
         string $mimeType,
         bool $headOnly,
         bool $suppressOn403Or410,
+        bool $forceRelay = false,
     ): int {
         $requestHeaders = $headers;
         if ($rangeHeader !== null && trim($rangeHeader) !== '') {
             $requestHeaders['Range'] = trim($rangeHeader);
         }
 
-        $relayPayload = $this->buildRelayStreamPayload($sourceUrl, $requestHeaders, $headOnly);
+        $relayPayload = $this->buildRelayStreamPayload($sourceUrl, $requestHeaders, $headOnly, $forceRelay);
         $ch = curl_init($relayPayload !== null ? $relayPayload['url'] : $sourceUrl);
         if ($ch === false) {
             if (! headers_sent()) {
@@ -443,14 +447,14 @@ class StreamProxyService
      * @param  array<string, string>  $headers
      * @return array{url: string, headers: array<string, string>, body: string}|null
      */
-    private function buildRelayStreamPayload(string $sourceUrl, array $headers, bool $headOnly): ?array
+    private function buildRelayStreamPayload(string $sourceUrl, array $headers, bool $headOnly, bool $forceRelay = false): ?array
     {
         if (! config('terabox.use_cloudflare_relay', false)) {
             return null;
         }
 
         $relayUrl = trim((string) config('terabox.cloudflare_relay_url', ''));
-        if ($relayUrl === '' || ! $this->shouldRelayHost($sourceUrl)) {
+        if ($relayUrl === '' || (! $forceRelay && ! $this->shouldRelayHost($sourceUrl))) {
             return null;
         }
 

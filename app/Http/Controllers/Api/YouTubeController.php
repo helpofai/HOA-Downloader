@@ -79,14 +79,20 @@ class YouTubeController extends Controller
         $title = (string) ($result['metadata']['title'] ?? 'YouTube Video');
         $safeBase = preg_replace('/[^A-Za-z0-9._-]+/', '_', $title) ?: 'youtube_video';
         $userId = $request->user()?->id;
+        $forceRelay = str_ends_with((string) ($result['strategy'] ?? ''), '_relay');
+        $streamUserAgent = str_contains((string) ($result['strategy'] ?? ''), 'innertube_ios')
+            ? 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)'
+            : null;
 
-        $result['files'] = array_map(function (array $file) use ($apiKey, $result, $userId): array {
+        $result['files'] = array_map(function (array $file) use ($apiKey, $result, $userId, $forceRelay, $streamUserAgent): array {
             if (! empty($file['direct_url'])) {
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
                     'url' => (string) $file['direct_url'],
                     'filename' => (string) ($file['filename'] ?? 'youtube-video.mp4'),
                     'mime_type' => (string) ($file['mime_type'] ?? 'video/mp4'),
                     'referer' => 'https://www.youtube.com/',
+                    'user_agent' => $streamUserAgent,
+                    'force_relay' => $forceRelay,
                     'user_id' => $userId,
                     'platform' => 'youtube',
                     'platform_label' => 'YouTube',
@@ -106,13 +112,15 @@ class YouTubeController extends Controller
             return $file;
         }, $result['files']);
 
-        $result['video_qualities'] = array_map(function (array $q) use ($apiKey, $safeBase, $result, $userId): array {
+        $result['video_qualities'] = array_map(function (array $q) use ($apiKey, $safeBase, $result, $userId, $forceRelay, $streamUserAgent): array {
             if (! empty($q['url'])) {
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
                     'url' => (string) $q['url'],
                     'filename' => "{$safeBase}_{$q['quality']}.{$q['format']}",
                     'mime_type' => (string) ($q['mime_type'] ?? 'video/mp4'),
                     'referer' => 'https://www.youtube.com/',
+                    'user_agent' => $streamUserAgent,
+                    'force_relay' => $forceRelay,
                     'user_id' => $userId,
                     'platform' => 'youtube',
                     'platform_label' => 'YouTube',
@@ -141,13 +149,16 @@ class YouTubeController extends Controller
         }
         $primarySourceDownloadUrl ??= $result['video_qualities'][0]['download_url'] ?? null;
 
-        $result['audio_formats'] = array_map(function (array $a) use ($apiKey, $safeBase, $result, $userId, $primarySourceDownloadUrl): array {
+        $primaryAudioSourceDownloadUrl = null;
+        $result['audio_formats'] = array_map(function (array $a) use ($apiKey, $safeBase, $result, $userId, $primarySourceDownloadUrl, $forceRelay, $streamUserAgent, &$primaryAudioSourceDownloadUrl): array {
             if (! empty($a['url']) && empty($a['requires_ffmpeg'])) {
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
                     'url' => (string) $a['url'],
                     'filename' => "{$safeBase}_{$a['bitrate']}.{$a['format']}",
                     'mime_type' => (string) ($a['mime_type'] ?? 'audio/mp4'),
                     'referer' => 'https://www.youtube.com/',
+                    'user_agent' => $streamUserAgent,
+                    'force_relay' => $forceRelay,
                     'user_id' => $userId,
                     'platform' => 'youtube',
                     'platform_label' => 'YouTube',
@@ -161,6 +172,7 @@ class YouTubeController extends Controller
                 $params = http_build_query(array_filter(['token' => $token, 'api_key' => $apiKey]));
                 $a['download_url'] = url('/api/youtube/download').'?'.$params;
                 $a['available'] = true;
+                $primaryAudioSourceDownloadUrl ??= $a['download_url'];
             } elseif (! empty($a['requires_ffmpeg']) && ! empty($a['available']) && ($a['transcode_mode'] ?? '') === 'server' && ! empty($a['url'])) {
                 $token = $this->mintSignedMediaToken('terabox:media:tok:', [
                     'url' => (string) $a['url'],
@@ -179,9 +191,10 @@ class YouTubeController extends Controller
                 ]);
                 $params = http_build_query(array_filter(['token' => $token, 'api_key' => $apiKey]));
                 $a['download_url'] = url('/api/media/transcode').'?'.$params;
-            } elseif (! empty($a['requires_ffmpeg']) && ! empty($a['available']) && ($a['transcode_mode'] ?? '') === 'browser_wasm' && $primarySourceDownloadUrl !== null) {
+            } elseif (! empty($a['requires_ffmpeg']) && ! empty($a['available']) && ($a['transcode_mode'] ?? '') === 'browser_wasm' && ($primaryAudioSourceDownloadUrl !== null || $primarySourceDownloadUrl !== null)) {
                 $a['download_url'] = null;
-                $a['source_download_url'] = $primarySourceDownloadUrl;
+                // Prefer native audio-only stream (10x smaller & faster for long/5h+ MP3 conversions)
+                $a['source_download_url'] = $primaryAudioSourceDownloadUrl ?? $primarySourceDownloadUrl;
                 $a['target_format'] = (string) ($a['format'] ?? 'mp3');
                 $a['filename'] = "{$safeBase}_{$a['bitrate']}.{$a['format']}";
             } else {

@@ -137,7 +137,7 @@ class ProxyPoolService
         foreach ($candidates as $entry) {
             $res = $this->sendThroughEntry($entry, $method, $url, $headers, $body, $timeout);
             $status = $res['status'];
-            $isBlocked = $res['response'] === null || in_array($status, [403, 407, 429, 502, 503, 504, 530], true);
+            $isBlocked = $res['response'] === null || in_array($status, [403, 407, 429, 451, 502, 503, 504, 530], true);
 
             if (! $isBlocked) {
                 $this->markSuccess((string) $entry['id'], $res['latency_ms']);

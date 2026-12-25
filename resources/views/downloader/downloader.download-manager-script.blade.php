@@ -11,6 +11,19 @@
         const formatLabel = opts.format ? String(opts.format).toUpperCase() : 'MP4';
         const knownTotalBytes = Number(opts.sizeBytes) > 0 ? Number(opts.sizeBytes) : 0;
 
+        // Bypass JS Blob RAM buffering for huge files (>500 MB, e.g. 5h+ videos)
+        if (knownTotalBytes > 500 * 1024 * 1024) {
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.rel = 'noopener';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            showAlert(`Large file (${formatBytes(knownTotalBytes)}) handed directly to browser download manager to avoid RAM limits.`, 'success');
+            return;
+        }
+
         const itemEl = document.createElement('div');
         itemEl.className = 'dlm-item';
         itemEl.innerHTML = `
@@ -565,6 +578,12 @@
         const filename = sanitizeDownloadFilename(opts.filename || opts.title || 'converted', targetFormat);
         const qualityLabel = opts.quality ? String(opts.quality).toUpperCase() : 'CONVERT';
         const knownTotalBytes = Number(opts.sizeBytes) > 0 ? Number(opts.sizeBytes) : 0;
+
+        // Browser FFmpeg WASM keeps input + output in tab RAM (~2 GB cap); protect users on huge/5h+ media
+        if (knownTotalBytes > 350 * 1024 * 1024) {
+            showAlert(`This file (${formatBytes(knownTotalBytes)}) is too large for browser FFmpeg WASM (~350 MB safe limit). Download the native M4A/Opus audio directly or enable Server FFmpeg.`, 'error');
+            return;
+        }
 
         const itemEl = document.createElement('div');
         itemEl.className = 'dlm-item';

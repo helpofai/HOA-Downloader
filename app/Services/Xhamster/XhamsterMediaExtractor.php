@@ -59,11 +59,33 @@ class XhamsterMediaExtractor
         $resp = $primaryFetch['response'];
         $lastStatus = $primaryFetch['status'];
         $lastError = $primaryFetch['error'];
+        $primaryStatus = $primaryFetch['status'];
+        $usedRelay = (bool) ($primaryFetch['via_relay'] ?? false);
+        $sawLegalBlock = $primaryStatus === 451;
         $html = ($resp !== null && $resp->successful()) ? $resp->body() : '';
         $extracted = $html !== '' ? $this->htmlParser->parseHtmlPayload($html, $parsed) : $this->htmlParser->emptyPayload($parsed);
 
         if ($extracted['video_qualities'] === []) {
             $lastSoftBlock = $this->httpClient->logPageDiagnostic('primary', $parsed['canonical_url'], $primaryFetch, $html);
+        }
+
+        // Strategy 1b: If a relay returned HTTP 451/403/503/530 or stripped streams (common on UK/CF edges), try direct fetch once
+        if ($extracted['video_qualities'] === [] && $usedRelay) {
+            $directFetch = $this->httpClient->safeFetchPage($parsed['canonical_url'], null, true);
+            $directResp = $directFetch['response'];
+            if ($directResp !== null && $directResp->successful()) {
+                $directHtml = $directResp->body();
+                $directParsed = $this->htmlParser->parseHtmlPayload($directHtml, $parsed);
+                if ($directParsed['video_qualities'] !== []) {
+                    $extracted = $this->htmlParser->mergePayloads($extracted, $directParsed);
+                    $html = $directHtml;
+                    $strategy = 'xhamster_direct_fallback';
+                } else {
+                    $lastSoftBlock = $this->httpClient->logPageDiagnostic('primary_direct', $parsed['canonical_url'], $directFetch, $directHtml) ?? $lastSoftBlock;
+                }
+            } elseif ($directFetch['status'] === 451) {
+                $sawLegalBlock = true;
+            }
         }
 
         // Strategy 2: Embed player page fallback (/embed/<id>)
@@ -92,7 +114,13 @@ class XhamsterMediaExtractor
                 $mirrorFetch = $this->httpClient->safeFetchPage($mirrorUrl, $mirrorUrl);
                 $mirrorResp = $mirrorFetch['response'];
                 if ($mirrorResp === null || ! $mirrorResp->successful()) {
-                    $lastStatus = $mirrorFetch['status'] ?: $lastStatus;
+                    if ($mirrorFetch['status'] === 451) {
+                        $sawLegalBlock = true;
+                    }
+                    // Preserve meaningful primary status (e.g. 451/403/410) over dead-mirror 530/503
+                    if ($lastStatus === 0 || ($mirrorFetch['status'] > 0 && ! in_array($lastStatus, [403, 410, 429, 451], true))) {
+                        $lastStatus = $mirrorFetch['status'];
+                    }
                     $lastError = $mirrorFetch['error'] ?? $lastError;
                     $this->httpClient->logPageDiagnostic('mirror', $mirrorUrl, $mirrorFetch, '');
 
@@ -135,6 +163,14 @@ class XhamsterMediaExtractor
         }
 
         if ($html === '' && $extracted['video_qualities'] === []) {
+            if ($sawLegalBlock || $lastStatus === 451) {
+                throw new TeraboxException(
+                    'xHamster blocked this IP by region/law (HTTP 451 — e.g. UK Online Safety Act). Enable Proxy & Relay Pool with a non-restricted region (US, DE, NL, or SG).',
+                    502,
+                    null,
+                    'upstream_geo_blocked'
+                );
+            }
             if ($lastError !== null) {
                 throw new TeraboxException("Unable to reach xHamster upstream ({$lastError}). Try enabling an HTTP proxy or switching mirror.", 502, null, 'upstream_unavailable');
             }

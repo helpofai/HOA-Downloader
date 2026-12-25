@@ -174,6 +174,13 @@ class FfmpegService
 
         $profile = self::FORMAT_PROFILES[$format];
         $safeFilename = str_replace(['"', "\r", "\n", '\\', '/'], '_', $filename);
+        $isHlsInput = (bool) preg_match('/\.m3u8(?:$|\?)/i', $sourceUrl);
+        $streamableFormats = ['mp3' => 'mp3', 'opus' => 'opus', 'wav' => 'wav', 'mkv' => 'matroska'];
+
+        // Live stdout streaming for long/5h+ MP3, Opus, WAV, and MKV (zero /tmp disk bloat, instant start)
+        if (isset($streamableFormats[$format]) && str_starts_with(strtolower($sourceUrl), 'http')) {
+            return $this->streamLiveTranscode($binary, $sourceUrl, $safeFilename, $format, $streamableFormats[$format], $profile, $headers, $bitrate, $isHlsInput);
+        }
 
         $tempIn = tempnam(sys_get_temp_dir(), 'hoa_in_');
         $tempOutBase = tempnam(sys_get_temp_dir(), 'hoa_out_');
@@ -182,9 +189,11 @@ class FfmpegService
         }
         @unlink($tempOutBase);
         $tempOut = "{$tempOutBase}.{$format}";
-        $isHlsInput = (bool) preg_match('/\.m3u8(?:$|\?)/i', $sourceUrl);
 
         try {
+            if (function_exists('set_time_limit')) {
+                @set_time_limit(0);
+            }
             if ($isHlsInput) {
                 $cmd = [
                     $binary, '-y', '-hide_banner', '-loglevel', 'error',
@@ -203,7 +212,7 @@ class FfmpegService
                         'verify' => (bool) config('terabox.verify_ssl', true),
                         'sink' => $tempIn,
                     ])
-                    ->timeout(max(60, (int) config('terabox.timeout', 25) * 4))
+                    ->timeout(max(300, (int) config('terabox.timeout', 25) * 12))
                     ->get($sourceUrl);
 
                 if (! $resp->successful() || ! is_file($tempIn) || filesize($tempIn) === 0) {
@@ -275,6 +284,95 @@ class FfmpegService
             'Content-Disposition' => "attachment; filename=\"{$safeFilename}\"",
             'Cache-Control' => 'private, no-store',
             'X-Accel-Buffering' => 'no',
+        ]);
+    }
+
+    /**
+     * Stream FFmpeg output directly to stdout (pipe:1) so long/5h+ MP3/Opus/WAV/MKV
+     * conversions start instantly with zero /tmp disk bloat.
+     *
+     * @param  array{mime: string, args: list<string>}  $profile
+     * @param  array<string, string>  $headers
+     */
+    private function streamLiveTranscode(
+        string $binary,
+        string $sourceUrl,
+        string $safeFilename,
+        string $format,
+        string $muxerFormat,
+        array $profile,
+        array $headers,
+        ?string $bitrate,
+        bool $isHlsInput,
+    ): StreamedResponse {
+        $cmd = [$binary, '-y', '-hide_banner', '-loglevel', 'error'];
+        if ($isHlsInput) {
+            array_push($cmd, '-allowed_extensions', 'ALL', '-protocol_whitelist', 'file,http,https,tcp,tls,crypto');
+        } else {
+            array_push($cmd, '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5');
+        }
+
+        $headerLines = '';
+        foreach (['User-Agent', 'Referer', 'Origin', 'Cookie'] as $hdr) {
+            if (! empty($headers[$hdr])) {
+                $headerLines .= "{$hdr}: ".str_replace(["\r", "\n"], '', $headers[$hdr])."\r\n";
+            }
+        }
+        if ($headerLines !== '') {
+            array_push($cmd, '-headers', $headerLines);
+        }
+
+        array_push($cmd, '-i', $sourceUrl);
+        foreach ($profile['args'] as $arg) {
+            $cmd[] = $arg;
+        }
+        if ($format === 'mp3') {
+            $kbps = preg_replace('/\D+/', '', (string) ($bitrate ?? '192')) ?: '192';
+            array_push($cmd, '-b:a', "{$kbps}k");
+        }
+        array_push($cmd, '-f', $muxerFormat, 'pipe:1');
+
+        return new StreamedResponse(static function () use ($cmd): void {
+            if (function_exists('set_time_limit')) {
+                @set_time_limit(0);
+            }
+            $pipes = [];
+            $process = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            if (! is_resource($process)) {
+                return;
+            }
+            fclose($pipes[0]);
+            stream_set_blocking($pipes[2], false);
+            try {
+                while (! feof($pipes[1]) && ! connection_aborted()) {
+                    $chunk = fread($pipes[1], 65536);
+                    if ($chunk === false || $chunk === '') {
+                        if (connection_aborted()) {
+                            break;
+                        }
+                        usleep(10000);
+
+                        continue;
+                    }
+                    echo $chunk;
+                    if (function_exists('flush')) {
+                        flush();
+                    }
+                }
+            } finally {
+                fclose($pipes[1]);
+                fclose($pipes[2]);
+                if (connection_aborted()) {
+                    @proc_terminate($process);
+                }
+                @proc_close($process);
+            }
+        }, 200, [
+            'Content-Type' => $profile['mime'],
+            'Content-Disposition' => "attachment; filename=\"{$safeFilename}\"",
+            'Cache-Control' => 'private, no-store',
+            'X-Accel-Buffering' => 'no',
+            'X-HOA-Stream-Mode' => 'live-transcode',
         ]);
     }
 }
