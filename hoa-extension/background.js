@@ -287,7 +287,7 @@ async function resolveYouTubeInBrowser(rawUrl) {
                 client: {
                     clientName: 'IOS', clientVersion: '20.10.4',
                     deviceMake: 'Apple', deviceModel: 'iPhone16,2',
-                    osName: 'iPhone', osVersion: '18.3.2.22D82', hl: 'en', gl: 'US',
+                    osName: 'iPhone', osVersion: '18.3.2.22D82', hl: 'en',
                 },
             },
             headers: {
@@ -302,13 +302,27 @@ async function resolveYouTubeInBrowser(rawUrl) {
                 client: {
                     clientName: 'ANDROID_VR', clientVersion: '1.56.21',
                     deviceMake: 'Oculus', deviceModel: 'Quest 3',
-                    osName: 'Android', osVersion: '12L', hl: 'en', gl: 'US',
+                    osName: 'Android', osVersion: '12L', hl: 'en',
                 },
             },
             headers: {
                 'Content-Type': 'application/json',
                 'X-YouTube-Client-Name': '28',
                 'X-YouTube-Client-Version': '1.56.21',
+            },
+        },
+        {
+            name: 'ANDROID',
+            context: {
+                client: {
+                    clientName: 'ANDROID', clientVersion: '20.10.38',
+                    androidSdkVersion: 34, hl: 'en',
+                },
+            },
+            headers: {
+                'Content-Type': 'application/json',
+                'X-YouTube-Client-Name': '3',
+                'X-YouTube-Client-Version': '20.10.38',
             },
         },
     ];
@@ -577,12 +591,41 @@ async function submitCookieToHoaAdmin(tabUrl) {
 // ----------------------------------------------------------------------------
 // 6. Native Browser Downloads Bridge (zero RAM cap, supports 5h+ GB files)
 // ----------------------------------------------------------------------------
-function startBrowserDownload(url, filename, format) {
-    return new Promise((resolve, reject) => {
-        if (!url || !/^https?:/i.test(url)) {
-            reject(new Error('Invalid download URL.'));
-            return;
+// Pre-flight 1-byte probe at ~50% offset for googlevideo.com URLs.
+// YouTube's PO-Token gate allows the first ~3-5% and returns HTTP 403 text/plain
+// past that, causing Chrome to save a broken ".txt" ("Couldn't download - No permissions").
+async function verifyYouTubeDownloadable(url) {
+    let parsed;
+    try { parsed = new URL(url); } catch { return; }
+    if (!parsed.hostname.includes('googlevideo.com')) return;
+    const clen = parseInt(parsed.searchParams.get('clen') || '0', 10) || 0;
+    const probeOffset = clen > 1048576 ? Math.floor(clen * 0.5) : 524288;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    try {
+        const resp = await fetch(url, {
+            method: 'GET',
+            headers: { Range: `bytes=${probeOffset}-${probeOffset}` },
+            signal: ctrl.signal,
+        });
+        const ct = (resp.headers.get('content-type') || '').toLowerCase();
+        if (resp.status === 403 || (resp.status >= 400 && ct.includes('text/plain'))) {
+            throw new Error('YouTube PO-Token blocked this direct stream (HTTP 403). Use yt-dlp on your PC (free, no VPS) or click "Resolve via HOA Server" with a YouTube cookie.');
         }
+    } catch (err) {
+        if (err && /PO-Token blocked/i.test(err.message)) throw err;
+        // Fail open on transient network abort so legitimate downloads still proceed
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+async function startBrowserDownload(url, filename, format) {
+    if (!url || !/^https?:/i.test(url)) {
+        throw new Error('Invalid download URL.');
+    }
+    await verifyYouTubeDownloadable(url);
+    return new Promise((resolve, reject) => {
         const safeName = sanitizeFilename(filename, format || 'mp4');
         try {
             const ret = ext.downloads.download(
