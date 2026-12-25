@@ -41,6 +41,10 @@ class YtDlpService
 
     public const SUPPORTED_MODES = ['fallback', 'always', 'off'];
 
+    private const PY39_COMPAT_ZIPAPP_URL = 'https://github.com/yt-dlp/yt-dlp/releases/download/2025.10.14/yt-dlp';
+
+    private const LATEST_ZIPAPP_URL = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp';
+
     private const VERSION_CACHE_KEY = 'terabox:ytdlp:version';
 
     public function __construct(
@@ -361,6 +365,19 @@ class YtDlpService
             return ['ok' => false, 'output' => 'yt-dlp binary is missing or proc_open() is disabled.', 'version' => null, 'duration_ms' => 0];
         }
 
+        // Prevent `yt-dlp -U` from self-bricking on Python 3.9/3.10 shared hosting
+        if ($this->isRunnableZipapp($bin)) {
+            $pyVer = $this->detectPythonVersion();
+            if ($pyVer !== null && version_compare($pyVer, '3.11.0', '<')) {
+                return [
+                    'ok' => false,
+                    'output' => "Skipped self-update: server Python is {$pyVer}, so yt-dlp must stay pinned at 2025.10.14 (latest yt-dlp requires Python 3.11+).",
+                    'version' => $this->version(false),
+                    'duration_ms' => (int) round((microtime(true) - $started) * 1000),
+                ];
+            }
+        }
+
         $res = $this->runCommand([...$this->buildInvocation($bin), '-U'], 60);
         $durationMs = (int) round((microtime(true) - $started) * 1000);
         $combined = $this->logger->redact(trim($res['stdout']."\n".$res['stderr']));
@@ -476,9 +493,13 @@ class YtDlpService
             $ver = ($probe['exit_code'] === 0 && trim($probe['stdout']) !== '') ? trim($probe['stdout']) : null;
             $pythonBin = $this->detectPythonBinary();
 
-            // Shared-hosting fallback (CloudLinux/old glibc/noexec): install pure-Python zipapp `yt-dlp`
+            // Shared-hosting fallback (CloudLinux/noexec/old glibc): install pure-Python zipapp `yt-dlp`
+            // Automatically pins 2025.10.14 when server only has Python 3.9/3.10 (latest requires 3.11+)
+            $pythonVer = $pythonBin !== null ? $this->detectPythonVersion($pythonBin) : null;
             if ($ver === null && ! $isWin && $this->canExecuteProcesses() && $pythonBin !== null) {
-                $zipUrl = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp';
+                $usePinned = $pythonVer !== null && version_compare($pythonVer, '3.11.0', '<');
+                $zipUrl = $usePinned ? self::PY39_COMPAT_ZIPAPP_URL : self::LATEST_ZIPAPP_URL;
+                $zipLabel = $usePinned ? 'yt-dlp 2025.10.14 (Python 3.9 zipapp)' : 'yt-dlp (Python zipapp)';
                 $zipTmp = $destPath.'.zipapp.'.Str::random(8);
                 try {
                     $zipResp = Http::withHeaders([
@@ -497,9 +518,11 @@ class YtDlpService
                         clearstatcache(true, $destPath);
                         $zipProbe = $this->runCommand([$pythonBin, $destPath, '--version'], 12);
                         if ($zipProbe['exit_code'] === 0 && trim($zipProbe['stdout']) !== '') {
-                            $asset = 'yt-dlp (Python zipapp)';
+                            $asset = $zipLabel;
                             $bytes = $zipBytes;
                             $ver = trim($zipProbe['stdout']);
+                            $probe = $zipProbe;
+                        } else {
                             $probe = $zipProbe;
                         }
                     }
@@ -531,6 +554,7 @@ class YtDlpService
                 'perms' => $perms,
                 'is_executable' => is_executable($destPath),
                 'python3' => $pythonBin,
+                'python_version' => $pythonVer,
                 'exit_code' => $probe['exit_code'],
                 'stderr' => mb_substr(trim($probe['stderr']), 0, 400),
             ], $durationMs);
@@ -679,7 +703,7 @@ class YtDlpService
         if (! $this->canExecuteProcesses()) {
             return null;
         }
-        foreach (['python3', 'python'] as $bin) {
+        foreach (['python3.13', 'python3.12', 'python3.11', 'python3.10', 'python3', 'python'] as $bin) {
             $res = $this->runCommand(DIRECTORY_SEPARATOR === '\\' ? ['where', $bin] : ['which', $bin], 3);
             if ($res['exit_code'] === 0 && trim($res['stdout']) !== '') {
                 $first = trim((string) strtok($res['stdout'], "\r\n"));
@@ -687,6 +711,26 @@ class YtDlpService
                     return $first;
                 }
             }
+        }
+        foreach (['/usr/bin/python3.12', '/usr/bin/python3.11', '/usr/bin/python3', '/bin/python3'] as $abs) {
+            if (is_file($abs)) {
+                return $abs;
+            }
+        }
+
+        return null;
+    }
+
+    public function detectPythonVersion(?string $pythonBin = null): ?string
+    {
+        $bin = $pythonBin ?? $this->detectPythonBinary();
+        if ($bin === null || ! $this->canExecuteProcesses()) {
+            return null;
+        }
+        $res = $this->runCommand([$bin, '--version'], 5);
+        $out = trim($res['stdout'].' '.$res['stderr']);
+        if (preg_match('/Python\s+(\d+\.\d+(?:\.\d+)?)/i', $out, $m) === 1) {
+            return $m[1];
         }
 
         return null;
