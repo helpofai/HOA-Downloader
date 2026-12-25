@@ -1,137 +1,129 @@
 <div align="center">
 
+<br>
+
 # HOA Downloader
 
-**Self-Hosted Multi-Platform Video Downloader, Range-Seekable Streaming Proxy & Multi-Tenant Developer API Gateway**
+### Self-Hosted Multi-Platform Media Downloader, Low-Network Streaming Player & Developer API Gateway
 
-[![PHP](https://img.shields.io/badge/PHP-%5E8.3%20%7C%208.4-777BB4?style=flat-square&logo=php&logoColor=white)](composer.json)
-[![Laravel](https://img.shields.io/badge/Laravel-13.x-FF2D20?style=flat-square&logo=laravel&logoColor=white)](composer.json)
-[![FFmpeg](https://img.shields.io/badge/FFmpeg-Hybrid%20Server%20%2B%20WASM-007808?style=flat-square&logo=ffmpeg&logoColor=white)](app/Services/FfmpegService.php)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](composer.json)
-[![Author](https://img.shields.io/badge/Author-HelpOfAi-0ea5e9?style=flat-square)](https://helpofai.com)
+[![PHP](https://img.shields.io/badge/PHP-%5E8.3%20%7C%208.4-777BB4?style=for-the-badge&logo=php&logoColor=white)](composer.json)
+[![Laravel](https://img.shields.io/badge/Laravel-13.x-FF2D20?style=for-the-badge&logo=laravel&logoColor=white)](composer.json)
+[![FFmpeg](https://img.shields.io/badge/FFmpeg-Server%20%2B%20WASM-007808?style=for-the-badge&logo=ffmpeg&logoColor=white)](app/Services/FfmpegService.php)
+[![Relays](https://img.shields.io/badge/Relays-CF%20%7C%20VPS%20%7C%20PHP-F38020?style=for-the-badge&logo=cloudflare&logoColor=white)](relay-nodes/README.md)
+[![Tests](https://img.shields.io/badge/PHPUnit-87%20Passing-16A34A?style=for-the-badge&logo=phpunit&logoColor=white)](tests/Feature)
+[![License: MIT](https://img.shields.io/badge/License-MIT-0EA5E9?style=for-the-badge)](LICENSE.md)
 
-Built by **Rajib Adhikary and the HelpOfAi team** &bull; [helpofai.com](https://helpofai.com) &bull; Text Domain: `helpofai`
+**Pure PHP extraction** &bull; **Multi-region proxy/relay pool** &bull; **Live 5h+ MP3 streaming** &bull; **Shared-hosting & VPS ready**
+
+[Quick Start](#-quick-start) &bull;
+[Supported Platforms](#-supported-platforms) &bull;
+[Smart Proxy & Relays](#-smart-proxy--multi-region-relays) &bull;
+[REST API](#-rest-api-reference) &bull;
+[Admin Center](#-admin-control-center) &bull;
+[Live Site](https://downloader.helpofai.com)
+
+<br>
+
+Built by **Rajib Adhikary & the HelpOfAi Team** &bull; [helpofai.com](https://helpofai.com)
 
 </div>
 
 ---
 
-## Table of Contents
+## Why HOA Downloader?
 
-- [Overview](#overview)
-- [Architecture & Core Features](#architecture--core-features)
-- [Supported Platforms & Formats](#supported-platforms--formats)
-- [Web Routes & Pages](#web-routes--pages)
-- [Quick Start](#quick-start)
-  - [Direct Server / Shared Hosting Copy Deploy](#direct-server--shared-hosting-copy-deploy)
-  - [Local Development Setup](#local-development-setup)
-  - [Docker Deployment](#docker-deployment)
-- [TeraBox Multi-Cookie Pool & Rotation](#terabox-multi-cookie-pool--rotation)
-- [Cloudflare Anti-Blocking (Worker Relay + Proxy WAF)](#cloudflare-anti-blocking-worker-relay--proxy-waf)
-- [Hybrid FFmpeg Engine (Server + Browser WASM)](#hybrid-ffmpeg-engine-server--browser-wasm)
-- [Environment Configuration Reference](#environment-configuration-reference)
-- [REST API Reference](#rest-api-reference)
-  - [Authentication & Scopes](#authentication--scopes)
-  - [Endpoints](#endpoints)
-  - [Error Codes & Upstream Reference](#error-codes--upstream-reference)
-  - [API Examples](#api-examples)
-- [Artisan CLI Commands](#artisan-cli-commands)
-- [Security Features](#security-features)
-- [Database Schema & Migrations](#database-schema--migrations)
-- [Project Structure](#project-structure)
-- [Testing & Code Quality](#testing--code-quality)
-- [Credits & License](#credits--license)
+Most downloaders depend on `yt-dlp`, Python, Node build pipelines, or expensive third-party APIs that break on shared hosting. **HOA Downloader** runs cleanly as a **self-contained Laravel 13 app** — zero `yt-dlp`, zero external scraper APIs, and zero required database migrations for runtime settings.
+
+```mermaid
+flowchart LR
+    U["Web UI / Mobile / External App"] --> API["HOA Downloader API\n(Laravel 13 + Scoped Keys)"]
+    API --> POOL["Smart Proxy & Relay Pool\n(Tier 1 → Tier 2 → Fallback)"]
+    POOL --> CF["Cloudflare Worker\n(relay.js)"]
+    POOL --> VPS["Multi-Region VPS / Node\n(relay-nodes/server.mjs)"]
+    POOL --> PHP["Shared Hosting PHP Relay\n(relay-nodes/relay.php)"]
+    POOL --> RES["Tier 2 Residential Proxy\n(Optional Paid Fallback)"]
+    API --> OUT["Range Streaming Proxy\n+ Live Piped FFmpeg\n+ HOA Pro Player (HLS)"]
+```
 
 ---
 
-## Overview
+## Key Highlights
 
-**HOA Downloader** (`helpofai/hoa-downloader`) is a complete, zero-third-party-API media extraction platform, streaming proxy, user workspace, and developer API gateway built with Laravel 13.
-
-It is engineered specifically to work reliably both on **low-cost shared hosting (cPanel / Apache / LiteSpeed)**—without external dependencies like `yt-dlp`, Node build servers, or host-installed FFmpeg—and on **VPS / Docker** environments.
-
----
-
-## Architecture & Core Features
-
-| Component | Capabilities |
+| Area | What You Get |
 | :--- | :--- |
-| **Zero-Dependency Extraction Engine** | Pure PHP parsing via [`MediaExtractorService`](app/Services/MediaExtractorService.php) and [`TeraboxService`](app/Services/TeraboxService.php) — no `yt-dlp`, `youtube-dl`, or paid scraper APIs. |
-| **3-Strategy TeraBox Resolver** | Automatic failover across mirrors (`1024terabox.com`, `dm.1024terabox.com`, `1024tera.com`, `dm.terabox.app`, etc.) with signed API, anonymous/Chunlei `tplconfig`, WAP initial-state extraction, `nolimit` download lookup, and temp-transfer fallback. |
-| **Moveable Download Manager Popup** | Browser-side `ReadableStream` download UI with draggable modal, real-time speed (`MB/s`), downloaded vs. total bytes (`X-Total-Bytes`), live percentage bar, ETA, Cancel, Retry, and `Save File`. |
-| **Hybrid FFmpeg Conversion** | Uses server FFmpeg (`/api/media/transcode`) when a binary + `proc_open()` are available, and seamlessly falls back to self-hosted **Browser `ffmpeg.wasm`** (`public/vendor/ffmpeg/`) on shared hosting. |
-| **Range-Seekable Proxy** | [`StreamProxyService`](app/Services/StreamProxyService.php) pipes chunks directly with HTTP `206 Partial Content` Range forwarding, `X-Total-Bytes`, self-healing `403`/`404`/`410` URL re-resolution, and HLS `.m3u8` segment rewriting. |
-| **User Account & Developer Portal (`/portal`)** | Personal download/play history with filters & search, profile editing, password security, audit log, scoped API App creation, IP/Origin allowlists, per-app rate & daily quotas, API docs, and error docs. |
-| **Admin Control Center (`/admin`)** | Collapsible sidebar dashboard with cookie pool management, live config docs (`#cookies`, `#domains`), API keys, user/app approvals, domain/mirror management, Cloudflare relay settings, Hybrid FFmpeg diagnostics, `.env` sync, and live share tester. |
-| **Mobile-First Performance** | `100dvh` safe-area layout, one-tap clipboard **Paste**, `16px` mobile inputs (no iOS auto-zoom), `touch-action: manipulation`, `content-visibility: auto`, lazy-loaded thumbnails, and `DocumentFragment` DOM batching. |
+| **7 Supported Platforms** | Dedicated engines & UIs for **TeraBox**, **YouTube**, **Facebook**, **xHamster**, plus **Instagram**, **TikTok**, and **X / Twitter**. |
+| **Smart Proxy & Relay Pool** | Tiered routing (`Tier 1` free relays → `Tier 2` residential fallback), strategies (`fastest`, `round_robin`, `least_used`, `random`), 15-min sticky keys, and automatic cooldowns on `403/407/429/451/502/503/504/530`. |
+| **Deployable `relay-nodes/` Kit** | Zero-dependency Node 18+ relay ([`server.mjs`](relay-nodes/server.mjs)) for VPS **and** cPanel/Passenger, plus a single-file PHP 8+ relay ([`relay.php`](relay-nodes/relay.php)) for cheap shared hosting in other countries. |
+| **HOA Pro Player** | Mobile-first non-overlapping controls, `navigator.connection` smart start quality, 60–120s tuned `hls.js` buffer, stall prebuffer guard, one-tap lower-quality toast, live buffered readout, and embeddable `/player`. |
+| **Background Download Manager** | Continues downloading when minimized/closed, supports HTTP `Range` **Pause & Resume**, **multi-download concurrency**, real-time speed/ETA, and direct-to-disk `<a download>` bypass for **`> 500 MB`** files. |
+| **Hybrid 5h+ FFmpeg Engine** | Live stdout streaming (`pipe:1`) for `mp3`, `opus`, `wav`, and `mkv` with `-reconnect 1` (zero `/tmp` bloat, instant start) + native audio-only source selection + self-hosted Browser WASM (`public/vendor/ffmpeg/`) fallback with `> 350 MB` RAM guard. |
+| **Opt-In Cookie Review Queues** | Homepage **API Key & Custom Cookie Options** card with an interactive 7-platform guide, **`Send Cookie to Admin`** button, masked notifications, and per-tab review queues (`#cookies`, `#facebook`, `#xhamster`, `#youtube`). |
+| **Safe System Updater** | Shared-hosting-friendly updater (`/admin#updater`) with GitHub API + optional PAT token, automatic backups, one-click rollback, DB migrations, and live NDJSON terminal. |
+| **Clean, Modular Codebase** | Every source file is kept strictly **under 1,000 lines**, with dedicated platform folders, dotted Blade partials, and engineering rules in [`AGENTS.md`](AGENTS.md). |
 
 ---
 
-## Supported Platforms & Formats
+## Supported Platforms
 
-| Platform | Extraction Capabilities | Available Outputs |
+| Platform | Dedicated Page & API | Highlights & Outputs |
 | :--- | :--- | :--- |
-| **TeraBox** (+ 23 mirror domains & subdomains) | Single files, folders, passcode shares, direct CDN links, HLS playlists | Original file, `1080p` / `720p` / `480p` HLS (`.m3u8`), MP3 (`128`–`360` kbps), M4A, OPUS, WAV, MKV, AVI, WEBM, MOV |
-| **YouTube** (`watch`, `shorts`, `youtu.be`) | Watch/Player HTML & InnerTube extraction | Up to `8K`/`4K`/`2K`/`1080p`/`720p`/`480p`/`360p`/`240p`, native `M4A`/`WEBM`, plus FFmpeg formats |
-| **Facebook** (`watch`, `reels`, `fb.watch`) | Direct public HD/SD video stream extraction | HD / SD MP4 + audio & container conversion |
-| **Instagram** (`reel`, `/p/`) | Public post/reel OpenGraph & embedded video extraction | Original MP4 + audio & container conversion |
-| **TikTok & X / Twitter** | Public video & metadata parsing | Direct MP4 + audio & container conversion |
+| **TeraBox** *(+ 23 mirrors)* | `/` &bull; `/api/resolve`, `/api/stream`, `/api/download`, `/api/hls` | Single files, **working subfolder browsing**, passcode shares, `ndus` multi-cookie rotation, `Signed → Anonymous → WAP` fallback, HLS `.m3u8`, MP3/M4A/OPUS/WAV/MKV/AVI/WEBM/MOV. |
+| **YouTube** *(Watch, Shorts, Live, Music)* | `/youtube` &bull; `/api/youtube/*` | InnerTube `IOS 20.10.4` + `ANDROID_VR 1.56.21` muxed merge, IP-lock-safe `force_relay` + `user_agent` token forwarding, up to 8K/4K/1080p, native `M4A`/`Opus`, audio-only MP3 source. |
+| **Facebook** *(Watch, Reels, `fb.watch`)* | `/facebook` &bull; `/api/facebook/*` | HD/SD progressive MP4, DASH manifest parsing, embed & `mbasic` fallbacks, optional `c_user`/`xs` cookie. |
+| **xHamster** *(+ mirrors & `xhamster46.desi`)* | `/xhamster` &bull; `/api/xhamster/*` | Hybrid MP4 + adaptive HLS M3U8, `/embed` & mirror failover, raw `.m3u8` fallback, UK `HTTP 451` failover & direct retry, diagnostic logging. |
+| **Instagram, TikTok & X / Twitter** | `/` &bull; `/api/media/*` | Public Reels, Posts, and video extraction with signed streaming proxy and format conversion. |
 
 ---
 
-## Web Routes & Pages
+## Web Pages & Routes
 
-| URI | Route Name | Audience | Purpose |
-| :--- | :--- | :--- | :--- |
-| `/` | `home` | Public & Signed-in Users | Main HOA Downloader workspace (multi-platform sidebar, metadata inspector, inline player, 3-column list-wise downloads, moveable download popup, activity history) |
-| `/welcome` | `welcome` | Search Engines & New Visitors | Lightweight, SEO-optimized overview page (`WebApplication` & `FAQPage` JSON-LD, plain-language guide) |
-| `/portal` | `portal.index` | Approved Users & Admins | Multi-section User Account & Developer Portal (`#overview`, `#history`, `#apps`, `#profile`, `#api-docs`, `#errors`) |
-| `/admin` | `admin.dashboard` | Administrators | Full Control Center (`#overview`, `#cookies`, `#runtime`, `#users`, `#apps`, `#api-keys`, `#domains`, `#tester`, `#audit`) |
-| `/login` | `auth.login` | Guests | User sign-in page (rate-limited: 5 attempts/min) |
-| `/register` | `auth.register` | Guests | Developer & user account registration (rate-limited: 5 attempts/min) |
-| `/pending-approval` | `auth.pending` | Pending Users | Approval status screen when `TERABOX_REQUIRE_USER_APPROVAL=true` |
+| URI | Audience | Purpose |
+| :--- | :--- | :--- |
+| `/` | Public & Users | Main multi-platform downloader, HOA Pro Player, 3-column metadata & quality lists, Download Manager, **API Key & Custom Cookie Options** card with 7-platform cookie guide |
+| `/youtube` | Public & Users | Dedicated YouTube Video, Shorts & Music downloader |
+| `/facebook` | Public & Users | Dedicated Facebook Watch & Reels downloader |
+| `/xhamster` | Public & Users | Dedicated xHamster Video & HLS downloader |
+| `/player` & `/embed` | Public / Iframe | Standalone signed embeddable HOA Pro Player |
+| `/docs` | Developers | Interactive API documentation & endpoints reference |
+| `/portal` | Approved Users | Developer Portal: apps, scoped `hoa_live_...` keys, quotas, history, profile |
+| `/admin` | Administrators | Full Control Center (cookies, relays/proxies, platforms, updater, logs, users, apps, `.env`) |
+| `/welcome` | Visitors / SEO | Lightweight overview & FAQ landing page |
 
 ---
 
 ## Quick Start
 
-### Direct Server / Shared Hosting Copy Deploy
+### 1. Shared Hosting (cPanel / Apache / LiteSpeed — Zero Build Needed)
 
-This repository includes pre-installed **`vendor/`**, pre-initialized **`database/database.sqlite`**, root **`.htaccess`**, and self-hosted **`public/vendor/ffmpeg/`** assets so you can deploy directly without SSH/Composer/Node on shared hosting:
+This repository includes pre-installed `vendor/`, self-hosted `public/vendor/ffmpeg/` & `public/vendor/hls/`, and a hardened root `.htaccess`:
 
-1. Upload or clone the repository to your server.
-2. Point your domain's **DocumentRoot** to `public/` (recommended). If shared hosting restricts DocumentRoot to `public_html/`, the included root `.htaccess` routes traffic safely while blocking access to `.env`, `storage/`, and `vendor/`.
-3. Copy `.env.example` to `.env` and configure your environment:
+1. Upload or clone the repo into your domain folder (recommended DocumentRoot: `public/`).
+2. Copy `.env.example` to `.env` and set your app URL, database, and cache/session drivers:
    ```env
    APP_NAME="HOA Downloader"
    APP_ENV=production
    APP_DEBUG=false
    APP_URL=https://yourdomain.com
 
-   # MySQL (or leave SQLite if migrating quickly)
    DB_CONNECTION=mysql
    DB_HOST=127.0.0.1
    DB_PORT=3306
-   DB_DATABASE=lara-downloader
-   DB_USERNAME=lara-downloader
-   DB_PASSWORD=lara-downloader
+   DB_DATABASE=your_database
+   DB_USERNAME=your_username
+   DB_PASSWORD=your_strong_password
 
-   # Shared-hosting friendly cache/sessions (or database)
    CACHE_STORE=file
    SESSION_DRIVER=file
-
-   # Add one or more TeraBox ndus cookies separated by ||
-   TERABOX_COOKIES="ndus=YOUR_COOKIE_TOKEN; lang=en"
    ```
-4. Generate `APP_KEY` and run migrations (if using MySQL or refreshing SQLite):
+3. Generate key, migrate, and set permissions:
    ```sh
    php artisan key:generate
    php artisan migrate --force
+   chmod -R 775 storage bootstrap/cache
    ```
-5. Make sure `storage/` and `bootstrap/cache/` are writable (`chmod -R 775 storage bootstrap/cache`).
-6. Visit `/admin` to complete initial administrator setup or configure cookies, domains, API keys, and Cloudflare settings in the browser.
+4. Open **`/admin`** to create your admin password and configure cookies, relays, API rules, and platform settings from the browser.
 
-### Local Development Setup
+### 2. Local Development
 
 ```sh
 git clone https://github.com/helpofai/HOA-Downloader.git
@@ -142,242 +134,129 @@ php artisan migrate
 php artisan serve
 ```
 
-Open `http://127.0.0.1:8000` in your browser.
+Open **`http://127.0.0.1:8000`**.
 
-### Docker Deployment
+### 3. Docker
 
 ```sh
 docker compose up -d --build
 ```
 
-Built on `php:8.4-apache` (`curl`, `pdo_mysql`, `pdo_sqlite`, `zip`, `mod_rewrite`, `mod_headers`). The app listens on **`http://localhost:8080`**.
+Runs on `php:8.4-apache` at **`http://localhost:8080`**.
 
 ---
 
-## TeraBox Multi-Cookie Pool & Rotation
+## Smart Proxy & Multi-Region Relays
 
-Signed TeraBox links and high-speed CDN downloads use [`CookiePoolService`](app/Services/CookiePoolService.php):
+Manage all outbound routing in **`/admin#proxies`** with zero DB migrations:
 
-1. Sign in at `https://www.1024terabox.com` or `https://dm.terabox.app`.
-2. Open browser DevTools (`F12`) &rarr; **Application** (Chrome/Edge) or **Storage** (Firefox) &rarr; **Cookies**.
-3. Copy the **`ndus`** cookie value (and optionally **`ndut_fmt`**).
-4. Add cookies either via **`/admin#cookies`** or in `.env` (`TERABOX_COOKIES`). Both raw tokens and full `ndus=...; lang=en` strings are automatically normalized.
+| Tier | Recommended Nodes | Purpose |
+| :--- | :--- | :--- |
+| **Tier 1 (Free / Fast)** | Cloudflare Worker ([`relay.js`](cloudflare-worker/relay.js)) + 1–2 self-hosted nodes ([`server.mjs`](relay-nodes/server.mjs) or [`relay.php`](relay-nodes/relay.php)) in `SG`, `DE`, `NL`, `US`, `IN` | Handles 95%+ of metadata resolves with auto-failover and cooldowns. |
+| **Tier 2 (Paid Backup)** | Rotating residential/ISP gateway (`http://YOUR_USER:YOUR_PASS@geo.provider.com:12321` or `socks5h://...`) | Only invoked when every Tier 1 node hits `403`, `429`, `451`, or `530`. Because only ~50 KB metadata routes through the pool, **1 GB ≈ 15,000–20,000 resolves**. |
 
-- **Supported Rotation Strategies (`TERABOX_COOKIE_ROTATION_STRATEGY`):**
-  - `round_robin` *(default)* — rotates evenly through healthy cookies.
-  - `random` — shuffles healthy cookies per request.
-  - `least_used` — prioritizes the healthy cookie with the lowest hit count.
-- **Automatic Cooldowns:** Cookies returning CAPTCHA/verify (`400210`/`400310`), invalid auth (`-6`/`400141`), or rate-limit errors enter cache cooldown for `TERABOX_COOKIE_COOLDOWN_SECONDS` (`300s` default) while healthy cookies take over automatically.
+### Deploy a Relay in 2 Minutes
 
-> Full live config tables, cache keys, and diagnostics are available inside the UI at `/admin#cookies`.
+- **Shared Hosting PHP (`relay-nodes/relay.php`):** Upload 1 file, set `HOA_RELAY_SECRET` (or `RELAY_SECRET_FALLBACK`), test `https://your-relay.com/relay.php`.
+- **Shared Hosting Node.js (`server.mjs` + `package.json`):** Upload both files in cPanel **Setup Node.js App** (Node 18+, supports Passenger Unix sockets automatically).
+- **VPS (`server.mjs` + PM2 + Caddy SSL):**
+  ```sh
+  RELAY_SECRET="$(openssl rand -hex 24)" REGION="SG" HOST=127.0.0.1 PORT=8787 \
+    pm2 start relay-nodes/server.mjs --name hoa-relay-sg
+  pm2 save
+  ```
+- **Cloudflare Worker (`cloudflare-worker/relay.js`):** Deploy on Workers Free tier (100k req/day), set `RELAY_SECRET` via `wrangler secret put RELAY_SECRET`. Allowlists stay in sync via [`RelaySyncService`](app/Services/RelaySyncService.php).
+
+> Full beginner setup commands, Caddyfile, blueprints, and troubleshooting live in **[`relay-nodes/README.md`](relay-nodes/README.md)** and inside **`/admin#proxies`**.
 
 ---
 
-## Cloudflare Anti-Blocking (Worker Relay + Proxy WAF)
+## Hybrid FFmpeg Engine (5h+ Ready)
 
-Shared hosting servers share static datacenter IPs that TeraBox frequently CAPTCHA-walls (`errno 400210`). HOA Downloader ships [`cloudflare-worker/relay.js`](cloudflare-worker/relay.js) to solve this:
-
-1. Open **Cloudflare Dashboard &rarr; Workers &amp; Pages** and create a Worker from `cloudflare-worker/relay.js` (free tier provides 100,000 requests/day).
-2. Under Worker **Settings &rarr; Variables &amp; Secrets**, add `RELAY_SECRET` (or run `wrangler secret put RELAY_SECRET`).
-3. Enable the relay in **`/admin#domains`** or `.env`:
-   ```env
-   TERABOX_USE_CLOUDFLARE_RELAY=true
-   TERABOX_CLOUDFLARE_RELAY_URL=https://terabox-cf-relay.your-name.workers.dev
-   TERABOX_CLOUDFLARE_RELAY_SECRET=your-32-char-secret
-   TERABOX_TRUST_CLOUDFLARE_PROXY=true
-   ```
-4. **SSRF & Streaming Safety:** `relay.js` enforces HTTPS against `ALLOWED_TARGET_SUFFIXES`, verifies `X-Relay-Secret`, and supports both JSON API lookups and `stream: true` binary media pass-through for [`StreamProxyService`](app/Services/StreamProxyService.php).
-5. When `TERABOX_TRUST_CLOUDFLARE_PROXY=true`, [`TrustCloudflareProxy`](app/Http/Middleware/TrustCloudflareProxy.php) resolves the true visitor IP from `CF-Connecting-IP` for rate limits, audit logs, and IP allowlists.
-
-> Full domain allowlist, mirror sweep order, and Worker docs are built into `/admin#domains`.
+| Mode | When Used | Behavior |
+| :--- | :--- | :--- |
+| **Server Live-Pipe** | `ffmpeg` binary + `proc_open()` available | Streams `mp3`, `opus`, `wav`, and `mkv` live via stdout (`pipe:1`) with `-reconnect 1`, `@set_time_limit(0)`, and zero `/tmp` buffering. Uses native audio-only streams for YouTube MP3. |
+| **Server Disk Fallback** | Seekable formats (`mp4`, `m4a`, `mov`, `webm`, `avi`) | Converts cleanly with `+faststart` and extended timeout (`max(300, timeout * 12)`). |
+| **Browser WASM** | Shared hosting without `ffmpeg` / `proc_open()` | Lazy-loads self-hosted `public/vendor/ffmpeg/` (`v0.12.15`) in the user's browser (`> 350 MB` RAM guard warns users to use native audio or Server FFmpeg). |
 
 ---
 
-## Hybrid FFmpeg Engine (Server + Browser WASM)
+## Admin Control Center
 
-[`FfmpegService`](app/Services/FfmpegService.php) provides a **Hybrid conversion pipeline** so format conversion (`MP3 128–360 kbps`, `M4A`, `OPUS`, `WAV`, `MKV`, `AVI`, `WEBM`, `MOV`) works on any hosting:
+Visit **`/admin`** for full visual management (every tab includes beginner step-by-step docs):
 
-| Mode | Trigger Condition | How Conversion Runs |
+| Tab | Hash | Capabilities |
 | :--- | :--- | :--- |
-| **`server` / `hybrid`** | `TERABOX_FFMPEG_PATH`, `bin/ffmpeg`, `storage/bin/ffmpeg`, or `/usr/bin/ffmpeg` exists **and** PHP `proc_open()` is enabled | Server-side conversion streamed through `/api/media/transcode` |
-| **`browser_wasm`** *(shared-hosting ready)* | Host disables `proc_open()` or has no `ffmpeg` binary, and `public/vendor/ffmpeg/*` is present | Lazy-loads self-hosted UMD `@ffmpeg/ffmpeg` (`v0.12.15`) + `ffmpeg-core.wasm` in the visitor's browser with **0% server CPU/RAM** and **no COOP/COEP headers** required |
-
-Live mode telemetry is shown at `/admin#runtime` and in Column 2 (`Audio & MP3`) on the landing page.
-
----
-
-## Environment Configuration Reference
-
-Every application & downloader variable defined in [`config/terabox.php`](config/terabox.php) and [`.env.example`](.env.example):
-
-### Application & Database
-
-| Variable | Default | Description |
-| :--- | :--- | :--- |
-| `APP_NAME` | `"HOA Downloader"` | Brand name shown across UI, OpenAPI spec, and emails |
-| `APP_URL` | `http://localhost:8000` | Canonical base URL for generated stream/download links |
-| `DB_CONNECTION` | `mysql` | `mysql` (default config: `lara-downloader`) or `sqlite` |
-| `CACHE_STORE` | `database` | `file` recommended on zero-config shared hosting; `database`/`redis` supported |
-| `SESSION_DRIVER` | `database` | `file` or `database` |
-
-### Cookie Pool & Anti-Blocking
-
-| Variable | Default | Description |
-| :--- | :--- | :--- |
-| `TERABOX_COOKIES` | `""` | Pool of cookies separated by `\|\|`, JSON array, or comma-separated tokens |
-| `TERABOX_COOKIE` / `TERABOX_NDUS` | `""` | Single-cookie / bare-token fallback when `TERABOX_COOKIES` is empty |
-| `TERABOX_COOKIE_ROTATION_STRATEGY` | `round_robin` | `round_robin`, `random`, or `least_used` |
-| `TERABOX_COOKIE_COOLDOWN_SECONDS` | `300` | Seconds to skip a failed cookie before retrying |
-| `TERABOX_ALLOW_CUSTOM_COOKIE` | `true` | Allow per-request cookie override (`cookie`/`ndus` or `X-TeraBox-Cookie`) |
-| `TERABOX_RANDOMIZE_USER_AGENT` | `false` | Rotate User-Agent strings from built-in browser pool per request |
-
-### Networking, Mirrors & Cloudflare
-
-| Variable | Default | Description |
-| :--- | :--- | :--- |
-| `TERABOX_API_BASE_URL` | `https://www.terabox.com` | Primary fallback TeraBox origin |
-| `TERABOX_TRY_INCOMING_ORIGIN_FIRST` | `true` | Try the submitted share link's host first before sweeping `mirror_origins` |
-| `TERABOX_TRUST_CLOUDFLARE_PROXY` | `false` | Trust `CF-Connecting-IP` header for visitor IP detection |
-| `TERABOX_USE_CLOUDFLARE_RELAY` | `false` | Route upstream API + CDN media traffic through Cloudflare Worker relay |
-| `TERABOX_CLOUDFLARE_RELAY_URL` | `null` | HTTPS URL of deployed `cloudflare-worker/relay.js` |
-| `TERABOX_CLOUDFLARE_RELAY_SECRET` | `null` | Shared secret matching `RELAY_SECRET` in `X-Relay-Secret` header |
-| `TERABOX_TIMEOUT` | `25` | Upstream HTTP request timeout in seconds |
-| `TERABOX_CONNECT_TIMEOUT` | `5` | TCP connect timeout in seconds before failing over to next mirror |
-| `TERABOX_CACHE_TTL` | `300` | Share resolve cache TTL in seconds (`0` disables caching) |
-| `TERABOX_VERIFY_SSL` | `true` | SSL verification (`false` only for local dev with missing CA certs) |
-| `TERABOX_CA_BUNDLE` | `null` | Custom CA bundle `.pem` path |
-| `TERABOX_HTTP_PROXY` | `null` | Optional HTTP/SOCKS proxy URL |
-
-### Auth, API Protection, Quotas & FFmpeg
-
-| Variable | Default | Description |
-| :--- | :--- | :--- |
-| `TERABOX_ADMIN_PASSWORD` | `null` | Optional `.env` admin login override (otherwise configured via `/admin/setup`) |
-| `TERABOX_REQUIRE_API_KEY` | `false` | Enforce global or per-app API keys across `/api/*` endpoints |
-| `TERABOX_API_KEYS` | `""` | Comma-separated global master API keys with full scopes |
-| `TERABOX_REQUIRE_USER_APPROVAL` | `true` | Require admin approval for newly registered user accounts |
-| `TERABOX_REQUIRE_APP_APPROVAL` | `true` | Require admin approval before newly created apps can mint API keys |
-| `TERABOX_REQUIRE_GUEST_HUMAN_VERIFY` | `true` | Require math CAPTCHA verification for unauthenticated web users |
-| `TERABOX_RATE_LIMIT` | `60` | Global API rate limit (requests per minute per API key or IP) |
-| `TERABOX_DEFAULT_APP_RATE_LIMIT` | `60` | Default per-minute rate limit assigned to new Developer Apps |
-| `TERABOX_DEFAULT_APP_DAILY_QUOTA` | `1000` | Default daily request quota for new Developer Apps (`0` = unlimited) |
-| `TERABOX_FFMPEG_PATH` | `null` | Optional explicit path to server FFmpeg binary |
-| `TERABOX_DOWNLOAD_DIR` | `storage/app/terabox-downloads` | Default output directory for CLI downloads |
-
-> Settings saved in the `/admin` dashboard persist in the `terabox_settings` table and take precedence over `.env` at runtime via [`SettingsService::applyToConfig()`](app/Services/SettingsService.php).
+| **Overview** | `#overview` | System KPIs, quick jumps, pending user/app alerts |
+| **Cookie Pool** | `#cookies` | TeraBox `ndus` rotation, cooldown reset, live config docs, **TeraBox user-submitted review queue** |
+| **Domains & Cloudflare** | `#domains` | Multi-domain/mirror manager, Worker relay settings, one-click `RelaySyncService` sync |
+| **Facebook API** | `#facebook` | Switches, Reels toggle, `FB_COOKIE`, live tester, **Facebook review queue** |
+| **xHamster API** | `#xhamster` | Mirrors, HLS toggle, `XH_COOKIE`, live tester, UK `451` docs, **xHamster review queue** |
+| **YouTube API** | `#youtube` | InnerTube client toggles, `YT_COOKIE` & UA beginner guide, live tester, **YouTube review queue** |
+| **Proxy & Relay Pool** | `#proxies` | Tiered multi-region nodes, strategies, masked endpoints, live `Test`, full VPS/shared-hosting guide |
+| **Proxy & Runtime** | `#runtime` | Auth toggles, rate limits, legacy proxy, Hybrid FFmpeg mode |
+| **Live Tester & `.env`** | `#tester` | Direct TeraBox share tester & `.env` export/sync |
+| **Diagnostics Logs** | `#diagnostics` | Secret-redacted `laravel.log` viewer & clear button |
+| **System Updater** | `#updater` | GitHub update check (with optional PAT), backups, rollback, DB migrations, live NDJSON terminal |
+| **Access & Security** | `#users`, `#apps`, `#api-keys`, `#audit` | User/App approvals, global `hoa_live_...` keys, quotas, audit trail |
 
 ---
 
 ## REST API Reference
 
-### Authentication & Scopes
+### Authentication
 
-When `TERABOX_REQUIRE_API_KEY=true` (or when passing a scoped per-app developer token created in `/portal`):
-- **Accepted Headers / Query Params:**
-  - `X-API-Key: hoa_live_...`
-  - `Authorization: Bearer hoa_live_...`
-  - `?api_key=hoa_live_...` or `?key=hoa_live_...`
-- **Available App Token Scopes:** `resolve`, `stream`, `download`, `admin`
+External API callers pass a scoped key generated in `/portal` or `/admin#api-keys` (built-in web UI pages stay usable via session-bound `X-HOA-Web-Token` even when `require_api_key=true`):
 
-### Endpoints
+- `X-API-Key: hoa_live_YOUR_KEY`
+- `Authorization: Bearer hoa_live_YOUR_KEY`
+- `?api_key=hoa_live_YOUR_KEY`
 
-| Method | Endpoint | Scope | Description |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/health` | Public | Server health status & masked cookie pool count |
-| `GET` | `/api/openapi.json` | Public | Live OpenAPI `3.1.0` JSON specification matching active origin |
-| `POST` / `GET` | `/api/media/resolve` | `resolve` | Multi-platform resolver (`url`, optional `platform`, `pwd`, `human_pass`) returning metadata, quality ladder, audio, containers & signed proxy URLs |
-| `GET` / `POST` | `/api/resolve` | `resolve` | TeraBox share resolver (`url`/`link`, optional `dir`, `pwd`/`password`, `fs_id`, `cookie`) |
-| `POST` | `/api/batch` | `resolve` | Batch resolve up to `8` TeraBox URLs (`links[]`) |
-| `GET` / `HEAD` | `/api/stream` | `stream` | Range-seekable TeraBox inline stream proxy (`X-Total-Bytes`, auto `403`/`410` refresh, `&download=1` supported) |
-| `GET` / `HEAD` | `/api/download` | `download` | Range-aware TeraBox attachment download proxy |
-| `GET` / `HEAD` | `/api/media/stream` | `stream` | Token-signed multi-platform stream proxy |
-| `GET` / `HEAD` | `/api/media/download` | `download` | Token-signed multi-platform attachment download proxy |
-| `GET` | `/api/media/transcode` | `download` | Token-signed server FFmpeg transcoding endpoint (`mp3`, `mkv`, etc.) |
-| `GET` | `/api/hls` | `stream` | Rewritten HLS `.m3u8` playlist (`480`, `720`, `1080`) with signed `/api/segment` URLs |
-| `GET` / `HEAD` | `/api/segment` | Signed URL | Proxies HMAC-signed HLS `.ts` video segments |
-| `GET` | `/api/media/history` | Session | Personal or guest recent played, downloaded, and platform summary |
-| `POST` | `/api/media/activity` | Session | Records `played` or `downloaded` history events |
-| `GET` | `/api/human/challenge` | Session | Issues human verification math challenge (`token`, `question`) |
-| `POST` | `/api/human/verify` | Session | Verifies challenge answer and issues temporary `human_pass` |
-| `GET` | `/api/cookies/status` | `admin` | Masked cookie pool health, hits, and active cooldown reasons |
-| `POST` | `/api/cookies/reset` | `admin` | Clears all cookie cooldowns and usage hit counters |
+**Scopes:** `resolve`, `stream`, `download`, `admin`
 
-### Error Codes & Upstream Reference
+### Core Endpoints
 
-| HTTP | `error_code` | Upstream `errno` | Meaning |
-| :--- | :--- | :--- | :--- |
-| `400` / `422` | `missing_parameter` / `invalid_url` | — | Missing `url` or untrusted share host not in `supported_domains` |
-| `401` | `unauthorized` | — | Missing, invalid, revoked, or expired API key |
-| `401` | `password_required` | `-9`, `-12` | Password-protected share link requires passcode (`pwd`) |
-| `403` | `forbidden` | — | Pending/suspended account/app, missing scope, or IP/Origin allowlist denial |
-| `403` | `human_verification_required` | — | Guest user must solve `/api/human/verify` challenge |
-| `404` | `not_found` | `-7`, `-10`, `105`, `31066` | Expired/deleted share or file not found |
-| `429` | `rate_limited` / Quota Exceeded | — | Per-minute rate limit or daily app quota exceeded (`Retry-After` returned) |
-| `502` | `cookie_invalid` / `upstream_unexpected` | `-6`, `400141` | Cookie rejected/expired or upstream omitted download link |
-| `503` | `verification_required` | `400210`, `400310` | TeraBox CAPTCHA challenge triggered (auto-triggers cookie cooldown / relay) |
+| Method | Endpoint | Purpose |
+| :--- | :--- | :--- |
+| `GET` | `/api/health` | Health check & masked cookie pool summary |
+| `GET` | `/api/openapi.json` | Live OpenAPI `3.1.0` specification |
+| `POST`/`GET` | `/api/media/resolve` | Unified multi-platform resolver (`url`, `platform`, `pwd`, `cookie`) |
+| `POST`/`GET` | `/api/resolve`, `/api/batch` | TeraBox resolver & batch resolver (up to 8 links) |
+| `POST`/`GET` | `/api/youtube/resolve` | Dedicated YouTube Watch, Shorts, Live & Music resolver |
+| `POST`/`GET` | `/api/facebook/resolve` | Dedicated Facebook Video & Reels resolver |
+| `POST`/`GET` | `/api/xhamster/resolve` | Dedicated xHamster Video, Mirror & HLS resolver |
+| `GET`/`HEAD` | `/api/{stream,download}` & `/api/{platform}/{stream,download}` | Range-seekable (`HTTP 206`) signed streaming & attachment proxy |
+| `GET` | `/api/media/transcode` | Signed FFmpeg live-piped / disk converter (`mp3`, `opus`, `wav`, `mkv`, etc.) |
+| `GET` | `/api/hls`, `/api/xhamster/hls`, `*/segment` | Signed HLS `.m3u8` rewriting & segment proxy |
+| `POST` | `/api/cookies/submit` | Opt-in cookie submission routed to the matching Admin review tab (`throttle:20,1`) |
+| `GET`/`POST` | `/api/media/history`, `/api/media/activity` | Activity history & summary |
+| `GET`/`POST` | `/api/human/challenge`, `/api/human/verify` | Guest math challenge verification |
+| `GET`/`POST` | `/api/cookies/status`, `/api/cookies/reset` | Masked cookie pool status & cooldown reset (`admin` scope) |
 
-### API Examples
+### Quick Example
 
 ```sh
-# Multi-platform resolve (TeraBox, YouTube, Facebook, Instagram, TikTok, X)
+# Resolve any supported URL (auto-detects platform)
 curl -X POST http://127.0.0.1:8000/api/media/resolve \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: hoa_live_YOUR_TOKEN" \
-  -d '{"url":"https://dm.terabox.app/sharing/link?surl=pjwm2_R5LwNUledx0xsgKA","platform":"auto"}'
+  -H "X-API-Key: hoa_live_YOUR_KEY" \
+  -d '{"url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ","platform":"auto"}'
 
-# Batch resolve TeraBox shares
-curl -X POST http://127.0.0.1:8000/api/batch \
+# Submit a cookie explicitly for Admin review (routes to #youtube automatically)
+curl -X POST http://127.0.0.1:8000/api/cookies/submit \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: hoa_live_YOUR_TOKEN" \
-  -d '{"links":["https://terabox.com/s/1xxxx","https://1024terabox.com/s/1yyyy"]}'
+  -d '{"platform":"youtube","cookie":"SID=EXAMPLE_SID; SAPISID=EXAMPLE_SAPISID"}'
 ```
 
 ---
 
-## Artisan CLI Commands
+## Security Built In
 
-```sh
-# Inspect cookie pool health, rotation order, hits & cooldown reasons
-php artisan terabox:cookies
-
-# Reset all cookie cooldowns and usage counters
-php artisan terabox:cookies --reset
-
-# List all files inside a TeraBox share URL
-php artisan terabox:download "https://terabox.com/s/1xxxx" --list
-
-# Download first video or specific fs_id cleanly with progress bar
-php artisan terabox:download "https://terabox.com/s/1xxxx"
-php artisan terabox:download "https://terabox.com/s/1xxxx" --fs-id=123456 --output=./downloads/video.mp4
-
-# Download an entire folder using a custom one-off cookie
-php artisan terabox:download "https://terabox.com/s/1xxxx" --dir="/Movies" --all --cookie="ndus=YOUR_TOKEN"
-```
-
----
-
-## Security Features
-
-- **Token & Signature Hygiene:** Developer API tokens (`hoa_live_...`) are hashed via **SHA-256** in `api_tokens`; raw secrets are shown once at creation/rotation. Stream & segment URLs use HMAC-SHA256 signatures bound to `APP_KEY`.
-- **Network & SSRF Protection:** Upstream redirects and domains are strictly checked against `supported_domains` / `ALLOWED_TARGET_SUFFIXES`, preventing open-proxy SSRF abuse.
-- **Per-App Guardrails:** Supports IPv4/IPv6 CIDR allowlists (`allowed_ips`), web origin restrictions (`allowed_origins`), sliding per-minute rate limits (`rate_limit_per_minute`), and daily request quotas (`daily_quota`).
-- **Brute-Force & Bot Protection:** Login/registration endpoints are throttled (`5/min`), unauthenticated resolve calls enforce signed human challenges (`HumanVerificationService`), and [`SecurityHeaders`](app/Http/Middleware/SecurityHeaders.php) sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, and `Permissions-Policy`.
-
----
-
-## Database Schema & Migrations
-
-All schema migrations live under [`database/migrations/`](database/migrations/):
-
-| Migration | Purpose |
-| :--- | :--- |
-| `0001_01_01_000000_create_users_table` | Users, password reset tokens, and sessions |
-| `0001_01_01_000001_create_cache_table` | Database cache & atomic lock store |
-| `0001_01_01_000002_create_jobs_table` | Queue jobs & failed jobs |
-| `2026_12_17_000001_create_terabox_settings_table` | Persistent runtime settings, cookies, keys, domains & mirrors (`terabox_settings`) |
-| `2026_12_17_000002_add_auth_and_api_apps_tables` | User roles/approvals, `api_apps`, `api_tokens`, and `auth_audit_logs` |
-| `2026_12_17_000003_create_media_activities_table` | Played, downloaded, and resolved media history (`media_activities`) |
-| `2026_12_17_000004_add_user_id_to_media_activities_table` | Per-user activity isolation and guest privacy scoping |
+- **Hashed API Tokens:** `hoa_live_...` tokens are SHA-256 hashed in DB; raw values are shown once on creation.
+- **Masking & Redaction:** Proxy passwords (`user:****@host`), cookies (`ndus=XXXX...YYYY`), and relay secrets are masked across Admin views, JSON responses, and diagnostics logs.
+- **SSRF Protection:** All 3 relays (`cloudflare-worker/relay.js`, `relay-nodes/server.mjs`, `relay-nodes/relay.php`) enforce strict domain allowlisting, manual per-hop redirect validation, constant-time `X-Relay-Secret` checks, and header stripping.
+- **Signed Streaming & IP-Lock Safety:** HMAC-SHA256 tokens carry `user_agent` and `force_relay` metadata to prevent tampering and YouTube `HTTP 403` mismatches.
+- **Security Headers & Rate Limits:** `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, login/register throttling (`5/min`), and per-app CIDR/Origin/daily quota rules.
 
 ---
 
@@ -385,55 +264,59 @@ All schema migrations live under [`database/migrations/`](database/migrations/):
 
 ```text
 ├── app/
-│   ├── Console/Commands/        # Artisan CLI (terabox:download, terabox:cookies)
-│   ├── Exceptions/              # TeraboxException HTTP & errno mapping
-│   ├── Http/
-│   │   ├── Controllers/Api/     # TeraboxController, MediaController
-│   │   ├── Controllers/         # AdminController, AuthController, DeveloperPortalController
-│   │   └── Middleware/          # EnsureValidApiKey, EnsureAdminAuthenticated, EnsureUserApproved,
-│   │                            # SecurityHeaders, TrustCloudflareProxy
-│   ├── Models/                  # User, ApiApp, ApiToken, AuthAuditLog, MediaActivity
-│   └── Services/                # TeraboxService, MediaExtractorService, CookiePoolService,
-│                                # StreamProxyService, FfmpegService, SettingsService, HumanVerificationService
-├── cloudflare-worker/           # Edge relay Worker (relay.js & wrangler.toml)
-├── config/terabox.php           # Master downloader, cookie pool, domain & quota configuration
-├── database/migrations/         # 7 core migrations
-├── public/vendor/ffmpeg/        # Self-hosted UMD ffmpeg.js + ffmpeg-core.wasm assets
+│   ├── Console/Commands/            # terabox:download, terabox:cookies
+│   ├── Http/Controllers/
+│   │   ├── Admin/                   # ProxyAdmin, YouTubeAdmin, SubmittedCookieAdmin
+│   │   └── Api/                     # Terabox, Media, YouTube, Facebook, Xhamster, SubmittedCookie + Concerns/
+│   ├── Http/Middleware/             # EnsureValidApiKey, SecurityHeaders, TrustCloudflareProxy, etc.
+│   ├── Models/                      # User, ApiApp, ApiToken, AuthAuditLog, MediaActivity
+│   └── Services/
+│       ├── Admin/                   # AdminDomainManager, DiagnosticsLogService, UpdaterBackupManager
+│       ├── Facebook/                # FacebookUrlParser, FacebookMediaExtractor
+│       ├── Proxy/                   # ProxyPoolService (Tier 1/2/3 + cooldowns + sticky routing)
+│       ├── Terabox/                 # HttpClient, ShareClient, DlinkResolver, HtmlParser
+│       ├── Xhamster/                # UrlParser, HttpClient, HtmlParser, MediaExtractor
+│       ├── YouTube/                 # UrlParser, HttpClient, MediaExtractor
+│       └── *.php                    # Settings, CookiePool, SubmittedCookie, RelaySync, StreamProxy, Ffmpeg, etc.
+├── cloudflare-worker/relay.js       # Hardened Cloudflare Worker edge relay (auto-synced allowlist)
+├── relay-nodes/                     # server.mjs (VPS/Passenger), relay.php (PHP 8+), package.json, README.md
+├── config/terabox.php               # Master config defaults & env bindings
+├── public/
+│   ├── js/hoa-player.js             # Low-network, mobile-first HOA Pro Player
+│   ├── css/hoa-player.css
+│   └── vendor/{ffmpeg,hls}/         # Self-hosted FFmpeg WASM & hls.js
 ├── resources/views/
-│   ├── downloader.blade.php     # Main UI, moveable Download Manager popup, browser FFmpeg WASM
-│   ├── welcome.blade.php        # Simple-language, SEO-ready welcome landing page (/welcome)
-│   ├── admin/                   # Admin Control Center (/admin) & login/setup views
-│   ├── portal/                  # User Account & Developer Portal (/portal)
-│   └── auth/                    # Login, Register & Pending Approval screens
-└── tests/                       # Feature & Unit test suites
+│   ├── downloader/                  # Split homepage partials (hero, cookie-guide, download-manager, scripts)
+│   ├── admin/                       # Split Admin dashboard partials (cookies, proxies, docs, platforms, updater)
+│   ├── docs/ & portal/              # Split API docs & Developer Portal partials
+│   └── {youtube,facebook,xhamster,player,auth}/
+├── routes/{api,web}.php
+├── tests/Feature/                   # 87 PHPUnit tests across 10+ feature suites
+└── AGENTS.md                        # Engineering rules & architecture guide for developers/AI agents
 ```
 
 ---
 
 ## Testing & Code Quality
 
-Run the automated test suite (PHPUnit) and Laravel Pint formatter checks:
-
 ```sh
-# Full unit & feature test suite
-php vendor/bin/phpunit --testdox
+# Run the full test suite (87 tests, 1,067 assertions)
+php vendor/bin/phpunit
 
-# Code style check (Laravel Pint)
+# Verify PSR-12 / Laravel Pint formatting
 php vendor/bin/pint --test
-```
 
-Current test suites cover:
-- `AdminDashboardTest` — Setup, login, cookie management, API keys, cache/env sync, domain/mirror/Cloudflare controls, `#cookies` & `#domains` documentation
-- `AuthAndDeveloperPortalTest` — Security headers, approval workflow, scoped tokens, quota/IP/Origin limits, brute-force throttling, portal profile/history/docs
-- `MultiPlatformMediaTest` — Platform tabs, YouTube/FB/IG/TeraBox extraction, streaming proxy `X-Total-Bytes`, human CAPTCHA gate, moveable download manager, mobile responsiveness, `/welcome` SEO, Hybrid FFmpeg detection
-- `TeraboxApiTest`, `TeraboxCommandsTest`, `TeraboxServiceTest`, `CookiePoolServiceTest` — Core TeraBox extraction, mirror sweep, `chunlei`/`nolimit`/transfer fallback, HLS segment signing, CLI commands, and cookie rotation
+# Validate standalone relay syntax
+node --check relay-nodes/server.mjs
+php -l relay-nodes/relay.php
+```
 
 ---
 
 ## Credits & License
 
-- **Author:** **Rajib Adhikary and the HelpOfAi team**
-- **Website:** [https://helpofai.com](https://helpofai.com)
-- **Repository:** [https://github.com/helpofai/HOA-Downloader](https://github.com/helpofai/HOA-Downloader)
-- **Text Domain:** `helpofai`
-- **License:** Open-source under the [MIT License](composer.json).
+- **Author:** **Rajib Adhikary & the HelpOfAi Team**
+- **Website:** [helpofai.com](https://helpofai.com)
+- **Live Demo:** [downloader.helpofai.com](https://downloader.helpofai.com)
+- **Repository:** [github.com/helpofai/HOA-Downloader](https://github.com/helpofai/HOA-Downloader)
+- **License:** Open-source under the [MIT License](LICENSE.md)
