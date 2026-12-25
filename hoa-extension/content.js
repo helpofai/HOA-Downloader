@@ -422,17 +422,30 @@
         }
     }
 
-    async function downloadDirect(url, suffix, format, btnEl) {
+    async function downloadDirect(url, suffix, format, btnEl, isHls = false) {
         const idleLabel = btnEl?.dataset?.idleLabel || 'Download';
-        setDlBtnState(btnEl, 'busy', idleLabel);
         const base = (state.meta.title || 'hoa-video').slice(0, 72);
         const qPart = String(suffix || '').replace(/\s+/g, '_');
-        const res = await sendBg({
-            type: 'HOA_START_DOWNLOAD',
-            url,
-            filename: qPart ? `${base}_${qPart}` : base,
-            format: format || 'mp4',
-        });
+        const fname = qPart ? `${base}_${qPart}` : base;
+        if ((isHls || format === 'm3u8' || /\.m3u8(?:$|\?|#)/i.test(url)) && globalThis.__HOA_HLS_GRABBER__) {
+            setDlBtnState(btnEl, 'busy', idleLabel);
+            setNotice('Resolving HLS playlist to save a playable video (.ts/.mp4)...', 'ok');
+            try {
+                const hRes = await globalThis.__HOA_HLS_GRABBER__.downloadHls({
+                    url, filename: fname, sendBg,
+                    onProgress: (p) => { if (btnEl) btnEl.textContent = p.pct ? `${p.pct}%` : 'Merging...'; },
+                });
+                if (hRes.cancelled) { setDlBtnState(btnEl, 'idle', idleLabel); setNotice('Save cancelled.', 'ok'); return; }
+                setDlBtnState(btnEl, 'done', idleLabel);
+                setNotice(`Saved playable video: ${hRes.filename} (${fmtBytes(hRes.totalBytes) || 'ready'})`, 'ok');
+            } catch (err) {
+                setDlBtnState(btnEl, 'idle', idleLabel);
+                setNotice(err?.message || 'Could not merge HLS stream. Try "Resolve via HOA Server" for Direct MP4.', 'err');
+            }
+            return;
+        }
+        setDlBtnState(btnEl, 'busy', idleLabel);
+        const res = await sendBg({ type: 'HOA_START_DOWNLOAD', url, filename: fname, format: format || 'mp4' });
         if (res.ok) {
             setDlBtnState(btnEl, 'done', idleLabel);
             setNotice(`Download started: ${res.filename}`, 'ok');
@@ -457,6 +470,9 @@
         if (btnEl) btnEl.disabled = false;
         if (res.ok) {
             setNotice(`Started ${res.format?.toUpperCase() || targetFormat.toUpperCase()} download: ${res.filename}`, 'ok');
+        } else if (res.wasmHandoff && res.webFallback) {
+            setNotice(res.error || 'Opening HOA Web Browser WASM converter...', 'ok');
+            sendBg({ type: 'HOA_OPEN_URL', url: res.webFallback });
         } else {
             setNotice(res.error || 'Conversion failed on HOA Server.', 'err');
         }
@@ -474,6 +490,8 @@
         if (item.codec) sub.append(el('span', 'tag', String(item.codec).split('.')[0].toUpperCase()));
         if (item.sizeFormatted) sub.append(el('span', 'tag', item.sizeFormatted));
         if (item.source === 'sniffed') sub.append(el('span', 'tag hls', 'LIVE'));
+        if (item.source === 'youtube_direct' || item.source === 'terabox_direct') sub.append(el('span', 'tag ok', 'DIRECT'));
+        if (item.kind === 'hls') sub.append(el('span', 'tag hls', 'HLS→TS'));
         if (item.source === 'hoa_server') sub.append(el('span', 'tag srv', 'SERVER'));
         left.append(sub);
 
@@ -488,11 +506,11 @@
                 setNotice('Clipboard permission denied.', 'err');
             }
         };
-        const idleLabel = item.kind === 'hls' ? 'M3U8' : 'Download';
+        const idleLabel = item.kind === 'hls' ? 'Save Video' : 'Download';
         const dlBtn = el('button', 'dl-btn');
         dlBtn.dataset.idleLabel = idleLabel;
         setDlBtnState(dlBtn, 'idle', idleLabel);
-        dlBtn.onclick = () => downloadDirect(item.url, item.quality || tier, item.format || 'mp4', dlBtn);
+        dlBtn.onclick = () => downloadDirect(item.url, item.quality || tier, item.format || 'mp4', dlBtn, item.kind === 'hls');
         actions.append(copyBtn, dlBtn);
         row.append(left, actions);
         return row;
@@ -685,7 +703,7 @@
                 listEl.append(el('div', 'empty', 'No direct video streams captured yet. Press Play briefly so the live sniffer detects it, or click "Resolve via HOA Server".'));
             }
         } else if (state.activeTab === 'audio') {
-            listEl.append(el('div', 'sec-lbl', 'MP3 Audio Ladder (Server FFmpeg)'));
+            listEl.append(el('div', 'sec-lbl', 'MP3 Audio Ladder (Server / Web WASM)'));
             for (const mp3 of MP3_BITRATES) {
                 const estBytes = estimateAudioBytes(state.meta.durationSeconds, mp3.kbps);
                 const row = el('div', 'item');
@@ -719,7 +737,7 @@
                 left.append(sub);
                 const btn = el('button', `dl-btn${directMatch ? '' : ' alt'}`, directMatch ? 'Download' : `Get ${c.format.toUpperCase()}`);
                 btn.onclick = () => directMatch
-                    ? downloadDirect(directMatch.url, directMatch.quality || 'best', c.format)
+                    ? downloadDirect(directMatch.url, directMatch.quality || 'best', c.format, btn)
                     : convertViaServer(c.format, '', btn);
                 row.append(left, btn);
                 listEl.append(row);
@@ -818,7 +836,7 @@
             if (!u) continue;
             added.push({
                 url: u, format: q.format || 'mp4',
-                kind: q.hls_url && !q.download_url ? 'hls' : 'video',
+                kind: (q.format === 'm3u8' || q.source_type === 'terabox_hls' || (q.hls_url && !q.download_url)) ? 'hls' : 'video',
                 quality: String(q.quality || 'Original').toUpperCase(),
                 label: q.label || `${String(q.quality || 'Video').toUpperCase()} ${(q.format || 'mp4').toUpperCase()}`,
                 height: Number(q.height) || 0, sizeFormatted: q.size_formatted || 'HOA Server',
@@ -925,6 +943,13 @@
             state.isOpen = !state.isOpen;
             if (state.isOpen) triggerRescan();
             renderDrawer();
+            sendResponse({ ok: true });
+            return false;
+        }
+        if (msg.type === 'HOA_POPUP_DOWNLOAD_HLS' && msg.item?.url) {
+            state.isOpen = true;
+            renderDrawer();
+            downloadDirect(msg.item.url, msg.item.quality || 'hls', 'm3u8', null, true);
             sendResponse({ ok: true });
             return false;
         }

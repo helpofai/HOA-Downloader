@@ -238,6 +238,7 @@
                         sizeFormatted: firstQ.size_formatted || data.metadata?.size_formatted || '',
                         label: 'Download',
                     });
+                    a.dataset.hoaFmt = String(c.format || 'mp4').toLowerCase();
                     actions.appendChild(a);
                 }
             } else if (isServer) {
@@ -251,6 +252,7 @@
                     sizeFormatted: 'Server FFmpeg',
                     label: 'Convert',
                 });
+                a.dataset.hoaFmt = String(c.format || 'mkv').toLowerCase();
                 actions.appendChild(a);
             } else if (isWasm) {
                 const btn = document.createElement('button');
@@ -268,6 +270,7 @@
                     sizeFormatted: firstQ.size_formatted || '',
                     button: btn,
                 });
+                btn.dataset.hoaFmt = String(c.format || 'mkv').toLowerCase();
                 actions.appendChild(btn);
             }
             containerList.appendChild(row);
@@ -325,6 +328,8 @@
                     sizeFormatted: a.size_formatted || '',
                     label: a.requires_ffmpeg ? 'Convert' : 'Download',
                 });
+                link.dataset.hoaFmt = String(a.format || 'm4a').toLowerCase();
+                link.dataset.hoaBitrate = String(a.bitrate || '').replace(/\D+/g, '');
                 actions.appendChild(link);
             } else if (isWasm) {
                 const btn = document.createElement('button');
@@ -342,6 +347,8 @@
                     sizeFormatted: firstQ.size_formatted || '',
                     button: btn,
                 });
+                btn.dataset.hoaFmt = String(a.format || 'mp3').toLowerCase();
+                btn.dataset.hoaBitrate = String(a.bitrate || '').replace(/\D+/g, '');
                 actions.appendChild(btn);
             }
             audioList.appendChild(row);
@@ -746,8 +753,38 @@
 
     renderHistorySections(historyState);
 
-    const prefillUrl = new URLSearchParams(window.location.search).get('url');
+    const pageParams = new URLSearchParams(window.location.search);
+    const prefillUrl = pageParams.get('url');
+    let pendingAutoConvert = (pageParams.get('autoconvert') === '1' && pageParams.get('format'))
+        ? {
+            format: String(pageParams.get('format') || '').toLowerCase().replace(/[^a-z0-9]/g, ''),
+            bitrate: String(pageParams.get('bitrate') || '').replace(/\D+/g, ''),
+        }
+        : null;
+
+    function tryRunPendingAutoConvert() {
+        if (!pendingAutoConvert) return;
+        const { format, bitrate } = pendingAutoConvert;
+        pendingAutoConvert = null;
+        const selectors = [
+            `#audioList [data-hoa-fmt="${format}"]${bitrate ? `[data-hoa-bitrate="${bitrate}"]` : ''}`,
+            `#containerList [data-hoa-fmt="${format}"]`,
+            `#audioList [data-hoa-fmt="${format}"]`,
+        ];
+        for (const sel of selectors) {
+            const targetBtn = document.querySelector(sel);
+            if (targetBtn && typeof targetBtn.click === 'function') {
+                targetBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                setTimeout(() => targetBtn.click(), 250);
+                return;
+            }
+        }
+    }
+
     if (prefillUrl && urlInput) {
         urlInput.value = prefillUrl;
         currentShareUrl = prefillUrl;
+        if (pendingAutoConvert && form && typeof form.requestSubmit === 'function') {
+            setTimeout(() => form.requestSubmit(), 120);
+        }
     }

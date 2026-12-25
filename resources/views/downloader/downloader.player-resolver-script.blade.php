@@ -299,6 +299,9 @@
             succeeded = true;
             studioSection.classList.add('active');
             studioSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            if (typeof tryRunPendingAutoConvert === 'function') {
+                tryRunPendingAutoConvert();
+            }
         } catch (err) {
             showAlert(err.message || 'Unable to resolve URL.', 'error');
         } finally {

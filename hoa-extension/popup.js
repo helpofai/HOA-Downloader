@@ -76,8 +76,19 @@
             left.append(meta);
 
             const actions = el('div', 'item-actions');
-            const dlBtn = el('button', 'btn sm', item.kind === 'hls' ? 'M3U8' : 'Save');
+            const isHls = item.kind === 'hls' || item.format === 'm3u8' || /\.m3u8(?:$|\?|#)/i.test(item.url || '');
+            const dlBtn = el('button', 'btn sm', isHls ? 'Save Video' : 'Save');
             dlBtn.onclick = async () => {
+                if (isHls && activeTab?.id) {
+                    const hRes = await sendTab(activeTab.id, { type: 'HOA_POPUP_DOWNLOAD_HLS', item });
+                    if (hRes?.ok) {
+                        showNotice('Merging HLS stream into playable video in tab drawer...', 'ok');
+                        window.close();
+                    } else {
+                        showNotice('Open the tab drawer to merge HLS into a playable video (.ts/.mp4).', 'err');
+                    }
+                    return;
+                }
                 const res = await sendBg({
                     type: 'HOA_START_DOWNLOAD',
                     url: item.url,
@@ -192,7 +203,7 @@
             added.push({
                 url: u,
                 format: q.format || 'mp4',
-                kind: q.hls_url && !q.download_url ? 'hls' : 'video',
+                kind: (q.format === 'm3u8' || q.source_type === 'terabox_hls' || (q.hls_url && !q.download_url)) ? 'hls' : 'video',
                 quality: q.quality || 'Original',
                 label: q.label || `${q.quality || 'Video'} ${(q.format || 'mp4').toUpperCase()}`,
                 sizeFormatted: q.size_formatted || 'HOA Server',

@@ -314,6 +314,176 @@
     }
 
     // ------------------------------------------------------------------------
+    // Platform 3b: TeraBox (same-origin API → direct playable MP4 dlink)
+    // ------------------------------------------------------------------------
+    const tbCache = { key: '', ts: 0, items: [], meta: null };
+    let tbPending = false;
+
+    function getCookieValue(name) {
+        const m = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+        return m ? decodeURIComponent(m[1]) : '';
+    }
+
+    function readTeraboxContext() {
+        const u = new URL(location.href);
+        let surl = u.searchParams.get('surl') || '';
+        if (!surl) {
+            const m = location.pathname.match(/\/s\/([A-Za-z0-9_-]{6,64})/);
+            if (m) surl = m[1];
+        }
+        const dir = u.searchParams.get('dir') || '/';
+        const html = document.documentElement.innerHTML;
+        let jsToken = window.locals?.get?.('jsToken') || window.locals?.jsToken || '';
+        if (!jsToken) {
+            const jm = html.match(/fn\("([0-9A-Fa-f]{32,128})"\)/) || html.match(/"jsToken"\s*:\s*"([0-9A-Fa-f]{32,128})"/);
+            if (jm) jsToken = jm[1];
+        }
+        const shareid = window.locals?.shareid || window.yunData?.SHARE_ID || '';
+        const uk = window.locals?.uk || window.yunData?.SHARE_UK || '';
+        const randsk = getCookieValue('BOXCLND') || getCookieValue('randsk') || '';
+        return { surl, dir, jsToken, shareid, uk, randsk };
+    }
+
+    function mapTeraboxFile(f, metaOut) {
+        const name = String(f.server_filename || f.filename || 'terabox-video.mp4');
+        const extMatch = name.match(/\.([a-z0-9]{2,5})$/i);
+        const ext = extMatch ? extMatch[1].toLowerCase() : 'mp4';
+        const isAud = ['mp3', 'm4a', 'opus', 'wav', 'aac', 'flac', 'ogg'].includes(ext);
+        const isVid = ['mp4', 'mkv', 'webm', 'mov', 'avi', 'm4v', 'flv', '3gp', 'ts'].includes(ext);
+        const sizeBytes = Number(f.size) || null;
+        const thumb = f.thumbs?.url3 || f.thumbs?.url2 || f.thumbs?.url1 || f.thumbs?.icon || '';
+        if (!metaOut.title) metaOut.title = name;
+        if (!metaOut.thumbnail && thumb) metaOut.thumbnail = thumb;
+        return {
+            url: f.dlink,
+            format: isVid || isAud ? ext : 'mp4',
+            kind: isAud ? 'audio' : 'video',
+            quality: 'Original',
+            label: `${name} (${formatBytes(sizeBytes) || 'Direct'})`,
+            height: 0,
+            hasAudio: true,
+            sizeBytes,
+            sizeFormatted: formatBytes(sizeBytes) || 'Direct MP4',
+            source: 'terabox_direct',
+        };
+    }
+
+    async function extractTeraboxAsync() {
+        const ctx = readTeraboxContext();
+        if (!ctx.surl) return;
+        const cacheKey = `${location.origin}|${ctx.surl}|${ctx.dir}`;
+        if (tbCache.key === cacheKey && (Date.now() - tbCache.ts) < 60000 && tbCache.items.length > 0) {
+            return;
+        }
+        if (tbPending) return;
+        tbPending = true;
+        try {
+            const origin = location.origin;
+            const variants = [ctx.surl, ctx.surl.replace(/^1/, '')].filter((v, i, a) => v && a.indexOf(v) === i);
+            let shareInfo = null;
+            let files = [];
+
+            for (const sv of variants) {
+                const infoQs = new URLSearchParams({
+                    app_id: '250528', web: '1', channel: 'dubox', clienttype: '0',
+                    shorturl: sv, root: ctx.dir === '/' ? '1' : '0',
+                });
+                if (ctx.dir !== '/') infoQs.set('dir', ctx.dir);
+                if (ctx.jsToken) infoQs.set('jsToken', ctx.jsToken);
+                const r = await fetch(`${origin}/api/shorturlinfo?${infoQs}`, { credentials: 'include' }).catch(() => null);
+                const j = r && r.ok ? await r.json().catch(() => null) : null;
+                if (j && j.errno === 0 && Array.isArray(j.list) && j.list.length > 0) {
+                    shareInfo = j;
+                    files = j.list;
+                    break;
+                }
+            }
+
+            if (files.length === 0) {
+                for (const sv of variants) {
+                    const listQs = new URLSearchParams({
+                        app_id: '250528', web: '1', channel: 'dubox', clienttype: '0',
+                        shorturl: sv, root: ctx.dir === '/' ? '1' : '0', page: '1', num: '100',
+                    });
+                    if (ctx.dir !== '/') listQs.set('dir', ctx.dir);
+                    if (ctx.jsToken) listQs.set('jsToken', ctx.jsToken);
+                    if (ctx.randsk && ctx.dir !== '/') listQs.set('sekey', ctx.randsk);
+                    const r = await fetch(`${origin}/share/list?${listQs}`, { credentials: 'include' }).catch(() => null);
+                    const j = r && r.ok ? await r.json().catch(() => null) : null;
+                    if (j && j.errno === 0 && Array.isArray(j.list) && j.list.length > 0) {
+                        shareInfo = j;
+                        files = j.list;
+                        break;
+                    }
+                }
+            }
+
+            const nonDirs = files.filter((f) => String(f.isdir) !== '1' && f.fs_id);
+            const missingDlink = nonDirs.filter((f) => !f.dlink);
+            const shareid = shareInfo?.shareid || ctx.shareid;
+            const uk = shareInfo?.uk || ctx.uk;
+            const sign = shareInfo?.sign || '';
+            const timestamp = shareInfo?.timestamp || '';
+
+            if (missingDlink.length > 0 && shareid && uk && sign && timestamp) {
+                const dlQs = new URLSearchParams({
+                    app_id: '250528', web: '1', channel: 'dubox', clienttype: '0',
+                    sign: String(sign), timestamp: String(timestamp),
+                });
+                if (ctx.jsToken) dlQs.set('jsToken', ctx.jsToken);
+                const form = new URLSearchParams({
+                    encrypt: '0', product: 'share', uk: String(uk), primaryid: String(shareid),
+                    fid_list: `[${missingDlink.map((f) => f.fs_id).join(',')}]`, type: 'nolimit',
+                });
+                if (ctx.randsk) form.set('extra', JSON.stringify({ sekey: ctx.randsk }));
+                const dr = await fetch(`${origin}/share/download?${dlQs}`, {
+                    method: 'POST', credentials: 'include',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: form.toString(),
+                }).catch(() => null);
+                const dj = dr && dr.ok ? await dr.json().catch(() => null) : null;
+                if (dj && dj.errno === 0) {
+                    const dlMap = {};
+                    if (typeof dj.dlink === 'string' && dj.dlink && missingDlink[0]) {
+                        dlMap[String(missingDlink[0].fs_id)] = dj.dlink;
+                    }
+                    for (const row of (dj.list || dj.info || (Array.isArray(dj.dlink) ? dj.dlink : []))) {
+                        if (row?.fs_id && row?.dlink) dlMap[String(row.fs_id)] = row.dlink;
+                    }
+                    for (const f of nonDirs) {
+                        if (!f.dlink && dlMap[String(f.fs_id)]) f.dlink = dlMap[String(f.fs_id)];
+                    }
+                }
+            }
+
+            const metaOut = { title: '', thumbnail: '', duration: null, author: uk ? `UK ${uk}` : 'TeraBox' };
+            const directItems = [];
+            const seen = new Set();
+            for (const f of nonDirs) {
+                if (f.dlink && /^https?:/i.test(f.dlink)) {
+                    addUnique(directItems, seen, mapTeraboxFile(f, metaOut));
+                }
+            }
+
+            if (directItems.length > 0) {
+                tbCache.key = cacheKey;
+                tbCache.ts = Date.now();
+                tbCache.items = directItems;
+                tbCache.meta = metaOut;
+                window.postMessage({
+                    source: MSG_OUT,
+                    url: location.href,
+                    platform: 'terabox',
+                    meta: metaOut,
+                    items: directItems,
+                }, '*');
+            }
+        } finally {
+            tbPending = false;
+        }
+    }
+
+    // ------------------------------------------------------------------------
     // Platform 4: Generic HTML5 <video> / <audio> / <source> scan
     // ------------------------------------------------------------------------
     function extractHtml5Tags(items, seen) {
@@ -356,6 +526,12 @@
                 meta = extractYouTube(items, seen);
             } else if (platform === 'xhamster') {
                 meta = extractXhamster(items, seen);
+            } else if (platform === 'terabox') {
+                if (tbCache.items.length > 0 && tbCache.key === `${location.origin}|${readTeraboxContext().surl}|${readTeraboxContext().dir}`) {
+                    tbCache.items.forEach((it) => addUnique(items, seen, it));
+                    if (tbCache.meta) meta = { ...meta, ...tbCache.meta };
+                }
+                extractTeraboxAsync();
             } else if (['facebook', 'instagram', 'tiktok', 'twitter'].includes(platform)) {
                 meta = extractSocialInline(platform, items, seen);
             }

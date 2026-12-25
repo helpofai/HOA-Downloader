@@ -239,6 +239,11 @@ async function installHeaderRules() {
         { id: 9105, filter: '||teraboxcdn.com/', referer: 'https://www.terabox.com/' },
         { id: 9106, filter: '||baidupcs.com/', referer: 'https://www.terabox.com/' },
         { id: 9107, filter: '||fbcdn.net/', referer: 'https://www.facebook.com/' },
+        // Critical: Chrome sends Origin: chrome-extension:// on background fetch(),
+        // which YouTube /youtubei/v1/player rejects with HTTP 403 ("Sorry...").
+        { id: 9108, filter: '||youtube.com/youtubei/v1/player', referer: 'https://www.youtube.com/', origin: 'https://www.youtube.com' },
+        { id: 9109, filter: '||pcs.baidu.com/', referer: 'https://www.terabox.com/' },
+        { id: 9110, filter: '||teraboxdata.com/', referer: 'https://www.terabox.com/' },
     ];
     const addRules = ruleConfigs.map((r) => {
         const requestHeaders = [{ header: 'Referer', operation: 'set', value: r.referer }];
@@ -270,6 +275,7 @@ if (ext.runtime?.onStartup) ext.runtime.onStartup.addListener(() => installHeade
 // 2c. In-Browser YouTube InnerTube IOS/ANDROID_VR Resolver (fixes 403 / No permissions)
 // ----------------------------------------------------------------------------
 async function resolveYouTubeInBrowser(rawUrl) {
+    await installHeaderRules();
     const m = String(rawUrl || '').match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([A-Za-z0-9_-]{11})/);
     if (!m) return { items: [], meta: null };
     const videoId = m[1];
@@ -403,6 +409,8 @@ if (ext.webRequest && ext.webRequest.onHeadersReceived) {
             if (!snifferEnabledCache) return;
             if (!details || details.tabId < 0 || !details.url || !/^https?:/i.test(details.url)) return;
             if (TRACKING_HOST_RE.test(details.url) || IGNORED_SEG_RE.test(details.url)) return;
+            // Skip YouTube SABR/UMP streaming chunks; resolveYouTubeInBrowser() supplies clean HTTP 200 URLs
+            if (details.url.includes('googlevideo.com/videoplayback') && /[?&](?:ump|srfvp)=1\b/i.test(details.url)) return;
 
             const headers = details.responseHeaders || [];
             let contentType = '';
@@ -757,10 +765,18 @@ ext.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 };
 
             case 'HOA_CONVERT_VIA_SERVER': {
-                const resolved = await resolveViaHoaServer(msg.url, msg.tabUrl || sender?.tab?.url, !!msg.forwardCookie);
-                const data = resolved.data || {};
                 const reqFmt = String(msg.targetFormat || 'mp3').toLowerCase();
                 const reqBitrate = String(msg.bitrate || '').replace(/\D+/g, '');
+                const settings = await getSettings();
+                const webFallback = `${settings.serverUrl}/?url=${encodeURIComponent(msg.url)}&autoconvert=1&format=${encodeURIComponent(reqFmt)}${reqBitrate ? `&bitrate=${encodeURIComponent(reqBitrate)}` : ''}`;
+
+                let resolved;
+                try {
+                    resolved = await resolveViaHoaServer(msg.url, msg.tabUrl || sender?.tab?.url, !!msg.forwardCookie);
+                } catch (err) {
+                    return { ok: false, wasmHandoff: false, webFallback, error: err?.message || 'HOA Server resolve failed.' };
+                }
+                const data = resolved.data || {};
                 let dlUrl = null;
                 let dlExt = reqFmt;
 
@@ -769,8 +785,7 @@ ext.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                     const match = auds.find((a) => String(a.format || '').toLowerCase() === reqFmt
                         && (!reqBitrate || String(a.bitrate || '').includes(reqBitrate))
                         && a.download_url)
-                        || auds.find((a) => String(a.format || '').toLowerCase() === reqFmt && a.download_url)
-                        || auds.find((a) => a.download_url);
+                        || auds.find((a) => String(a.format || '').toLowerCase() === reqFmt && a.download_url);
                     if (match) {
                         dlUrl = match.download_url;
                         dlExt = match.format || reqFmt;
@@ -782,19 +797,31 @@ ext.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                         dlUrl = cMatch.download_url;
                         dlExt = cMatch.format || reqFmt;
                     } else {
-                        const vqs = Array.isArray(data.video_qualities) ? data.video_qualities : [];
-                        const qMatch = vqs.find((q) => String(q.format || '').toLowerCase() === reqFmt && q.download_url)
-                            || vqs.find((q) => q.download_url);
+                        const vqs = (Array.isArray(data.video_qualities) ? data.video_qualities : [])
+                            .filter((q) => q.download_url && String(q.format || '').toLowerCase() !== 'm3u8' && q.source_type !== 'terabox_hls');
+                        const qMatch = vqs.find((q) => String(q.format || '').toLowerCase() === reqFmt);
                         if (qMatch) {
                             dlUrl = qMatch.download_url;
                             dlExt = qMatch.format || reqFmt;
+                        } else {
+                            const files = Array.isArray(data.files) ? data.files : [];
+                            const fMatch = files.find((f) => !f.is_dir && f.download_url
+                                && String(f.extension || '').toLowerCase() === reqFmt);
+                            if (fMatch) {
+                                dlUrl = fMatch.download_url;
+                                dlExt = fMatch.extension || reqFmt;
+                            }
                         }
                     }
                 }
 
                 if (!dlUrl) {
-                    const webFallback = `${resolved.serverUrl}/?url=${encodeURIComponent(msg.url)}`;
-                    return { ok: false, error: `Server does not expose a direct ${reqFmt.toUpperCase()} transcode link (may require Server FFmpeg). Opening Web UI can use Browser WASM.`, webFallback };
+                    return {
+                        ok: false,
+                        wasmHandoff: true,
+                        webFallback,
+                        error: `No server FFmpeg link for ${reqFmt.toUpperCase()}${reqBitrate ? ` ${reqBitrate}kbps` : ''} — opening HOA Web Browser WASM converter...`,
+                    };
                 }
                 const title = data.metadata?.title || msg.title || 'hoa-media';
                 const suffix = reqBitrate ? `_${reqBitrate}kbps` : '';
@@ -836,6 +863,35 @@ ext.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
             case 'HOA_RESOLVE_YOUTUBE_DIRECT':
                 return { ok: true, ...(await resolveYouTubeInBrowser(msg.url || sender?.tab?.url || '')) };
+
+            case 'HOA_FETCH_HLS_RESOURCE': {
+                const targetUrl = String(msg.url || '');
+                if (!/^https?:/i.test(targetUrl)) {
+                    throw new Error('Invalid HLS resource URL.');
+                }
+                await installHeaderRules();
+                const reqHeaders = {};
+                if (msg.range) reqHeaders.Range = String(msg.range);
+                const resp = await fetch(targetUrl, {
+                    method: 'GET',
+                    headers: reqHeaders,
+                    credentials: 'include',
+                });
+                if (!resp.ok) {
+                    throw new Error(`HLS fetch failed (HTTP ${resp.status}).`);
+                }
+                const contentType = resp.headers.get('content-type') || '';
+                if (msg.mode === 'text') {
+                    return { ok: true, mode: 'text', text: await resp.text(), finalUrl: resp.url || targetUrl, contentType };
+                }
+                const bytes = new Uint8Array(await resp.arrayBuffer());
+                let bin = '';
+                const chunk = 0x8000;
+                for (let i = 0; i < bytes.length; i += chunk) {
+                    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+                }
+                return { ok: true, mode: 'bytes', base64: btoa(bin), contentType };
+            }
 
             default:
                 return { ok: false, error: `Unknown message type: ${msg.type}` };
