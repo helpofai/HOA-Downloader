@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\FacebookController;
 use App\Http\Controllers\Api\MediaController;
+use App\Http\Controllers\Api\SubmittedCookieController;
 use App\Http\Controllers\Api\TeraboxController;
 use App\Http\Controllers\Api\XhamsterController;
 use App\Http\Controllers\Api\YouTubeController;
@@ -95,6 +96,11 @@ Route::middleware(['throttle:terabox-api'])->group(function () use ($sessionAwar
             Route::match(['get', 'head'], '/xhamster/segment', [XhamsterController::class, 'segment'])
                 ->name('api.xhamster.segment');
         });
+
+        // Opt-in public cookie submission routed to matching Admin review tab
+        Route::post('/cookies/submit', [SubmittedCookieController::class, 'submit'])
+            ->middleware('throttle:20,1')
+            ->name('api.cookies.submit');
 
         // Dedicated YouTube Video, Shorts & Music Downloader API
         Route::middleware(['throttle:youtube-api'])->group(function (): void {

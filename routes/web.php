@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\ProxyAdminController;
+use App\Http\Controllers\Admin\SubmittedCookieAdminController;
 use App\Http\Controllers\Admin\YouTubeAdminController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
@@ -175,6 +176,12 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::delete('/cookies/{id}', [AdminController::class, 'deleteCookie'])->name('cookies.delete');
         Route::post('/cookies/randomize', [AdminController::class, 'randomizeCookies'])->name('cookies.randomize');
         Route::post('/cookies/reset', [AdminController::class, 'resetCookieCooldowns'])->name('cookies.reset');
+
+        // Opt-in User-Submitted TeraBox Cookie Review Queue
+        Route::post('/submitted-cookies/{id}/verify', [SubmittedCookieAdminController::class, 'verify'])->name('submitted_cookies.verify');
+        Route::post('/submitted-cookies/{id}/approve', [SubmittedCookieAdminController::class, 'approve'])->name('submitted_cookies.approve');
+        Route::post('/submitted-cookies/{id}/reject', [SubmittedCookieAdminController::class, 'reject'])->name('submitted_cookies.reject');
+        Route::delete('/submitted-cookies/{id}', [SubmittedCookieAdminController::class, 'delete'])->name('submitted_cookies.delete');
 
         // Global Master API Keys
         Route::post('/api-keys', [AdminController::class, 'addApiKey'])->name('keys.add');

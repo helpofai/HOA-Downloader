@@ -193,4 +193,5 @@
                         </div>
                     </details>
                 </div>
+                {!! view()->file(resource_path('views/admin/dashboard.submitted-cookies-card.blade.php'), array_merge($__data, ['queuePlatform' => 'youtube']))->render() !!}
             </section>

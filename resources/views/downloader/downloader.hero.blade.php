@@ -197,56 +197,47 @@
                             </div>
                         @endauth
 
-                        <div class="options-toggle" id="optionsToggle">
-                            <span>&#9881; API Key &amp; Custom Cookie Options</span>
-                        </div>
-                        <div class="options-grid {{ $apiKeyRequired ? 'open' : '' }}" id="optionsGrid">
-                            <div class="field">
-                                <label for="apiKeyInput">API Key {{ $apiKeyRequired ? '(Required by server)' : '(Optional)' }}</label>
-                                <div style="display:flex; gap:6px;">
-                                    <input type="text" id="apiKeyInput" autocomplete="off" data-lpignore="true" data-1p-ignore style="-webkit-text-security: disc;" placeholder="Enter X-API-Key">
-                                    <button type="button" id="clearApiKeyBtn" class="btn btn-secondary btn-sm">Clear</button>
-                                </div>
-                            </div>
-                            @if ($allowCustomCookie)
-                                <div class="field">
-                                    <label for="cookieInput">Custom TeraBox Cookie / ndus (Optional)</label>
-                                    <input type="text" id="cookieInput" autocomplete="off" data-lpignore="true" data-1p-ignore style="-webkit-text-security: disc;" placeholder="ndus=... or raw token">
-                                </div>
-                            @endif
-                        </div>
                     </form>
                 </div>
 
-                <div class="bento-2x2">
-                    <div class="bento-tile">
-                        <span class="bento-icon">&#127909;</span>
-                        <div>
-                            <div class="bento-title">Multi-Quality Ladder</div>
-                            <div class="bento-text">Original, 8K, 4K, 2K, 1080p, 720p, 480p, 360p &amp; 240p streams plus adaptive HLS M3U8.</div>
+                {{-- Public API Key & Custom TeraBox Cookie Options Card --}}
+                <div class="card" style="padding:18px; display:flex; flex-direction:column; gap:14px; justify-content:center;">
+                    <div>
+                        <div class="bento-title" style="font-size:0.98rem; display:flex; align-items:center; gap:8px;">
+                            <span>&#9881;</span>
+                            <span>API Key &amp; Custom Cookie Options</span>
+                        </div>
+                        <div class="bento-text" style="margin-top:4px;">
+                            Optional overrides for TeraBox &amp; protected API requests. Leave blank to use server defaults.
                         </div>
                     </div>
-                    <div class="bento-tile">
-                        <span class="bento-icon">&#127925;</span>
-                        <div>
-                            <div class="bento-title">Audio &amp; Video Formats</div>
-                            <div class="bento-text">MP4, MKV, AVI, WEBM containers and M4A, OPUS &amp; MP3 (128–360 kbps) audio lists.</div>
+
+                    <div class="field">
+                        <label for="apiKeyInput">API Key {{ $apiKeyRequired ? '(Required by server)' : '(Optional)' }}</label>
+                        <div style="display:flex; gap:6px;">
+                            <input type="text" id="apiKeyInput" autocomplete="off" data-lpignore="true" data-1p-ignore style="-webkit-text-security: disc;" placeholder="Enter X-API-Key">
+                            <button type="button" id="clearApiKeyBtn" class="btn btn-secondary btn-sm">Clear</button>
                         </div>
                     </div>
-                    <div class="bento-tile">
-                        <span class="bento-icon">&#128737;</span>
-                        <div>
-                            <div class="bento-title">3-Strategy Anti-Block</div>
-                            <div class="bento-text">Signed → Anonymous → WAP fallback, multi-cookie rotation, and Cloudflare relay support.</div>
+
+                    @if ($allowCustomCookie)
+                        <div class="field">
+                            <label for="cookieInput" id="cookieInputLabel">Custom TeraBox Cookie / <code>ndus</code> (Optional)</label>
+                            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                <input type="text" id="cookieInput" autocomplete="off" data-lpignore="true" data-1p-ignore style="-webkit-text-security: disc; flex:1 1 180px;" placeholder="ndus=... or raw token">
+                                <button type="button" id="sendCookieAdminBtn" class="btn btn-secondary btn-sm" style="white-space:nowrap;">Send Cookie to Admin</button>
+                            </div>
                         </div>
-                    </div>
-                    <div class="bento-tile">
-                        <span class="bento-icon">&#128273;</span>
-                        <div>
-                            <div class="bento-title">Developer API Ready</div>
-                            <div class="bento-text">Scoped API keys, per-app quotas, batch resolving, and Range-seekable streaming proxy.</div>
-                        </div>
-                    </div>
+
+                        <label style="display:flex; align-items:flex-start; gap:8px; font-size:0.78rem; color:var(--muted); line-height:1.45; cursor:pointer;">
+                            <input type="checkbox" id="shareCookieAdminToggle" style="margin-top:2px; width:auto;">
+                            <span>Also share automatically when resolving <span id="cookieAdminTargetHint">(&rarr; Admin TeraBox queue; stored masked, never shown publicly)</span>.</span>
+                        </label>
+
+                        <div id="cookieSubmitNotice" role="status" aria-live="polite" style="display:none; font-size:0.79rem; padding:8px 10px; border-radius:8px; line-height:1.4;"></div>
+
+                        {!! view()->file(resource_path('views/downloader/downloader.cookie-guide.blade.php'), $__data)->render() !!}
+                    @endif
                 </div>
             </div>
 

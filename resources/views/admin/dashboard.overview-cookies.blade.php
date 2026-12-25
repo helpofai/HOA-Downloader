@@ -139,6 +139,9 @@
                     </div>
                 </div>
 
+                {{-- User-Submitted TeraBox Cookies Review Queue --}}
+                {!! view()->file(resource_path('views/admin/dashboard.submitted-cookies-card.blade.php'), array_merge($__data, ['queuePlatform' => 'terabox']))->render() !!}
+
                 {{-- Live Cookie Configuration & Complete Documentation --}}
                 <div class="card">
                     <div class="card-head">

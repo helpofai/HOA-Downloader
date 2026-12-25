@@ -34,8 +34,8 @@
                             <span class="sb-icon">&#127850;</span>
                             <span class="sb-label">Cookie Pool</span>
                         </span>
-                        <span class="sb-badge {{ $cookieSummary['healthy'] > 0 ? 'ok' : 'warn' }}">
-                            {{ $cookieSummary['healthy'] }}/{{ $cookieSummary['total'] }}
+                        <span class="sb-badge {{ ($submittedCookiesPendingCount ?? 0) > 0 ? 'warn' : ($cookieSummary['healthy'] > 0 ? 'ok' : 'warn') }}">
+                            {{ $cookieSummary['healthy'] }}/{{ $cookieSummary['total'] }}{{ ($submittedCookiesPendingCount ?? 0) > 0 ? ' +'.$submittedCookiesPendingCount : '' }}
                         </span>
                     </button>
                     <button type="button" class="sb-link" data-section="domains">
@@ -50,8 +50,8 @@
                             <span class="sb-icon">&#127916;</span>
                             <span class="sb-label">Facebook API</span>
                         </span>
-                        <span class="sb-badge {{ !empty($facebookSettings['enabled']) ? 'ok' : 'warn' }}">
-                            {{ !empty($facebookSettings['enabled']) ? 'On' : 'Off' }}
+                        <span class="sb-badge {{ ($submittedCookiesPendingByPlatform['facebook'] ?? 0) > 0 ? 'warn' : (!empty($facebookSettings['enabled']) ? 'ok' : 'warn') }}">
+                            {{ ($submittedCookiesPendingByPlatform['facebook'] ?? 0) > 0 ? '+'.$submittedCookiesPendingByPlatform['facebook'] : (!empty($facebookSettings['enabled']) ? 'On' : 'Off') }}
                         </span>
                     </button>
                     <button type="button" class="sb-link" data-section="xhamster">
@@ -59,8 +59,8 @@
                             <span class="sb-icon">&#127909;</span>
                             <span class="sb-label">xHamster API</span>
                         </span>
-                        <span class="sb-badge {{ !empty($xhamsterSettings['enabled']) ? 'ok' : 'warn' }}">
-                            {{ !empty($xhamsterSettings['enabled']) ? 'On' : 'Off' }}
+                        <span class="sb-badge {{ ($submittedCookiesPendingByPlatform['xhamster'] ?? 0) > 0 ? 'warn' : (!empty($xhamsterSettings['enabled']) ? 'ok' : 'warn') }}">
+                            {{ ($submittedCookiesPendingByPlatform['xhamster'] ?? 0) > 0 ? '+'.$submittedCookiesPendingByPlatform['xhamster'] : (!empty($xhamsterSettings['enabled']) ? 'On' : 'Off') }}
                         </span>
                     </button>
                     <button type="button" class="sb-link" data-section="youtube">
@@ -68,8 +68,8 @@
                             <span class="sb-icon">&#9654;</span>
                             <span class="sb-label">YouTube API</span>
                         </span>
-                        <span class="sb-badge {{ !empty($youtubeSettings['enabled']) ? 'ok' : 'warn' }}">
-                            {{ !empty($youtubeSettings['enabled']) ? 'On' : 'Off' }}
+                        <span class="sb-badge {{ ($submittedCookiesPendingByPlatform['youtube'] ?? 0) > 0 ? 'warn' : (!empty($youtubeSettings['enabled']) ? 'ok' : 'warn') }}">
+                            {{ ($submittedCookiesPendingByPlatform['youtube'] ?? 0) > 0 ? '+'.$submittedCookiesPendingByPlatform['youtube'] : (!empty($youtubeSettings['enabled']) ? 'On' : 'Off') }}
                         </span>
                     </button>
                     <button type="button" class="sb-link" data-section="proxies">

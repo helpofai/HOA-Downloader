@@ -13,6 +13,11 @@
     const apiKeyInput = document.getElementById('apiKeyInput');
     const clearApiKeyBtn = document.getElementById('clearApiKeyBtn');
     const cookieInput = document.getElementById('cookieInput');
+    const cookieInputLabel = document.getElementById('cookieInputLabel');
+    const cookieAdminTargetHint = document.getElementById('cookieAdminTargetHint');
+    const sendCookieAdminBtn = document.getElementById('sendCookieAdminBtn');
+    const cookieSubmitNotice = document.getElementById('cookieSubmitNotice');
+    const shareCookieAdminToggle = document.getElementById('shareCookieAdminToggle');
     const resolveBtn = document.getElementById('resolveBtn');
     const resolveBtnLabel = document.getElementById('resolveBtnLabel');
     const fetchProgressWrap = document.getElementById('fetchProgressWrap');
@@ -210,7 +215,102 @@
             activePlatformBadge.textContent = 'Platform: ' + targetBtn.querySelector('.sb-label').textContent;
         }
         pwdInput.style.display = (key === 'auto' || key === 'terabox') ? '' : 'none';
+        updateCookieCardForPlatform(key);
         closeMobile();
+    }
+
+    function updateCookieCardForPlatform(key) {
+        if (!cookieInput || !cookieInputLabel) return;
+        const meta = {
+            terabox: { label: 'Custom TeraBox Cookie / ndus (Optional)', ph: 'ndus=... or raw token', hint: '(→ Admin #cookies queue; stored masked, never shown publicly)' },
+            facebook: { label: 'Custom Facebook Cookie (Optional)', ph: 'c_user=...; xs=...;', hint: '(→ Admin #facebook queue; stored masked, never shown publicly)' },
+            xhamster: { label: 'Custom xHamster Cookie (Optional)', ph: 'age_verified=1; prs=...; uid=...', hint: '(→ Admin #xhamster queue; stored masked, never shown publicly)' },
+            youtube: { label: 'Custom YouTube Cookie (Optional)', ph: 'SID=...; SAPISID=...; __Secure-1PSID=...', hint: '(→ Admin #youtube queue; stored masked, never shown publicly)' },
+            instagram: { label: 'Custom Instagram Cookie (Optional)', ph: 'sessionid=...; ds_user_id=...', hint: '(→ Admin #cookies queue; stored masked, never shown publicly)' },
+            tiktok: { label: 'Custom TikTok Cookie (Optional)', ph: 'sessionid=...;', hint: '(→ Admin #cookies queue; stored masked, never shown publicly)' },
+            twitter: { label: 'Custom X / Twitter Cookie (Optional)', ph: 'auth_token=...; ct0=...', hint: '(→ Admin #cookies queue; stored masked, never shown publicly)' },
+        };
+        const cfg = meta[key] || meta.terabox;
+        cookieInputLabel.textContent = cfg.label;
+        cookieInput.placeholder = cfg.ph;
+        if (cookieAdminTargetHint) cookieAdminTargetHint.textContent = cfg.hint;
+
+        // Filter the inline cookie guide to the selected platform (show all when Auto Detect)
+        const docBlocks = document.querySelectorAll('[data-cookie-doc]');
+        const guideSummary = document.getElementById('cookieGuideSummary');
+        const labelNames = {
+            auto: 'All Platforms',
+            terabox: 'TeraBox',
+            youtube: 'YouTube',
+            facebook: 'Facebook',
+            xhamster: 'xHamster',
+            instagram: 'Instagram',
+            tiktok: 'TikTok',
+            twitter: 'X / Twitter',
+        };
+        if (guideSummary) {
+            guideSummary.textContent = `📖 How to get a cookie & safe example (${labelNames[key] || 'All Platforms'})`;
+        }
+        docBlocks.forEach((el) => {
+            el.style.display = (!key || key === 'auto' || el.dataset.cookieDoc === key) ? 'flex' : 'none';
+        });
+    }
+
+    function showCookieNotice(msg, type) {
+        if (!cookieSubmitNotice) return;
+        cookieSubmitNotice.style.display = 'block';
+        cookieSubmitNotice.textContent = msg;
+        if (type === 'ok') {
+            cookieSubmitNotice.style.background = 'rgba(16, 185, 129, 0.14)';
+            cookieSubmitNotice.style.border = '1px solid rgba(16, 185, 129, 0.45)';
+            cookieSubmitNotice.style.color = '#6ee7b7';
+        } else {
+            cookieSubmitNotice.style.background = 'rgba(239, 68, 68, 0.14)';
+            cookieSubmitNotice.style.border = '1px solid rgba(239, 68, 68, 0.45)';
+            cookieSubmitNotice.style.color = '#fca5a5';
+        }
+    }
+
+    if (sendCookieAdminBtn && cookieInput) {
+        sendCookieAdminBtn.addEventListener('click', async () => {
+            const rawCookie = cookieInput.value.trim();
+            if (rawCookie.length < 8) {
+                showCookieNotice('Please paste a valid cookie value first (at least 8 characters).', 'err');
+                cookieInput.focus();
+                return;
+            }
+            sendCookieAdminBtn.disabled = true;
+            const prevLabel = sendCookieAdminBtn.textContent;
+            sendCookieAdminBtn.textContent = 'Sending...';
+            try {
+                const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+                if (webUiToken) headers['X-HOA-Web-Token'] = webUiToken;
+                const resp = await fetch('/api/cookies/submit', {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({
+                        platform: selectedPlatform || 'auto',
+                        cookie: rawCookie,
+                        url: urlInput ? urlInput.value.trim() : '',
+                    }),
+                });
+                const json = await resp.json().catch(() => ({}));
+                if (resp.ok && json.success) {
+                    const msg = json.message || 'Cookie sent to Admin for verification.';
+                    showCookieNotice(msg, 'ok');
+                    showAlert(msg, 'success');
+                } else {
+                    const errMsg = json.error || json.message || `Could not submit cookie (HTTP ${resp.status}).`;
+                    showCookieNotice(errMsg, 'err');
+                    showAlert(errMsg, 'error');
+                }
+            } catch {
+                showCookieNotice('Network error while sending cookie to Admin.', 'err');
+            } finally {
+                sendCookieAdminBtn.disabled = false;
+                sendCookieAdminBtn.textContent = prevLabel;
+            }
+        });
     }
 
     platButtons.forEach((btn) => btn.addEventListener('click', () => setPlatform(btn.dataset.platform)));
@@ -236,7 +336,9 @@
         });
     }
 
-    optionsToggle.addEventListener('click', () => optionsGrid.classList.toggle('open'));
+    if (optionsToggle && optionsGrid) {
+        optionsToggle.addEventListener('click', () => optionsGrid.classList.toggle('open'));
+    }
 
     closePlayerBtn.addEventListener('click', () => {
         if (proPlayer) proPlayer.stop();

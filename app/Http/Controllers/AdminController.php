@@ -14,6 +14,7 @@ use App\Services\MediaExtractorService;
 use App\Services\Proxy\ProxyPoolService;
 use App\Services\RelaySyncService;
 use App\Services\SettingsService;
+use App\Services\SubmittedCookieService;
 use App\Services\SystemUpdaterService;
 use App\Services\TeraboxService;
 use Illuminate\Http\RedirectResponse;
@@ -184,6 +185,18 @@ class AdminController extends Controller
         return view('admin.dashboard', [
             'cookies' => $enrichedCookies,
             'cookieSummary' => $poolStatus,
+            'submittedCookies' => app(SubmittedCookieService::class)->listForAdmin(),
+            'submittedCookiesPendingCount' => app(SubmittedCookieService::class)->pendingCount('terabox'),
+            'submittedCookiesPendingByPlatform' => app(SubmittedCookieService::class)->pendingCountsByPlatform(),
+            'submittedCookiesByPlatform' => (static function (): array {
+                $svc = app(SubmittedCookieService::class);
+                $grouped = [];
+                foreach (SubmittedCookieService::SUPPORTED_PLATFORMS as $p) {
+                    $grouped[$p] = $svc->listForAdmin($p);
+                }
+
+                return $grouped;
+            })(),
             'apiKeys' => $this->settings->getApiKeys(),
             'general' => $this->settings->getGeneralSettings(),
             'envValues' => $this->settings->exportEnvValues(),

@@ -574,6 +574,7 @@ GET {{ url('/api/facebook/stream') }}?token=SIGNED_TOKEN
 GET {{ url('/api/facebook/download') }}?token=SIGNED_TOKEN</pre>
                     </details>
                 </div>
+                {!! view()->file(resource_path('views/admin/dashboard.submitted-cookies-card.blade.php'), array_merge($__data, ['queuePlatform' => 'facebook']))->render() !!}
             </section>
 
             {{-- SECTION: XHAMSTER HYBRID VIDEO & HLS API CONTROL --}}

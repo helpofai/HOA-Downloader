@@ -205,6 +205,31 @@ class SettingsService
     }
 
     /**
+     * Return opt-in user-submitted TeraBox cookies awaiting Admin verification.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getSubmittedCookies(): array
+    {
+        $all = $this->allRaw();
+        if (! isset($all['submitted_cookies']) || ! is_array($all['submitted_cookies'])) {
+            return [];
+        }
+
+        return array_values(array_filter($all['submitted_cookies'], static fn (mixed $v): bool => is_array($v)));
+    }
+
+    /**
+     * Persist opt-in user-submitted cookie entries in `terabox_settings`.
+     *
+     * @param  list<array<string, mixed>>  $entries
+     */
+    public function saveSubmittedCookies(array $entries): void
+    {
+        $this->setRaw('submitted_cookies', array_values($entries));
+    }
+
+    /**
      * Return managed API key entries (seeding from .env config if none saved yet).
      *
      * @return list<array{id: string, label: string, key: string, enabled: bool, created_at: string}>

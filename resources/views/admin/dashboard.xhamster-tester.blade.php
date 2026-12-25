@@ -248,6 +248,7 @@ GET {{ url('/api/xhamster/download') }}?token=SIGNED_TOKEN
 GET {{ url('/api/xhamster/hls') }}?token=SIGNED_TOKEN</pre>
                     </details>
                 </div>
+                {!! view()->file(resource_path('views/admin/dashboard.submitted-cookies-card.blade.php'), array_merge($__data, ['queuePlatform' => 'xhamster']))->render() !!}
             </section>
 
             {{-- SECTION: LIVE TESTER & .ENV --}}

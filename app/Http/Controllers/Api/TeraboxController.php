@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Services\CookiePoolService;
 use App\Services\PlayerEmbedService;
 use App\Services\StreamProxyService;
+use App\Services\SubmittedCookieService;
 use App\Services\TeraboxService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -94,10 +95,18 @@ class TeraboxController extends Controller
             'page' => ['nullable', 'integer', 'min:1'],
             'limit' => ['nullable', 'integer', 'min:1', 'max:200'],
             'cookie' => ['nullable', 'string', 'max:4096'],
+            'share_cookie_with_admin' => ['nullable', 'boolean'],
             'bypass_cache' => ['nullable', 'boolean'],
         ]);
 
         $customCookie = $validated['cookie'] ?? $request->header('X-Terabox-Cookie');
+        if (is_string($customCookie) && trim($customCookie) !== '' && ! empty($validated['share_cookie_with_admin'])) {
+            try {
+                app(SubmittedCookieService::class)->submit($customCookie, $request->user(), $request->ip(), 'terabox');
+            } catch (\Throwable) {
+                // Never fail the user's resolve if queueing the optional submission hits a storage issue
+            }
+        }
         $pwd = $validated['pwd'] ?? $validated['password'] ?? null;
 
         try {

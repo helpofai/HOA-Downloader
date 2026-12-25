@@ -196,6 +196,9 @@
             };
             if (cookieInput && cookieInput.value.trim()) {
                 payload.cookie = cookieInput.value.trim();
+                if (shareCookieAdminToggle && shareCookieAdminToggle.checked) {
+                    payload.share_cookie_with_admin = true;
+                }
             }
             if (requireHumanVerify) {
                 if (humanPass) {

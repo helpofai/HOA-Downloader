@@ -10,6 +10,7 @@ use App\Services\HumanVerificationService;
 use App\Services\MediaExtractorService;
 use App\Services\PlayerEmbedService;
 use App\Services\StreamProxyService;
+use App\Services\SubmittedCookieService;
 use App\Services\TeraboxService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -94,11 +95,23 @@ class MediaController extends Controller
             'pwd' => ['nullable', 'string', 'max:32'],
             'password' => ['nullable', 'string', 'max:32'],
             'cookie' => ['nullable', 'string', 'max:4096'],
+            'share_cookie_with_admin' => ['nullable', 'boolean'],
             'bypass_cache' => ['nullable', 'boolean'],
         ]);
 
         $pwd = $validated['pwd'] ?? $validated['password'] ?? null;
         $customCookie = $validated['cookie'] ?? $request->header('X-Terabox-Cookie');
+        if (is_string($customCookie) && trim($customCookie) !== '' && ! empty($validated['share_cookie_with_admin'])) {
+            try {
+                $cookiePlatform = (string) ($validated['platform'] ?? 'auto');
+                if ($cookiePlatform === 'auto') {
+                    $cookiePlatform = strtolower((string) $this->extractor->detectPlatform($validated['url']));
+                }
+                app(SubmittedCookieService::class)->submit($customCookie, $request->user(), $request->ip(), $cookiePlatform);
+            } catch (\Throwable) {
+                // Never fail the user's resolve if queueing the optional submission hits a storage issue
+            }
+        }
 
         try {
             $result = $this->extractor->resolve($validated['url'], [
