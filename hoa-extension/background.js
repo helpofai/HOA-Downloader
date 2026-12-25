@@ -93,6 +93,7 @@ function sanitizeFilename(rawName, fallbackExt = 'mp4') {
         .replace(/[<>:"/\\|?*\x00-\x1F]+/g, '_')
         .replace(/\s+/g, ' ')
         .trim()
+        .replace(/[. ]+$/g, '')
         .slice(0, 120) || 'hoa-media';
     const safeExt = String(fallbackExt || 'mp4').replace(/[^a-z0-9]/gi, '').toLowerCase() || 'mp4';
     if (new RegExp(`\\.${safeExt}$`, 'i').test(cleaned)) {
@@ -211,19 +212,183 @@ function guessQualityLabel(url) {
 }
 
 function stripRangeParams(url) {
-    // YouTube googlevideo URLs use &range=start-end during playback; strip to get full file URL
+    // YouTube googlevideo URLs add &range=, &ump=1, &srfvp=1 during streaming;
+    // leaving them triggers HTTP 403 ("No permissions") in browser downloads.
     try {
         const parsed = new URL(url);
         if (parsed.hostname.includes('googlevideo.com')) {
-            parsed.searchParams.delete('range');
-            parsed.searchParams.delete('rn');
-            parsed.searchParams.delete('rbuf');
+            ['range', 'rn', 'rbuf', 'ump', 'srfvp', 'alr', 'reqid'].forEach((p) => parsed.searchParams.delete(p));
             return parsed.toString();
         }
         return url;
     } catch {
         return url;
     }
+}
+
+// ----------------------------------------------------------------------------
+// 2b. DeclarativeNetRequest Referer/Origin Rules (fixes CDN HTTP 403 "No permissions")
+// ----------------------------------------------------------------------------
+async function installHeaderRules() {
+    if (!ext.declarativeNetRequest?.updateDynamicRules) return;
+    const ruleConfigs = [
+        { id: 9101, filter: '||googlevideo.com/', referer: 'https://www.youtube.com/', origin: 'https://www.youtube.com' },
+        { id: 9102, filter: '||xhmediacdn.com/', referer: 'https://xhamster.com/' },
+        { id: 9103, filter: '||xhcdn.com/', referer: 'https://xhamster.com/' },
+        { id: 9104, filter: '||ahcdn.com/', referer: 'https://xhamster.com/' },
+        { id: 9105, filter: '||teraboxcdn.com/', referer: 'https://www.terabox.com/' },
+        { id: 9106, filter: '||baidupcs.com/', referer: 'https://www.terabox.com/' },
+        { id: 9107, filter: '||fbcdn.net/', referer: 'https://www.facebook.com/' },
+    ];
+    const addRules = ruleConfigs.map((r) => {
+        const requestHeaders = [{ header: 'Referer', operation: 'set', value: r.referer }];
+        if (r.origin) requestHeaders.push({ header: 'Origin', operation: 'set', value: r.origin });
+        return {
+            id: r.id,
+            priority: 1,
+            action: { type: 'modifyHeaders', requestHeaders },
+            condition: {
+                urlFilter: r.filter,
+                resourceTypes: ['other', 'xmlhttprequest', 'media', 'main_frame', 'sub_frame'],
+            },
+        };
+    });
+    try {
+        await ext.declarativeNetRequest.updateDynamicRules({
+            removeRuleIds: ruleConfigs.map((r) => r.id),
+            addRules,
+        });
+    } catch {
+        // Unsupported option on older browser builds
+    }
+}
+installHeaderRules();
+if (ext.runtime?.onInstalled) ext.runtime.onInstalled.addListener(() => installHeaderRules());
+if (ext.runtime?.onStartup) ext.runtime.onStartup.addListener(() => installHeaderRules());
+
+// ----------------------------------------------------------------------------
+// 2c. In-Browser YouTube InnerTube IOS/ANDROID_VR Resolver (fixes 403 / No permissions)
+// ----------------------------------------------------------------------------
+async function resolveYouTubeInBrowser(rawUrl) {
+    const m = String(rawUrl || '').match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([A-Za-z0-9_-]{11})/);
+    if (!m) return { items: [], meta: null };
+    const videoId = m[1];
+
+    const clients = [
+        {
+            name: 'IOS',
+            context: {
+                client: {
+                    clientName: 'IOS', clientVersion: '20.10.4',
+                    deviceMake: 'Apple', deviceModel: 'iPhone16,2',
+                    osName: 'iPhone', osVersion: '18.3.2.22D82', hl: 'en', gl: 'US',
+                },
+            },
+            headers: {
+                'Content-Type': 'application/json',
+                'X-YouTube-Client-Name': '5',
+                'X-YouTube-Client-Version': '20.10.4',
+            },
+        },
+        {
+            name: 'ANDROID_VR',
+            context: {
+                client: {
+                    clientName: 'ANDROID_VR', clientVersion: '1.56.21',
+                    deviceMake: 'Oculus', deviceModel: 'Quest 3',
+                    osName: 'Android', osVersion: '12L', hl: 'en', gl: 'US',
+                },
+            },
+            headers: {
+                'Content-Type': 'application/json',
+                'X-YouTube-Client-Name': '28',
+                'X-YouTube-Client-Version': '1.56.21',
+            },
+        },
+    ];
+
+    const items = [];
+    const seen = new Set();
+    let meta = null;
+
+    for (const c of clients) {
+        try {
+            const resp = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+                method: 'POST',
+                headers: c.headers,
+                body: JSON.stringify({
+                    videoId,
+                    context: c.context,
+                    contentCheckOk: true,
+                    racyCheckOk: true,
+                }),
+            });
+            if (!resp.ok) continue;
+            const json = await resp.json().catch(() => null);
+            if (!json) continue;
+
+            const details = json.videoDetails || {};
+            if (!meta && details.title) {
+                const thumbs = details.thumbnail?.thumbnails || [];
+                const lenSec = Number(details.lengthSeconds) || 0;
+                const h = Math.floor(lenSec / 3600);
+                const min = Math.floor((lenSec % 3600) / 60);
+                const sec = lenSec % 60;
+                meta = {
+                    title: details.title,
+                    author: details.author || '',
+                    thumbnail: thumbs.length ? thumbs[thumbs.length - 1].url : '',
+                    durationSeconds: lenSec || null,
+                    duration: lenSec ? (h > 0 ? `${h}:${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${min}:${String(sec).padStart(2, '0')}`) : null,
+                };
+            }
+
+            const sd = json.streamingData || {};
+            const fmts = [
+                ...(Array.isArray(sd.formats) ? sd.formats.map((f) => ({ ...f, _muxed: true })) : []),
+                ...(Array.isArray(sd.adaptiveFormats) ? sd.adaptiveFormats.map((f) => ({ ...f, _muxed: false })) : []),
+            ];
+
+            for (const f of fmts) {
+                if (!f.url || seen.has(f.url)) continue;
+                seen.add(f.url);
+                const mime = String(f.mimeType || '');
+                const baseMime = mime.split(';')[0].trim();
+                const isAudio = baseMime.startsWith('audio/');
+                const format = baseMime.includes('webm') ? (isAudio ? 'opus' : 'webm') : (isAudio ? 'm4a' : 'mp4');
+                const height = Number(f.height) || 0;
+                const fps = Number(f.fps) || 0;
+                const kbps = f.bitrate ? Math.round(Number(f.bitrate) / 1000) : 0;
+                const tier = height >= 4320 ? '8K' : height >= 2160 ? '4K' : height >= 1440 ? '2K' : (height > 0 ? `${height}p` : '');
+                const qLabel = isAudio ? `${kbps || 128} kbps` : (tier || f.qualityLabel || 'Video');
+                const sizeBytes = Number(f.contentLength) || null;
+                const codecMatch = mime.match(/codecs="([^"]+)"/);
+
+                items.push({
+                    url: stripRangeParams(f.url),
+                    format,
+                    kind: isAudio ? 'audio' : 'video',
+                    quality: qLabel,
+                    qualityTier: tier || (isAudio ? 'AUDIO' : 'ORIG'),
+                    label: isAudio
+                        ? `${qLabel} ${format.toUpperCase()} (Direct Audio)`
+                        : `${qLabel}${fps >= 50 ? ` ${fps}fps` : ''} ${format.toUpperCase()}${f._muxed ? ' • A+V' : ' • Video'}`,
+                    height,
+                    fps: fps || null,
+                    bitrateKbps: kbps || null,
+                    hasAudio: isAudio || !!f._muxed,
+                    sizeBytes,
+                    sizeFormatted: formatBytes(sizeBytes) || (f._muxed ? 'Muxed' : 'Adaptive'),
+                    codec: codecMatch ? codecMatch[1] : '',
+                    source: 'youtube_direct',
+                });
+            }
+        } catch {
+            // Try next client
+        }
+    }
+
+    return { items, meta };
 }
 
 // ----------------------------------------------------------------------------
@@ -668,6 +833,9 @@ ext.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
             case 'HOA_DISMISS_UPDATE':
                 return { ok: true, update: await dismissUpdateVersion(msg.version) };
+
+            case 'HOA_RESOLVE_YOUTUBE_DIRECT':
+                return { ok: true, ...(await resolveYouTubeInBrowser(msg.url || sender?.tab?.url || '')) };
 
             default:
                 return { ok: false, error: `Unknown message type: ${msg.type}` };

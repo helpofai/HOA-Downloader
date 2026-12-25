@@ -264,16 +264,35 @@
         .tag.hd { color: #f0abfc; border-color: rgba(217,70,239,0.35); }
         .item-actions { display: flex; gap: 5px; flex-shrink: 0; }
         .dl-btn {
-            border: none; border-radius: 8px; padding: 6px 11px; font-size: 11px; font-weight: 800;
-            background: linear-gradient(135deg, #2563eb, #10b981); color: #fff; cursor: pointer;
-            box-shadow: 0 4px 12px rgba(37,99,235,0.28); white-space: nowrap;
+            position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 5px;
+            border: none; border-radius: 9px; padding: 7px 12px; font-size: 11px; font-weight: 800;
+            background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 52%, #10b981 100%);
+            color: #fff; cursor: pointer; white-space: nowrap;
+            box-shadow: 0 6px 16px rgba(37,99,235,0.34), inset 0 1px 0 rgba(255,255,255,0.26);
+            transition: transform .14s ease, box-shadow .18s ease, filter .14s ease;
         }
+        .dl-btn::after {
+            content: ""; position: absolute; top: 0; left: -120%; width: 65%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent);
+            transform: skewX(-22deg); transition: left .45s ease; pointer-events: none;
+        }
+        .dl-btn:hover::after { left: 145%; }
+        .dl-btn:hover { transform: translateY(-1px); box-shadow: 0 10px 22px rgba(16,185,129,0.32); filter: brightness(1.06); }
+        .dl-btn:active { transform: translateY(0) scale(0.97); }
         .dl-btn.alt {
-            background: rgba(59,130,246,0.2); color: #93c5fd; border: 1px solid rgba(96,165,250,0.42);
+            background: rgba(59,130,246,0.2); color: #93c5fd; border: 1px solid rgba(96,165,250,0.45);
             box-shadow: none;
         }
-        .dl-btn:hover { filter: brightness(1.08); }
+        .dl-btn.is-busy { opacity: 0.9; pointer-events: none; }
+        .dl-btn.is-done { background: linear-gradient(135deg, #059669, #10b981); box-shadow: 0 6px 16px rgba(16,185,129,0.35); }
+        .dl-spin {
+            width: 11px; height: 11px; border-radius: 50%;
+            border: 2px solid rgba(255,255,255,0.35); border-top-color: #fff;
+            animation: hoa-spin .65s linear infinite; display: inline-block;
+        }
+        @keyframes hoa-spin { to { transform: rotate(360deg); } }
         .dl-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+        .drawer.is-dragging { transition: none !important; will-change: transform; }
         .empty { text-align: center; padding: 18px 12px; color: #94a3b8; font-size: 11.8px; line-height: 1.5; }
 
         .foot {
@@ -375,7 +394,37 @@
         ensureMounted();
     }
 
-    async function downloadDirect(url, suffix, format) {
+    function setDlBtnState(btn, mode, idleLabel) {
+        if (!btn) return;
+        btn.classList.remove('is-busy', 'is-done');
+        btn.textContent = '';
+        if (mode === 'busy') {
+            btn.classList.add('is-busy');
+            btn.append(el('span', 'dl-spin'), document.createTextNode(' Starting...'));
+        } else if (mode === 'done') {
+            btn.classList.add('is-done');
+            btn.textContent = '✓ Started';
+            setTimeout(() => setDlBtnState(btn, 'idle', idleLabel), 1800);
+        } else {
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('width', '12');
+            svg.setAttribute('height', '12');
+            svg.setAttribute('viewBox', '0 0 24 24');
+            svg.setAttribute('fill', 'none');
+            svg.setAttribute('stroke', 'currentColor');
+            svg.setAttribute('stroke-width', '2.8');
+            svg.setAttribute('stroke-linecap', 'round');
+            svg.setAttribute('stroke-linejoin', 'round');
+            const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            p.setAttribute('d', 'M12 3v12m0 0l-5-5m5 5l5-5M5 21h14');
+            svg.append(p);
+            btn.append(svg, document.createTextNode(` ${idleLabel}`));
+        }
+    }
+
+    async function downloadDirect(url, suffix, format, btnEl) {
+        const idleLabel = btnEl?.dataset?.idleLabel || 'Download';
+        setDlBtnState(btnEl, 'busy', idleLabel);
         const base = (state.meta.title || 'hoa-video').slice(0, 72);
         const qPart = String(suffix || '').replace(/\s+/g, '_');
         const res = await sendBg({
@@ -384,7 +433,13 @@
             filename: qPart ? `${base}_${qPart}` : base,
             format: format || 'mp4',
         });
-        setNotice(res.ok ? `Download started: ${res.filename}` : (res.error || 'Could not start download.'), res.ok ? 'ok' : 'err');
+        if (res.ok) {
+            setDlBtnState(btnEl, 'done', idleLabel);
+            setNotice(`Download started: ${res.filename}`, 'ok');
+        } else {
+            setDlBtnState(btnEl, 'idle', idleLabel);
+            setNotice(res.error || 'Could not start download.', 'err');
+        }
     }
 
     async function convertViaServer(targetFormat, bitrate, btnEl) {
@@ -433,51 +488,71 @@
                 setNotice('Clipboard permission denied.', 'err');
             }
         };
-        const dlBtn = el('button', 'dl-btn', item.kind === 'hls' ? 'M3U8' : 'Download');
-        dlBtn.onclick = () => downloadDirect(item.url, item.quality || tier, item.format || 'mp4');
+        const idleLabel = item.kind === 'hls' ? 'M3U8' : 'Download';
+        const dlBtn = el('button', 'dl-btn');
+        dlBtn.dataset.idleLabel = idleLabel;
+        setDlBtnState(dlBtn, 'idle', idleLabel);
+        dlBtn.onclick = () => downloadDirect(item.url, item.quality || tier, item.format || 'mp4', dlBtn);
         actions.append(copyBtn, dlBtn);
         row.append(left, actions);
         return row;
     }
 
+    // Silky-smooth 60fps 2D free drag using GPU translate3d (never gets stuck)
     function attachDrawerDrag(headEl) {
         let dragging = false;
         let startX = 0;
         let startY = 0;
         let initLeft = 0;
         let initTop = 0;
+        let dx = 0;
+        let dy = 0;
 
-        headEl.addEventListener('pointerdown', (e) => {
-            if (e.target.closest('button')) return;
-            const rect = drawer.getBoundingClientRect();
-            dragging = true;
-            startX = e.clientX;
-            startY = e.clientY;
-            initLeft = rect.left;
-            initTop = rect.top;
-            headEl.classList.add('dragging');
-            headEl.setPointerCapture?.(e.pointerId);
-        });
-        headEl.addEventListener('pointermove', (e) => {
+        const onMove = (e) => {
             if (!dragging) return;
-            state.drawerPos = {
-                left: initLeft + (e.clientX - startX),
-                top: initTop + (e.clientY - startY),
-            };
-            applyDrawerPosition();
-        });
-        const stopDrag = () => {
+            dx = e.clientX - startX;
+            dy = e.clientY - startY;
+            drawer.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+        };
+
+        const onUp = () => {
             if (!dragging) return;
             dragging = false;
+            window.removeEventListener('pointermove', onMove, true);
+            window.removeEventListener('pointerup', onUp, true);
+            window.removeEventListener('pointercancel', onUp, true);
             headEl.classList.remove('dragging');
+            drawer.classList.remove('is-dragging');
+            drawer.style.transform = '';
+            state.drawerPos = {
+                left: initLeft + dx,
+                top: initTop + dy,
+            };
+            applyDrawerPosition();
             try {
                 ext.storage?.local?.set({ hoa_drawer_pos: state.drawerPos });
             } catch {
                 // ignore
             }
         };
-        headEl.addEventListener('pointerup', stopDrag);
-        headEl.addEventListener('pointercancel', stopDrag);
+
+        headEl.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || e.target.closest('button')) return;
+            e.preventDefault();
+            const rect = drawer.getBoundingClientRect();
+            dragging = true;
+            startX = e.clientX;
+            startY = e.clientY;
+            initLeft = rect.left;
+            initTop = rect.top;
+            dx = 0;
+            dy = 0;
+            headEl.classList.add('dragging');
+            drawer.classList.add('is-dragging');
+            window.addEventListener('pointermove', onMove, true);
+            window.addEventListener('pointerup', onUp, true);
+            window.addEventListener('pointercancel', onUp, true);
+        });
     }
 
     function renderDrawer() {
@@ -704,6 +779,22 @@
     function triggerRescan() {
         window.postMessage({ source: MSG_TO_PAGE }, '*');
         refreshSniffed();
+        if (/(youtube\.com|youtu\.be)/i.test(location.hostname)) {
+            sendBg({ type: 'HOA_RESOLVE_YOUTUBE_DIRECT', url: location.href }).then((res) => {
+                if (res.ok && Array.isArray(res.items) && res.items.length > 0) {
+                    if (res.meta) state.meta = { ...state.meta, ...res.meta };
+                    // Put direct non-403 InnerTube IOS/ANDROID_VR streams first
+                    const existing = new Set(res.items.map((x) => x.url));
+                    state.pageItems = [
+                        ...res.items,
+                        ...state.pageItems.filter((x) => !existing.has(x.url)),
+                    ];
+                    sendBg({ type: 'HOA_REPORT_MEDIA_COUNT', count: mergedItems().length });
+                    renderFab();
+                    if (state.isOpen) renderDrawer();
+                }
+            });
+        }
     }
 
     async function resolveViaServer() {
@@ -751,7 +842,7 @@
         setNotice(added.length > 0 ? `Loaded ${added.length} stream(s) from HOA Server.` : 'Server returned no playable streams for this URL.', added.length > 0 ? 'ok' : 'err');
     }
 
-    // Floating button click + vertical drag
+    // Floating button click + smooth 60fps 2D free drag
     fab.addEventListener('click', () => {
         if (fab._wasDragged) { fab._wasDragged = false; return; }
         state.isOpen = !state.isOpen;
@@ -759,21 +850,54 @@
         renderDrawer();
     });
     let fabDragging = false;
+    let fabStartX = 0;
     let fabStartY = 0;
-    let fabStartBottom = 24;
+    let fabInitLeft = 0;
+    let fabInitTop = 0;
+    let fabDx = 0;
+    let fabDy = 0;
+    const onFabMove = (e) => {
+        if (!fabDragging) return;
+        fabDx = e.clientX - fabStartX;
+        fabDy = e.clientY - fabStartY;
+        if (Math.abs(fabDx) > 5 || Math.abs(fabDy) > 5) fab._wasDragged = true;
+        host.style.transform = `translate3d(${fabDx}px, ${fabDy}px, 0)`;
+    };
+    const onFabUp = () => {
+        if (!fabDragging) return;
+        fabDragging = false;
+        window.removeEventListener('pointermove', onFabMove, true);
+        window.removeEventListener('pointerup', onFabUp, true);
+        window.removeEventListener('pointercancel', onFabUp, true);
+        host.style.transform = '';
+        if (fab._wasDragged) {
+            const maxL = Math.max(8, window.innerWidth - fab.offsetWidth - 8);
+            const maxT = Math.max(8, window.innerHeight - fab.offsetHeight - 8);
+            const left = Math.max(8, Math.min(maxL, fabInitLeft + fabDx));
+            const top = Math.max(8, Math.min(maxT, fabInitTop + fabDy));
+            host.style.right = 'auto';
+            host.style.bottom = 'auto';
+            host.style.left = `${left}px`;
+            host.style.top = `${top}px`;
+            try { ext.storage?.local?.set({ hoa_fab_pos: { left, top } }); } catch {}
+        }
+    };
     fab.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const rect = host.getBoundingClientRect();
         fabDragging = true;
         fab._wasDragged = false;
+        fabStartX = e.clientX;
         fabStartY = e.clientY;
-        fabStartBottom = parseFloat(host.style.bottom) || 24;
+        fabInitLeft = rect.left;
+        fabInitTop = rect.top;
+        fabDx = 0;
+        fabDy = 0;
+        window.addEventListener('pointermove', onFabMove, true);
+        window.addEventListener('pointerup', onFabUp, true);
+        window.addEventListener('pointercancel', onFabUp, true);
     });
-    window.addEventListener('pointermove', (e) => {
-        if (!fabDragging) return;
-        const delta = fabStartY - e.clientY;
-        if (Math.abs(delta) > 6) fab._wasDragged = true;
-        host.style.bottom = `${Math.max(12, Math.min(window.innerHeight - 70, fabStartBottom + delta))}px`;
-    });
-    window.addEventListener('pointerup', () => { fabDragging = false; });
 
     window.addEventListener('message', (event) => {
         if (event.source !== window) return;
@@ -811,9 +935,17 @@
     sendBg({ type: 'HOA_GET_SETTINGS' }).then((res) => {
         if (res.ok && res.settings) state.settings = res.settings;
         try {
-            ext.storage?.local?.get(['hoa_drawer_pos'], (d) => {
+            ext.storage?.local?.get(['hoa_drawer_pos', 'hoa_fab_pos'], (d) => {
                 if (d && d.hoa_drawer_pos && typeof d.hoa_drawer_pos.left === 'number') {
                     state.drawerPos = d.hoa_drawer_pos;
+                }
+                if (d && d.hoa_fab_pos && typeof d.hoa_fab_pos.left === 'number') {
+                    const maxL = Math.max(8, window.innerWidth - 180);
+                    const maxT = Math.max(8, window.innerHeight - 60);
+                    host.style.right = 'auto';
+                    host.style.bottom = 'auto';
+                    host.style.left = `${Math.max(8, Math.min(maxL, d.hoa_fab_pos.left))}px`;
+                    host.style.top = `${Math.max(8, Math.min(maxT, d.hoa_fab_pos.top))}px`;
                 }
             });
         } catch {}
