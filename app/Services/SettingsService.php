@@ -128,6 +128,27 @@ class SettingsService
             }
         }
 
+        if (isset($all['youtube']) && is_array($all['youtube'])) {
+            $ytKeys = [
+                'enabled',
+                'enable_shorts',
+                'enable_innertube_android',
+                'enable_innertube_ios',
+                'enable_tv_embed_fallback',
+                'prefer_hd',
+                'require_api_key',
+                'rate_limit_per_minute',
+                'cookie',
+                'user_agent',
+                'allowed_hosts',
+            ];
+            foreach ($ytKeys as $yk) {
+                if (array_key_exists($yk, $all['youtube'])) {
+                    config()->set("terabox.youtube.{$yk}", $all['youtube'][$yk]);
+                }
+            }
+        }
+
         if (isset($all['platform_domains']) && is_array($all['platform_domains'])) {
             foreach (['youtube', 'instagram', 'tiktok', 'twitter'] as $plat) {
                 if (isset($all['platform_domains'][$plat]) && is_array($all['platform_domains'][$plat])) {
@@ -344,6 +365,45 @@ class SettingsService
     public function saveXhamsterSettings(array $settings): void
     {
         $this->setRaw('xhamster', $settings);
+        $this->applyToConfig();
+        $this->syncRelayWorker();
+    }
+
+    /**
+     * Return YouTube Video, Shorts & Music API settings.
+     *
+     * @return array<string, mixed>
+     */
+    public function getYouTubeSettings(): array
+    {
+        $all = $this->allRaw();
+        $stored = is_array($all['youtube'] ?? null) ? $all['youtube'] : [];
+
+        return [
+            'enabled' => (bool) ($stored['enabled'] ?? config('terabox.youtube.enabled', true)),
+            'enable_shorts' => (bool) ($stored['enable_shorts'] ?? config('terabox.youtube.enable_shorts', true)),
+            'enable_innertube_android' => (bool) ($stored['enable_innertube_android'] ?? config('terabox.youtube.enable_innertube_android', true)),
+            'enable_innertube_ios' => (bool) ($stored['enable_innertube_ios'] ?? config('terabox.youtube.enable_innertube_ios', true)),
+            'enable_tv_embed_fallback' => (bool) ($stored['enable_tv_embed_fallback'] ?? config('terabox.youtube.enable_tv_embed_fallback', true)),
+            'prefer_hd' => (bool) ($stored['prefer_hd'] ?? config('terabox.youtube.prefer_hd', true)),
+            'require_api_key' => (bool) ($stored['require_api_key'] ?? config('terabox.youtube.require_api_key', false)),
+            'rate_limit_per_minute' => (int) ($stored['rate_limit_per_minute'] ?? config('terabox.youtube.rate_limit_per_minute', 60)),
+            'cookie' => $stored['cookie'] ?? config('terabox.youtube.cookie'),
+            'user_agent' => $stored['user_agent'] ?? config('terabox.youtube.user_agent'),
+            'allowed_hosts' => is_array($stored['allowed_hosts'] ?? null)
+                ? array_values($stored['allowed_hosts'])
+                : (array) config('terabox.youtube.allowed_hosts', []),
+        ];
+    }
+
+    /**
+     * Persist YouTube settings and apply immediately.
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    public function saveYouTubeSettings(array $settings): void
+    {
+        $this->setRaw('youtube', $settings);
         $this->applyToConfig();
         $this->syncRelayWorker();
     }
@@ -601,6 +661,14 @@ class SettingsService
             'XH_PREFER_HD' => $this->getXhamsterSettings()['prefer_hd'] ? 'true' : 'false',
             'XH_REQUIRE_API_KEY' => $this->getXhamsterSettings()['require_api_key'] ? 'true' : 'false',
             'XH_RATE_LIMIT_PER_MINUTE' => (string) $this->getXhamsterSettings()['rate_limit_per_minute'],
+            'YT_DOWNLOADER_ENABLED' => $this->getYouTubeSettings()['enabled'] ? 'true' : 'false',
+            'YT_ENABLE_SHORTS' => $this->getYouTubeSettings()['enable_shorts'] ? 'true' : 'false',
+            'YT_ENABLE_INNERTUBE_ANDROID' => $this->getYouTubeSettings()['enable_innertube_android'] ? 'true' : 'false',
+            'YT_ENABLE_INNERTUBE_IOS' => $this->getYouTubeSettings()['enable_innertube_ios'] ? 'true' : 'false',
+            'YT_ENABLE_TV_EMBED_FALLBACK' => $this->getYouTubeSettings()['enable_tv_embed_fallback'] ? 'true' : 'false',
+            'YT_PREFER_HD' => $this->getYouTubeSettings()['prefer_hd'] ? 'true' : 'false',
+            'YT_REQUIRE_API_KEY' => $this->getYouTubeSettings()['require_api_key'] ? 'true' : 'false',
+            'YT_RATE_LIMIT_PER_MINUTE' => (string) $this->getYouTubeSettings()['rate_limit_per_minute'],
         ];
     }
 

@@ -244,4 +244,30 @@ return [
             'https://xhamster42.com',
         ],
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | YouTube Video, Shorts & Music API Settings
+    |--------------------------------------------------------------------------
+    */
+    'youtube' => [
+        'enabled' => filter_var(env('YT_DOWNLOADER_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_shorts' => filter_var(env('YT_ENABLE_SHORTS', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_innertube_android' => filter_var(env('YT_ENABLE_INNERTUBE_ANDROID', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_innertube_ios' => filter_var(env('YT_ENABLE_INNERTUBE_IOS', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_tv_embed_fallback' => filter_var(env('YT_ENABLE_TV_EMBED_FALLBACK', true), FILTER_VALIDATE_BOOLEAN),
+        'prefer_hd' => filter_var(env('YT_PREFER_HD', true), FILTER_VALIDATE_BOOLEAN),
+        'require_api_key' => filter_var(env('YT_REQUIRE_API_KEY', false), FILTER_VALIDATE_BOOLEAN),
+        'rate_limit_per_minute' => (int) env('YT_RATE_LIMIT_PER_MINUTE', 60),
+        'cookie' => env('YT_COOKIE') ?: null,
+        'user_agent' => env('YT_USER_AGENT') ?: null,
+        'allowed_hosts' => [
+            'youtube.com',
+            'www.youtube.com',
+            'm.youtube.com',
+            'music.youtube.com',
+            'youtu.be',
+            'youtube-nocookie.com',
+        ],
+    ],
 ];

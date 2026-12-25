@@ -210,9 +210,11 @@
                 || (selectedPlatform === 'auto' && /(?:facebook\.com|fb\.watch|fb\.com)/i.test(targetUrl));
             const isXhamsterTarget = selectedPlatform === 'xhamster'
                 || (selectedPlatform === 'auto' && /(?:xhamster\d*\.(?:com|desi|name|tv|pro)|xh\.video)/i.test(targetUrl));
+            const isYouTubeTarget = selectedPlatform === 'youtube'
+                || (selectedPlatform === 'auto' && /(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/i.test(targetUrl));
             const endpoint = isFacebookTarget
                 ? '/api/facebook/resolve'
-                : (isXhamsterTarget ? '/api/xhamster/resolve' : '/api/media/resolve');
+                : (isXhamsterTarget ? '/api/xhamster/resolve' : (isYouTubeTarget ? '/api/youtube/resolve' : '/api/media/resolve'));
 
             const res = await fetch(endpoint, {
                 method: 'POST',

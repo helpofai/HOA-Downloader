@@ -240,6 +240,51 @@
                 </div>
             </section>
 
+            {{-- 5C-2. YOUTUBE VIDEO, SHORTS & MUSIC API --}}
+            <section class="card" id="youtube-api">
+                <div class="card-head">
+                    <div>
+                        <h2>YouTube Video, Shorts &amp; Music API</h2>
+                        <div class="sub">Dedicated multi-strategy pipeline: Watch HTML &rarr; InnerTube ANDROID &rarr; iOS &rarr; TV Embedded &rarr; oEmbed metadata fallback.</div>
+                    </div>
+                    <span class="pill post">YouTube</span>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                        <tr><th>Method</th><th>Endpoint</th><th>Scope</th><th>Description</th></tr>
+                        </thead>
+                        <tbody>
+                        <tr>
+                            <td><span class="pill post">POST</span> <span class="pill get">GET</span></td>
+                            <td><code>/api/youtube/resolve</code></td>
+                            <td><code>resolve</code></td>
+                            <td>Accepts Watch, Shorts, Live, Embed, Music, <code>youtu.be</code>, or bare 11-char ID. Returns MP4/WebM qualities, native M4A/Opus audio, FFmpeg MP3/container options, and embeddable <code>player</code> iframe.</td>
+                        </tr>
+                        <tr>
+                            <td><span class="pill get">GET</span></td>
+                            <td><code>/api/youtube/stream?token=...</code></td>
+                            <td><code>stream</code></td>
+                            <td>Byte-range seekable inline video/audio proxy with signed expiring token.</td>
+                        </tr>
+                        <tr>
+                            <td><span class="pill get">GET</span></td>
+                            <td><code>/api/youtube/download?token=...</code></td>
+                            <td><code>download</code></td>
+                            <td>Direct attachment download proxy with filename sanitization.</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="code-wrap" style="margin-top:12px;">
+                    <button type="button" class="copy-btn" data-copy-target="exYtReq">Copy</button>
+                    <pre id="exYtReq">curl -X POST "{{ url('/api/youtube/resolve') }}" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: hoa_live_YOUR_TOKEN" \
+  -d '{"url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ"}'</pre>
+                </div>
+            </section>
+
             {{-- 5D. EMBEDDABLE PRO VIDEO PLAYER --}}
             <section class="card" id="embed-player">
                 <div class="card-head">

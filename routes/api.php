@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\FacebookController;
 use App\Http\Controllers\Api\MediaController;
 use App\Http\Controllers\Api\TeraboxController;
 use App\Http\Controllers\Api\XhamsterController;
+use App\Http\Controllers\Api\YouTubeController;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Session\Middleware\StartSession;
@@ -93,6 +94,19 @@ Route::middleware(['throttle:terabox-api'])->group(function () use ($sessionAwar
                 ->name('api.xhamster.hls');
             Route::match(['get', 'head'], '/xhamster/segment', [XhamsterController::class, 'segment'])
                 ->name('api.xhamster.segment');
+        });
+
+        // Dedicated YouTube Video, Shorts & Music Downloader API
+        Route::middleware(['throttle:youtube-api'])->group(function (): void {
+            Route::match(['get', 'post'], '/youtube/resolve', [YouTubeController::class, 'resolve'])
+                ->middleware('terabox.api_key:resolve')
+                ->name('api.youtube.resolve');
+            Route::match(['get', 'head'], '/youtube/stream', [YouTubeController::class, 'stream'])
+                ->middleware('terabox.api_key:stream')
+                ->name('api.youtube.stream');
+            Route::match(['get', 'head'], '/youtube/download', [YouTubeController::class, 'download'])
+                ->middleware('terabox.api_key:download')
+                ->name('api.youtube.download');
         });
     });
 });

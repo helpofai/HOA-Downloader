@@ -19,7 +19,8 @@ class EnsureValidApiKey
     {
         $requireApiKey = (bool) config('terabox.require_api_key', false)
             || ($request->is('api/facebook/*') && (bool) config('terabox.facebook.require_api_key', false))
-            || ($request->is('api/xhamster/*') && (bool) config('terabox.xhamster.require_api_key', false));
+            || ($request->is('api/xhamster/*') && (bool) config('terabox.xhamster.require_api_key', false))
+            || ($request->is('api/youtube/*') && (bool) config('terabox.youtube.require_api_key', false));
         $provided = $this->extractApiKey($request);
 
         if ($provided === null || $provided === '') {

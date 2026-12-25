@@ -61,23 +61,27 @@
     const defaultTbUrl = 'https://dm.terabox.app/sharing/link?surl=pjwm2_R5LwNUledx0xsgKA';
     const defaultFbUrl = 'https://www.facebook.com/reel/987654321098765';
     const defaultXhUrl = 'https://xhamster.com/videos/sample-clip-xh12345';
+    const defaultYtUrl = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 
     function buildPlaygroundConfig() {
         const mode = pgEndpoint.value;
         const key = pgApiKey.value.trim();
         let urlVal = pgUrl.value.trim();
-        if (mode === 'fb_resolve' && (urlVal === '' || urlVal === defaultTbUrl || urlVal === defaultXhUrl)) {
+        if (mode === 'fb_resolve' && (urlVal === '' || urlVal === defaultTbUrl || urlVal === defaultXhUrl || urlVal === defaultYtUrl)) {
             pgUrl.value = defaultFbUrl;
             urlVal = defaultFbUrl;
-        } else if (mode === 'xh_resolve' && (urlVal === '' || urlVal === defaultTbUrl || urlVal === defaultFbUrl)) {
+        } else if (mode === 'xh_resolve' && (urlVal === '' || urlVal === defaultTbUrl || urlVal === defaultFbUrl || urlVal === defaultYtUrl)) {
             pgUrl.value = defaultXhUrl;
             urlVal = defaultXhUrl;
-        } else if ((mode === 'media_resolve' || mode === 'tb_resolve') && (urlVal === '' || urlVal === defaultFbUrl || urlVal === defaultXhUrl)) {
+        } else if (mode === 'yt_resolve' && (urlVal === '' || urlVal === defaultTbUrl || urlVal === defaultFbUrl || urlVal === defaultXhUrl)) {
+            pgUrl.value = defaultYtUrl;
+            urlVal = defaultYtUrl;
+        } else if ((mode === 'media_resolve' || mode === 'tb_resolve') && (urlVal === '' || urlVal === defaultFbUrl || urlVal === defaultXhUrl || urlVal === defaultYtUrl)) {
             pgUrl.value = defaultTbUrl;
             urlVal = defaultTbUrl;
         }
         const pwdVal = pgPwd.value.trim();
-        const isResolve = mode === 'media_resolve' || mode === 'fb_resolve' || mode === 'xh_resolve' || mode === 'tb_resolve';
+        const isResolve = mode === 'media_resolve' || mode === 'fb_resolve' || mode === 'xh_resolve' || mode === 'yt_resolve' || mode === 'tb_resolve';
 
         pgUrlWrap.style.display = isResolve ? '' : 'none';
         pgPwdWrap.style.display = (mode === 'media_resolve' || mode === 'tb_resolve') ? '' : 'none';
@@ -98,6 +102,10 @@
             body = { url: urlVal };
         } else if (mode === 'xh_resolve') {
             endpointUrl = `${apiBase}/xhamster/resolve`;
+            method = 'POST';
+            body = { url: urlVal };
+        } else if (mode === 'yt_resolve') {
+            endpointUrl = `${apiBase}/youtube/resolve`;
             method = 'POST';
             body = { url: urlVal };
         } else if (mode === 'tb_resolve') {

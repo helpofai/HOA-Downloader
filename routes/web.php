@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\YouTubeAdminController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DeveloperPortalController;
@@ -74,6 +75,24 @@ Route::get('/xhamster', function (
         'humanChallenge' => $requireHuman ? $humanVerify->issueChallenge() : null,
     ]);
 })->name('xhamster.index');
+
+Route::get('/youtube', function (
+    Request $request,
+    MediaExtractorService $mediaExtractor,
+    HumanVerificationService $humanVerify,
+    WebUiAccessService $webUiAccess
+) {
+    $user = $request->user();
+    $requireHuman = (bool) config('terabox.require_guest_human_verify', true) && $user === null;
+
+    return view('youtube.index', [
+        'apiKeyRequired' => (bool) config('terabox.require_api_key', false),
+        'webUiToken' => $webUiAccess->issueToken($request),
+        'ffmpegStatus' => $mediaExtractor->ffmpegStatus(),
+        'requireHumanVerify' => $requireHuman,
+        'humanChallenge' => $requireHuman ? $humanVerify->issueChallenge() : null,
+    ]);
+})->name('youtube.index');
 
 Route::get('/player', [PlayerController::class, 'show'])->name('player.show');
 Route::get('/embed', [PlayerController::class, 'show'])->name('player.embed');
@@ -208,5 +227,10 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::post('/xhamster/settings', [AdminController::class, 'saveXhamsterSettings'])->name('xhamster.settings');
         Route::post('/xhamster/reset', [AdminController::class, 'resetXhamsterSettings'])->name('xhamster.reset');
         Route::post('/xhamster/test', [AdminController::class, 'testXhamsterUrl'])->name('xhamster.test');
+
+        // YouTube Video, Shorts & Music API Control
+        Route::post('/youtube/settings', [YouTubeAdminController::class, 'saveSettings'])->name('youtube.settings');
+        Route::post('/youtube/reset', [YouTubeAdminController::class, 'resetSettings'])->name('youtube.reset');
+        Route::post('/youtube/test', [YouTubeAdminController::class, 'testUrl'])->name('youtube.test');
     });
 });

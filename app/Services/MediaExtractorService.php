@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\TeraboxException;
 use App\Services\Facebook\FacebookMediaExtractor;
 use App\Services\Xhamster\XhamsterMediaExtractor;
+use App\Services\YouTube\YouTubeMediaExtractor;
 use Composer\CaBundle\CaBundle;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
@@ -35,15 +36,19 @@ class MediaExtractorService
 
     private XhamsterMediaExtractor $xhamster;
 
+    private YouTubeMediaExtractor $youtube;
+
     public function __construct(
         private TeraboxService $terabox,
         ?FfmpegService $ffmpeg = null,
         ?FacebookMediaExtractor $facebook = null,
         ?XhamsterMediaExtractor $xhamster = null,
+        ?YouTubeMediaExtractor $youtube = null,
     ) {
         $this->ffmpeg = $ffmpeg ?? new FfmpegService;
         $this->facebook = $facebook ?? new FacebookMediaExtractor;
         $this->xhamster = $xhamster ?? new XhamsterMediaExtractor;
+        $this->youtube = $youtube ?? new YouTubeMediaExtractor;
     }
 
     public function detectPlatform(string $url, ?string $hint = null): string
@@ -216,136 +221,20 @@ class MediaExtractorService
     }
 
     /**
-     * Resolve YouTube video metadata & streaming formats directly via YouTube's public watch/player endpoint.
+     * Resolve YouTube video/shorts/music metadata & streaming formats via YouTubeMediaExtractor.
      *
      * @return array<string, mixed>
      */
-    private function resolveYouTube(string $url): array
+    public function resolveYouTube(string $url): array
     {
-        $videoId = $this->extractYouTubeId($url);
-        if ($videoId === null) {
-            throw new TeraboxException('Could not extract YouTube video ID from URL.', 400, null, 'invalid_parameter');
-        }
-
-        $watchResp = $this->browserHttp('https://www.youtube.com/')->get("https://www.youtube.com/watch?v={$videoId}");
-        if (! $watchResp->successful()) {
-            throw new TeraboxException("Unable to fetch YouTube page (HTTP {$watchResp->status()}).", 502, null, 'upstream_unavailable');
-        }
-
-        $html = $watchResp->body();
-        $playerJson = $this->extractJsonVariable($html, 'ytInitialPlayerResponse');
-
-        // Fallback to YouTube's own InnerTube Android/Web player endpoint if streamingData is absent
-        if (! is_array($playerJson) || empty($playerJson['streamingData'])) {
-            $apiKey = null;
-            if (preg_match('/"INNERTUBE_API_KEY"\s*:\s*"([^"]+)"/', $html, $m)) {
-                $apiKey = $m[1];
-            }
-
-            if ($apiKey !== null) {
-                $innerResp = $this->browserHttp('https://www.youtube.com/')
-                    ->post("https://www.youtube.com/youtubei/v1/player?key={$apiKey}", [
-                        'videoId' => $videoId,
-                        'context' => [
-                            'client' => [
-                                'clientName' => 'ANDROID',
-                                'clientVersion' => '19.44.38',
-                                'androidSdkVersion' => 34,
-                                'hl' => 'en',
-                                'gl' => 'US',
-                            ],
-                        ],
-                    ]);
-                if ($innerResp->successful() && is_array($innerResp->json())) {
-                    $playerJson = $innerResp->json();
-                }
-            }
-        }
-
-        $details = is_array($playerJson['videoDetails'] ?? null) ? $playerJson['videoDetails'] : [];
-        $micro = is_array($playerJson['microformat']['playerMicroformatRenderer'] ?? null)
-            ? $playerJson['microformat']['playerMicroformatRenderer']
-            : [];
-
-        $title = (string) ($details['title'] ?? $this->extractMetaTag($html, 'og:title') ?? "YouTube Video {$videoId}");
-        $author = (string) ($details['author'] ?? $micro['ownerChannelName'] ?? 'YouTube');
-        $durationSec = isset($details['lengthSeconds']) ? (int) $details['lengthSeconds'] : null;
-        $thumbs = is_array($details['thumbnail']['thumbnails'] ?? null) ? $details['thumbnail']['thumbnails'] : [];
-        $bestThumb = ! empty($thumbs) ? ($thumbs[count($thumbs) - 1]['url'] ?? null) : $this->extractMetaTag($html, 'og:image');
-
-        $streamingData = is_array($playerJson['streamingData'] ?? null) ? $playerJson['streamingData'] : [];
-        $rawFormats = array_merge(
-            is_array($streamingData['formats'] ?? null) ? $streamingData['formats'] : [],
-            is_array($streamingData['adaptiveFormats'] ?? null) ? $streamingData['adaptiveFormats'] : []
-        );
-
-        $videoQualities = [];
-        $nativeAudioFormats = [];
-
-        $durationFmt = $durationSec ? $this->formatDuration($durationSec) : null;
-        $publishedAt = $micro['publishDate'] ?? null;
-
-        foreach ($rawFormats as $fmt) {
-            if (! is_array($fmt) || empty($fmt['url'])) {
-                continue;
-            }
-            $mime = (string) ($fmt['mimeType'] ?? '');
-            $contentLen = isset($fmt['contentLength']) ? (int) $fmt['contentLength'] : null;
-            $codec = preg_match('/codecs="([^"]+)"/i', $mime, $cm) ? explode('.', $cm[1])[0] : null;
-            $bitrateKbps = isset($fmt['bitrate']) ? (int) round((int) $fmt['bitrate'] / 1000) : null;
-
-            if (str_starts_with($mime, 'audio/')) {
-                $audioKbps = $bitrateKbps ?? 128;
-                $ext = str_contains($mime, 'mp4') ? 'm4a' : (str_contains($mime, 'webm') ? 'opus' : 'audio');
-                $nativeAudioFormats[] = [
-                    'format' => $ext,
-                    'bitrate' => "{$audioKbps}kbps",
-                    'bitrate_kbps' => $audioKbps,
-                    'codec' => $codec,
-                    'label' => strtoupper($ext)." ({$audioKbps} kbps Native)",
-                    'mime_type' => explode(';', $mime)[0],
-                    'size_bytes' => $contentLen,
-                    'size_formatted' => $contentLen ? $this->formatBytes($contentLen) : 'Stream',
-                    'duration_seconds' => $durationSec,
-                    'duration_formatted' => $durationFmt,
-                    'published_at' => $publishedAt,
-                    'native' => true,
-                    'requires_ffmpeg' => false,
-                    'url' => (string) $fmt['url'],
-                ];
-
-                continue;
-            }
-
-            if (str_starts_with($mime, 'video/')) {
-                $height = (int) ($fmt['height'] ?? 0);
-                $qLabel = (string) ($fmt['qualityLabel'] ?? ($height > 0 ? "{$height}p" : 'video'));
-                $hasAudio = ! empty($fmt['audioQuality']) || ! empty($fmt['audioSampleRate']);
-                $ext = str_contains($mime, 'webm') ? 'webm' : 'mp4';
-
-                $videoQualities[] = [
-                    'quality' => $this->normalizeQualityTag($qLabel, $height),
-                    'label' => $qLabel.($hasAudio ? ' (Video+Audio)' : ' (Video Only)'),
-                    'format' => $ext,
-                    'mime_type' => explode(';', $mime)[0],
-                    'codec' => $codec,
-                    'bitrate_kbps' => $bitrateKbps,
-                    'width' => $fmt['width'] ?? null,
-                    'height' => $height ?: null,
-                    'fps' => $fmt['fps'] ?? null,
-                    'size_bytes' => $contentLen,
-                    'size_formatted' => $contentLen ? $this->formatBytes($contentLen) : 'Stream',
-                    'duration_seconds' => $durationSec,
-                    'duration_formatted' => $durationFmt,
-                    'published_at' => $publishedAt,
-                    'has_audio' => $hasAudio,
-                    'source_type' => 'direct_url',
-                    'url' => (string) $fmt['url'],
-                ];
-            }
-        }
-
-        usort($videoQualities, static fn (array $a, array $b): int => ((int) ($b['height'] ?? 0)) <=> ((int) ($a['height'] ?? 0)));
+        $extracted = $this->youtube->extract($url);
+        $title = (string) ($extracted['title'] ?? 'YouTube Video');
+        $videoQualities = $extracted['video_qualities'] ?? [];
+        $nativeAudio = $extracted['native_audio'] ?? [];
+        $thumb = $extracted['thumbnail'] ?? null;
+        $durationSec = isset($extracted['duration_seconds']) ? (int) $extracted['duration_seconds'] : null;
+        $durationFmt = $extracted['duration_formatted'] ?? ($durationSec ? $this->formatDuration($durationSec) : null);
+        $publishedAt = $extracted['published_at'] ?? null;
 
         $firstPlayable = null;
         $firstSizeBytes = 0;
@@ -364,35 +253,36 @@ class MediaExtractorService
         return [
             'platform' => 'youtube',
             'platform_label' => 'YouTube',
-            'url' => $url,
+            'content_type' => $extracted['content_type'] ?? 'video',
+            'video_id' => $extracted['video_id'] ?? null,
+            'url' => $extracted['canonical_url'] ?? $url,
+            'embed_url' => $extracted['embed_url'] ?? null,
             'dir' => '/',
-            'strategy' => 'direct_html_player',
+            'strategy' => $extracted['strategy'] ?? 'youtube_watch_html',
             'cached' => false,
             'ffmpeg_available' => $this->isFfmpegAvailable(),
             'ffmpeg_status' => $this->ffmpegStatus(),
             'metadata' => [
                 'title' => $title,
-                'author' => $author,
+                'author' => $extracted['author'] ?? 'YouTube',
                 'duration_seconds' => $durationSec,
                 'duration_formatted' => $durationFmt,
-                'views' => isset($details['viewCount']) ? number_format((int) $details['viewCount']) : null,
+                'views' => $extracted['views'] ?? null,
                 'published_at' => $publishedAt,
-                'thumbnail' => $bestThumb,
+                'thumbnail' => $thumb,
                 'size_bytes' => $firstSizeBytes > 0 ? $firstSizeBytes : null,
                 'size_formatted' => $videoQualities[0]['size_formatted'] ?? null,
                 'mime_type' => $videoQualities[0]['mime_type'] ?? 'video/mp4',
-                'share_id' => $videoId,
+                'share_id' => $extracted['video_id'] ?? null,
                 'md5' => null,
                 'file_count' => count($videoQualities),
-                'description' => isset($details['shortDescription']) ? mb_substr((string) $details['shortDescription'], 0, 260) : null,
+                'description' => $extracted['description'] ?? null,
             ],
-            'files' => $this->qualitiesAsFileEntries($title, $videoQualities, $bestThumb, $durationFmt, $publishedAt),
+            'files' => $this->qualitiesAsFileEntries($title, $videoQualities, $thumb, $durationFmt, $publishedAt),
             'video_qualities' => $videoQualities,
-            'audio_formats' => $this->buildAudioOptions($nativeAudioFormats, $firstPlayable, $durationSec, $firstSizeBytes, $publishedAt),
+            'audio_formats' => $this->buildAudioOptions($nativeAudio, $firstPlayable, $durationSec, $firstSizeBytes, $publishedAt),
             'video_containers' => $this->buildContainerOptions($title.'.mp4', $firstPlayable, $durationSec, $firstSizeBytes, $publishedAt),
-            'note' => $videoQualities === []
-                ? 'YouTube returned ciphered/protected streams for this video without an external JS solver.'
-                : null,
+            'note' => $extracted['note'] ?? null,
         ];
     }
 

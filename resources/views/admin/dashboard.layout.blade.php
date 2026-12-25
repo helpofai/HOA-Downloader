@@ -63,6 +63,15 @@
                             {{ !empty($xhamsterSettings['enabled']) ? 'On' : 'Off' }}
                         </span>
                     </button>
+                    <button type="button" class="sb-link" data-section="youtube">
+                        <span class="sb-link-left">
+                            <span class="sb-icon">&#9654;</span>
+                            <span class="sb-label">YouTube API</span>
+                        </span>
+                        <span class="sb-badge {{ !empty($youtubeSettings['enabled']) ? 'ok' : 'warn' }}">
+                            {{ !empty($youtubeSettings['enabled']) ? 'On' : 'Off' }}
+                        </span>
+                    </button>
                     <button type="button" class="sb-link" data-section="runtime">
                         <span class="sb-link-left">
                             <span class="sb-icon">&#9881;</span>

@@ -6,11 +6,7 @@
  * Secret binding: wrangler secret put RELAY_SECRET
  */
 const ALLOWED_TARGET_SUFFIXES = [
-    // TeraBox & Baidu CDN
     'terabox.com',
-    'teraboxcdn.com',
-    'teraboxcdn.net',
-    'terabox.fun',
     'terabox.app',
     'terabox.club',
     'teraboxapp.com',
@@ -22,7 +18,6 @@ const ALLOWED_TARGET_SUFFIXES = [
     'terabox1.com',
     'terabox2.com',
     '1024terabox.com',
-    '1024terabox.app',
     '1024tera.com',
     '4funbox.com',
     '4funbox.co',
@@ -34,42 +29,67 @@ const ALLOWED_TARGET_SUFFIXES = [
     'gibibox.com',
     'box-links.com',
     'dubox.com',
-    'duboxcdn.com',
-    'baidupcs.com',
-    // YouTube
+    'www.1024terabox.com',
+    'dm.1024terabox.com',
+    'www.1024tera.com',
+    'dm.terabox.app',
+    'www.terabox.com',
+    'www.teraboxapp.com',
+    'www.terabox.app',
+    'dm.1024tera.com',
     'youtube.com',
+    'www.youtube.com',
+    'm.youtube.com',
     'youtu.be',
     'googlevideo.com',
     'ytimg.com',
-    // Instagram
     'instagram.com',
+    'www.instagram.com',
     'instagr.am',
     'cdninstagram.com',
-    // TikTok
     'tiktok.com',
+    'www.tiktok.com',
+    'vm.tiktok.com',
+    'vt.tiktok.com',
     'tiktokcdn.com',
     'tiktokv.com',
     'musical.ly',
-    // X / Twitter
     'x.com',
+    'www.x.com',
     'twitter.com',
+    'www.twitter.com',
+    'mobile.twitter.com',
     't.co',
     'twimg.com',
-    // Facebook
     'facebook.com',
+    'www.facebook.com',
+    'm.facebook.com',
+    'mbasic.facebook.com',
+    'web.facebook.com',
     'fb.watch',
+    'www.fb.watch',
     'fb.com',
-    'fbcdn.net',
-    'fbsbx.com',
-    // xHamster & media CDNs
+    'www.fb.com',
     'xhamster.com',
+    'www.xhamster.com',
+    'm.xhamster.com',
     'xhamster19.com',
+    'www.xhamster19.com',
     'xhamster18.com',
     'xhamster42.com',
     'xhamster43.com',
     'xhamster.desi',
     'xhamsterlive.com',
     'xh.video',
+    'teraboxcdn.com',
+    'teraboxcdn.net',
+    'terabox.fun',
+    '1024terabox.app',
+    'baidupcs.com',
+    'duboxcdn.com',
+    'youtube-nocookie.com',
+    'fbcdn.net',
+    'fbsbx.com',
     'xhmediacdn.com',
     'xhcdn.com',
     'ahcdn.com',
@@ -116,6 +136,69 @@ function isXhamsterUrl(rawUrl) {
     }
 }
 
+function timingSafeEqual(a, b) {
+    if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) {
+        diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    }
+    return diff === 0;
+}
+
+function sanitizeUpstreamHeaders(rawHeaders) {
+    const blocked = new Set(['host', 'x-relay-secret', 'cf-connecting-ip', 'x-forwarded-for', 'content-length']);
+    const clean = {};
+    for (const [k, v] of Object.entries(rawHeaders || {})) {
+        if (!blocked.has(k.toLowerCase()) && v !== undefined && v !== null) {
+            clean[k] = String(v);
+        }
+    }
+    return clean;
+}
+
+async function fetchWithAllowedRedirects(initialUrl, init, maxHops = 5) {
+    let currentUrl = initialUrl;
+    let currentMethod = init.method || 'GET';
+    let currentBody = init.body;
+
+    for (let hop = 0; hop <= maxHops; hop++) {
+        const resp = await fetch(currentUrl, {
+            ...init,
+            method: currentMethod,
+            body: currentMethod === 'POST' ? currentBody : undefined,
+            redirect: 'manual',
+        });
+
+        if (![301, 302, 303, 307, 308].includes(resp.status)) {
+            return { resp, finalUrl: currentUrl };
+        }
+
+        const loc = resp.headers.get('location');
+        if (!loc || hop === maxHops) {
+            return { resp, finalUrl: currentUrl };
+        }
+
+        let nextUrl;
+        try {
+            nextUrl = new URL(loc, currentUrl).toString();
+        } catch {
+            return { resp, finalUrl: currentUrl };
+        }
+
+        if (!isAllowedTarget(nextUrl)) {
+            throw new Error(`Redirect target blocked by allowlist: ${new URL(nextUrl).hostname}`);
+        }
+
+        if (resp.status === 303 || ((resp.status === 301 || resp.status === 302) && currentMethod === 'POST')) {
+            currentMethod = 'GET';
+            currentBody = undefined;
+        }
+        currentUrl = nextUrl;
+    }
+
+    throw new Error('Too many redirects');
+}
+
 export default {
     async fetch(request, env) {
         if (request.method !== 'POST') {
@@ -126,7 +209,7 @@ export default {
             });
         }
 
-        if (env.RELAY_SECRET && request.headers.get('X-Relay-Secret') !== env.RELAY_SECRET) {
+        if (env.RELAY_SECRET && !timingSafeEqual(request.headers.get('X-Relay-Secret') || '', String(env.RELAY_SECRET))) {
             return Response.json({ error: 'Unauthorized relay request' }, { status: 401 });
         }
 
@@ -155,7 +238,7 @@ export default {
             ? String(payload.method).toUpperCase()
             : 'GET';
 
-        const upstreamHeaders = { ...(payload?.headers || {}) };
+        const upstreamHeaders = sanitizeUpstreamHeaders(payload?.headers);
         const isXh = isXhamsterUrl(targetUrl);
 
         if (isXh) {
@@ -177,13 +260,15 @@ export default {
         }
 
         let upstream;
+        let finalUrl = targetUrl;
         try {
-            upstream = await fetch(targetUrl, {
+            const result = await fetchWithAllowedRedirects(targetUrl, {
                 method,
                 headers: upstreamHeaders,
                 body: method === 'POST' ? (payload?.body || undefined) : undefined,
-                redirect: 'follow',
             });
+            upstream = result.resp;
+            finalUrl = result.finalUrl;
         } catch (err) {
             return Response.json(
                 {
@@ -200,7 +285,7 @@ export default {
                 method,
                 status: upstream.status,
                 url: targetUrl,
-                finalUrl: upstream.url,
+                finalUrl,
             });
         }
 

@@ -14,6 +14,7 @@
 {!! view()->file(resource_path('views/admin/dashboard.runtime-domains.blade.php'), $__data)->render() !!}
 {!! view()->file(resource_path('views/admin/dashboard.facebook.blade.php'), $__data)->render() !!}
 {!! view()->file(resource_path('views/admin/dashboard.xhamster-tester.blade.php'), $__data)->render() !!}
+{!! view()->file(resource_path('views/admin/dashboard.youtube.blade.php'), $__data)->render() !!}
 {!! view()->file(resource_path('views/admin/dashboard.users-apps-keys.blade.php'), $__data)->render() !!}
 {!! view()->file(resource_path('views/admin/dashboard.updater-logs.blade.php'), $__data)->render() !!}
         </div>
