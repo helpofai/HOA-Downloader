@@ -237,19 +237,9 @@
         }
         .upd-btn:hover { filter: brightness(1.08); }
 
-        .list {
-            flex: 1; overflow-y: auto; padding: 9px 12px; display: flex; flex-direction: column; gap: 7px;
-        }
-        .sec-lbl {
-            font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
-            color: #64748b; padding: 4px 2px 1px;
-        }
-        .item {
-            display: flex; align-items: center; justify-content: space-between; gap: 8px;
-            padding: 9px 10px; border-radius: 11px;
-            background: rgba(22,32,54,0.72); border: 1px solid rgba(148,163,184,0.16);
-            transition: border-color .12s, background .12s;
-        }
+        .list { flex: 1; min-height: 0; overflow-y: auto; padding: 9px 12px; display: flex; flex-direction: column; gap: 7px; }
+        .sec-lbl { flex-shrink: 0; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b; padding: 6px 2px 2px; }
+        .item { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; border-radius: 11px; background: rgba(22,32,54,0.72); border: 1px solid rgba(148,163,184,0.16); transition: border-color .12s, background .12s; }
         .item:hover { border-color: rgba(96,165,250,0.45); background: rgba(30,41,69,0.8); }
         .item-left { min-width: 0; flex: 1; }
         .item-label { font-size: 12.2px; font-weight: 700; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -576,6 +566,8 @@
     function renderDrawer() {
         drawer.classList.toggle('open', state.isOpen);
         if (!state.isOpen) return;
+        const prevListTop = drawer.querySelector('.list')?.scrollTop || 0;
+        const prevQLeft = drawer.querySelector('.qbar')?.scrollLeft || 0;
         applyDrawerPosition();
         drawer.textContent = '';
 
@@ -694,9 +686,13 @@
             const filtered = state.qualityFilter === 'ALL'
                 ? videos
                 : videos.filter((v) => tierForItem(v) === state.qualityFilter);
+            const srvRows = filtered.filter((v) => v.source === 'hoa_server');
+            const dirRows = filtered.filter((v) => v.source !== 'hoa_server' && v.source !== 'sniffed');
+            const liveRows = filtered.filter((v) => v.source === 'sniffed');
             if (filtered.length > 0) {
-                listEl.append(el('div', 'sec-lbl', 'Available Video Qualities'));
-                for (const v of filtered) listEl.append(renderStreamRow(v));
+                if (srvRows.length) { listEl.append(el('div', 'sec-lbl', `HOA Server Streams (${srvRows.length})`)); srvRows.forEach((v) => listEl.append(renderStreamRow(v))); }
+                if (dirRows.length) { listEl.append(el('div', 'sec-lbl', `Direct In-Browser (${dirRows.length})`)); dirRows.forEach((v) => listEl.append(renderStreamRow(v))); }
+                if (liveRows.length) { listEl.append(el('div', 'sec-lbl', `Live Sniffed (${liveRows.length})`)); liveRows.forEach((v) => listEl.append(renderStreamRow(v))); }
             } else if (state.qualityFilter !== 'ALL') {
                 listEl.append(el('div', 'empty', `No direct ${state.qualityFilter} stream exposed by this page yet. Try "Resolve via HOA Server" or pick another quality chip above.`));
             } else {
@@ -783,11 +779,17 @@
         row2.append(cookieBtn);
         foot.append(row2);
         drawer.append(foot);
+        if (prevListTop > 0) listEl.scrollTop = prevListTop;
+        const newQbar = drawer.querySelector('.qbar');
+        if (newQbar && prevQLeft > 0) newQbar.scrollLeft = prevQLeft;
     }
 
     async function refreshSniffed() {
         const res = await sendBg({ type: 'HOA_GET_TAB_MEDIA' });
         if (res.ok && Array.isArray(res.items)) {
+            const prevSig = state.sniffedItems.map((x) => x.url).join('|');
+            const nextSig = res.items.map((x) => x.url).join('|');
+            if (prevSig === nextSig) return;
             state.sniffedItems = res.items;
             renderFab();
             if (state.isOpen) renderDrawer();

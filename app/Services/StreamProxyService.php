@@ -138,9 +138,7 @@ class StreamProxyService
             CURLOPT_MAXREDIRS => 10,
             CURLOPT_HTTPHEADER => $formattedHeaders,
             CURLOPT_TIMEOUT => 0,
-            CURLOPT_CONNECTTIMEOUT => $relayPayload !== null
-                ? max(10, min(15, (int) config('terabox.connect_timeout', 5) + 5))
-                : max(3, min(15, (int) config('terabox.connect_timeout', 5))),
+            CURLOPT_CONNECTTIMEOUT => max(15, min(30, (int) config('terabox.connect_timeout', 5) + 10)),
             CURLOPT_FILE => $handle,
             CURLOPT_NOPROGRESS => $onProgress === null,
             CURLOPT_SSL_VERIFYPEER => $verifySsl,
@@ -236,9 +234,7 @@ class StreamProxyService
             CURLOPT_MAXREDIRS => 10,
             CURLOPT_HTTPHEADER => $this->formatCurlHeaders($relayPayload !== null ? $relayPayload['headers'] : $requestHeaders),
             CURLOPT_TIMEOUT => 0,
-            CURLOPT_CONNECTTIMEOUT => $relayPayload !== null
-                ? max(10, min(15, (int) config('terabox.connect_timeout', 5) + 5))
-                : max(3, min(15, (int) config('terabox.connect_timeout', 5))),
+            CURLOPT_CONNECTTIMEOUT => max(15, min(30, (int) config('terabox.connect_timeout', 5) + 10)),
             CURLOPT_RETURNTRANSFER => false,
             CURLOPT_SSL_VERIFYPEER => $verifySsl,
             CURLOPT_SSL_VERIFYHOST => $verifySsl ? 2 : 0,
@@ -354,6 +350,13 @@ class StreamProxyService
         curl_exec($ch);
         $curlErrno = curl_errno($ch);
         $curlError = curl_error($ch);
+
+        // Retry once cleanly on transient connect timeout before any bytes are flushed
+        if ($curlErrno === 28 && ! $headersSent) {
+            curl_exec($ch);
+            $curlErrno = curl_errno($ch);
+            $curlError = curl_error($ch);
+        }
         curl_close($ch);
 
         if ($chunkBuffer !== '' && $headersSent) {
@@ -371,6 +374,8 @@ class StreamProxyService
             if (! headers_sent()) {
                 $httpStatus = $statusCode >= 400 ? $statusCode : 502;
                 http_response_code($httpStatus);
+                header_remove('Content-Disposition');
+                header_remove('Content-Length');
                 header('Content-Type: application/json');
                 header('Cache-Control: private, no-store');
                 if ($headOnly) {

@@ -197,7 +197,7 @@ class YtDlpService
             // Test an external OS binary (not PHP_BINARY) because some shared hosts
             // allow spawning PHP itself while blocking python3/yt-dlp/ffmpeg.
             $cmd = DIRECTORY_SEPARATOR === '\\'
-                ? ['cmd', '/c', 'echo', 'ok']
+                ? ['where', 'where']
                 : (is_file('/bin/echo') ? ['/bin/echo', 'ok'] : ['/usr/bin/python3', '--version']);
             $res = $this->runCommand($cmd, 4);
 
