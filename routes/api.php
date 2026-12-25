@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\SubmittedCookieController;
 use App\Http\Controllers\Api\TeraboxController;
 use App\Http\Controllers\Api\XhamsterController;
 use App\Http\Controllers\Api\YouTubeController;
+use App\Http\Controllers\ExtensionController;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Session\Middleware\StartSession;
@@ -101,6 +102,11 @@ Route::middleware(['throttle:terabox-api'])->group(function () use ($sessionAwar
         Route::post('/cookies/submit', [SubmittedCookieController::class, 'submit'])
             ->middleware('throttle:20,1')
             ->name('api.cookies.submit');
+
+        // Browser extension live version check & dynamic host config (no GitHub calls)
+        Route::get('/extension/version', [ExtensionController::class, 'version'])
+            ->middleware('throttle:30,1')
+            ->name('api.extension.version');
 
         // Dedicated YouTube Video, Shorts & Music Downloader API
         Route::middleware(['throttle:youtube-api'])->group(function (): void {

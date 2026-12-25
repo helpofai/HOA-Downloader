@@ -92,6 +92,7 @@
                     <a href="{{ route('facebook.index') }}" class="header-btn">FB Reels</a>
                     <a href="{{ route('xhamster.index') }}" class="header-btn">xHamster</a>
                     <a href="{{ route('welcome') }}" class="header-btn">Guide</a>
+                    <a href="{{ route('extension.index') }}" class="header-btn">Extension</a>
                     <a href="{{ route('docs') }}" class="header-btn">API Docs</a>
                     @auth
                         <span class="user-chip" title="{{ auth()->user()->email }}">

@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\YouTubeAdminController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DeveloperPortalController;
+use App\Http\Controllers\ExtensionController;
 use App\Http\Controllers\PlayerController;
 use App\Http\Controllers\SystemUpdaterController;
 use App\Models\MediaActivity;
@@ -41,6 +42,9 @@ Route::get('/', function (
 })->name('home');
 
 Route::view('/welcome', 'welcome')->name('welcome');
+
+Route::get('/extension', [ExtensionController::class, 'index'])->name('extension.index');
+Route::get('/extension/download', [ExtensionController::class, 'download'])->name('extension.download');
 
 Route::get('/facebook', function (
     Request $request,

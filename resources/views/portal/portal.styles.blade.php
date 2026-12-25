@@ -29,6 +29,25 @@
         a, button, input, select { touch-action: manipulation; }
         .layout { display: flex; min-height: 100dvh; }
 
+        /* Modern Sleek Scrollbars (global + auto-reveal sidebar thumb) */
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+        }
+        *::-webkit-scrollbar { width: 7px; height: 7px; }
+        *::-webkit-scrollbar-track { background: transparent; }
+        *::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.26);
+            border-radius: 999px;
+            border: 2px solid transparent;
+            background-clip: padding-box;
+        }
+        *::-webkit-scrollbar-thumb:hover {
+            background: rgba(96, 165, 250, 0.55);
+            border: 1px solid transparent;
+            background-clip: padding-box;
+        }
+
         /* Sidebar */
         .sidebar {
             width: var(--sidebar-w);
@@ -41,8 +60,28 @@
             top: 0;
             height: 100dvh;
             overflow-y: auto;
-            transition: width .2s ease, transform .2s ease;
+            overflow-x: hidden;
+            overscroll-behavior: contain;
+            scrollbar-gutter: stable;
+            scrollbar-color: transparent transparent;
+            transition: width .2s ease, transform .2s ease, scrollbar-color .2s ease;
             z-index: 40;
+        }
+        .sidebar:hover,
+        .sidebar:focus-within {
+            scrollbar-color: rgba(96, 165, 250, 0.42) transparent;
+        }
+        .sidebar::-webkit-scrollbar { width: 6px; }
+        .sidebar::-webkit-scrollbar-thumb {
+            background: transparent;
+            border-radius: 999px;
+        }
+        .sidebar:hover::-webkit-scrollbar-thumb,
+        .sidebar:focus-within::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.34);
+        }
+        .sidebar::-webkit-scrollbar-thumb:hover {
+            background: rgba(96, 165, 250, 0.72);
         }
         .sidebar.collapsed { width: var(--sidebar-collapsed-w); }
         .sb-head {

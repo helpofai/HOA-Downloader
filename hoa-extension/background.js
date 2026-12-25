@@ -1,0 +1,682 @@
+/**
+ * ============================================================================
+ * HOA Downloader Extension — Background Service Worker / Event Page
+ * ============================================================================
+ * Purpose:
+ *   - Cross-browser MV3 core (Chrome, Edge, Brave, Opera, Vivaldi, Firefox 121+)
+ *   - Live `webRequest` media sniffer (MP4, WebM, M4A, Opus, MP3, HLS .m3u8, DASH .mpd)
+ *   - Native disk download manager bridge (Pause, Resume, Cancel, Show in Folder)
+ *   - Hybrid HOA Downloader Server fallback client (`/api/media/resolve`, `/api/cookies/submit`)
+ *
+ * Security & Privacy:
+ *   - Zero hardcoded secrets, cookies, or API keys.
+ *   - Only reads active tab cookies when the user explicitly clicks
+ *     "Send Cookie to Admin" or enables cookie forwarding for Server Resolve.
+ *   - Never logs raw cookies or API keys.
+ * ============================================================================
+ */
+
+const ext = globalThis.browser ?? globalThis.chrome;
+
+const DEFAULT_SETTINGS = {
+    serverUrl: 'https://downloader.helpofai.com',
+    apiKey: '',
+    showFloatingButton: true,
+    enableNetworkSniffer: true,
+    forwardCookieOnServerResolve: false,
+};
+
+const MAX_SNIFFED_PER_TAB = 50;
+const MIN_DIRECT_BYTES = 60 * 1024; // Ignore tiny tracking pixels & audio pings
+const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // Check website every 6 hours
+const UPDATE_STORAGE_KEY = 'hoa_update_state';
+const MEDIA_EXT_RE = /\.(mp4|m4v|webm|mov|mkv|m4a|mp3|opus|ogg|wav|m3u8|mpd)(?:$|\?|#)/i;
+const IGNORED_SEG_RE = /\.(ts|m4s|key|vtt|srt|jpg|jpeg|png|webp|gif|svg|woff2?|css|js)(?:$|\?|#)/i;
+const TRACKING_HOST_RE = /(doubleclick\.net|googlesyndication\.com|google-analytics\.com|analytics\.|pixel\.|stats\.)/i;
+
+// ----------------------------------------------------------------------------
+// 1. Cross-Browser Promise Helpers & Settings Storage
+// ----------------------------------------------------------------------------
+function storageGet(area, keys) {
+    return new Promise((resolve) => {
+        try {
+            const ret = area.get(keys, (res) => resolve(res || {}));
+            if (ret && typeof ret.then === 'function') {
+                ret.then((r) => resolve(r || {})).catch(() => resolve({}));
+            }
+        } catch {
+            resolve({});
+        }
+    });
+}
+
+function storageSet(area, obj) {
+    return new Promise((resolve) => {
+        try {
+            const ret = area.set(obj, () => resolve());
+            if (ret && typeof ret.then === 'function') {
+                ret.then(() => resolve()).catch(() => resolve());
+            }
+        } catch {
+            resolve();
+        }
+    });
+}
+
+async function getSettings() {
+    const syncStore = ext.storage?.sync || ext.storage?.local;
+    const data = await storageGet(syncStore, Object.keys(DEFAULT_SETTINGS));
+    const merged = { ...DEFAULT_SETTINGS, ...data };
+    merged.serverUrl = normalizeServerUrl(merged.serverUrl);
+    return merged;
+}
+
+async function saveSettings(patch) {
+    const syncStore = ext.storage?.sync || ext.storage?.local;
+    const current = await getSettings();
+    const next = { ...current, ...patch };
+    next.serverUrl = normalizeServerUrl(next.serverUrl);
+    await storageSet(syncStore, next);
+    return next;
+}
+
+function normalizeServerUrl(raw) {
+    const trimmed = String(raw || DEFAULT_SETTINGS.serverUrl).trim().replace(/\/+$/, '');
+    if (!/^https?:\/\//i.test(trimmed)) {
+        return DEFAULT_SETTINGS.serverUrl;
+    }
+    return trimmed;
+}
+
+function sanitizeFilename(rawName, fallbackExt = 'mp4') {
+    const cleaned = String(rawName || 'hoa-media')
+        .replace(/[<>:"/\\|?*\x00-\x1F]+/g, '_')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 120) || 'hoa-media';
+    const safeExt = String(fallbackExt || 'mp4').replace(/[^a-z0-9]/gi, '').toLowerCase() || 'mp4';
+    if (new RegExp(`\\.${safeExt}$`, 'i').test(cleaned)) {
+        return cleaned;
+    }
+    return `${cleaned}.${safeExt}`;
+}
+
+function formatBytes(bytes) {
+    const num = Number(bytes) || 0;
+    if (num <= 0) return null;
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.min(Math.floor(Math.log(num) / Math.log(1024)), units.length - 1);
+    return `${(num / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
+}
+
+function detectPlatformFromUrl(rawUrl) {
+    const u = String(rawUrl || '').toLowerCase();
+    if (/(youtube\.com|youtu\.be|youtube-nocookie\.com)/.test(u)) return 'youtube';
+    if (/(xhamster\d*\.(?:com|desi|name|tv|pro)|xh\.video)/.test(u)) return 'xhamster';
+    if (/(facebook\.com|fb\.watch|fb\.com)/.test(u)) return 'facebook';
+    if (/(terabox|1024tera|4funbox|mirrobox|nephobox|dubox|freeterabox|gibibox|terashare)/.test(u)) return 'terabox';
+    if (/(instagram\.com|instagr\.am)/.test(u)) return 'instagram';
+    if (/tiktok\.com/.test(u)) return 'tiktok';
+    if (/(twitter\.com|x\.com)/.test(u)) return 'twitter';
+    return 'auto';
+}
+
+// ----------------------------------------------------------------------------
+// 2. Per-Tab Sniffed Media Registry (persisted in storage.session for MV3)
+// ----------------------------------------------------------------------------
+const memTabMedia = new Map();
+
+function getSessionArea() {
+    return ext.storage?.session || null;
+}
+
+async function loadTabMedia(tabId) {
+    if (memTabMedia.has(tabId)) {
+        return memTabMedia.get(tabId);
+    }
+    const sess = getSessionArea();
+    if (sess) {
+        const key = `hoa_tab_${tabId}`;
+        const res = await storageGet(sess, [key]);
+        if (Array.isArray(res[key])) {
+            memTabMedia.set(tabId, res[key]);
+            return res[key];
+        }
+    }
+    return [];
+}
+
+async function persistTabMedia(tabId, list) {
+    const trimmed = list.slice(0, MAX_SNIFFED_PER_TAB);
+    memTabMedia.set(tabId, trimmed);
+    const sess = getSessionArea();
+    if (sess) {
+        await storageSet(sess, { [`hoa_tab_${tabId}`]: trimmed });
+    }
+}
+
+async function clearTabMedia(tabId) {
+    memTabMedia.delete(tabId);
+    const sess = getSessionArea();
+    if (sess && typeof sess.remove === 'function') {
+        try {
+            sess.remove(`hoa_tab_${tabId}`);
+        } catch {
+            // ignore
+        }
+    }
+    updateBadge(tabId, 0);
+}
+
+function updateBadge(tabId, count) {
+    if (!ext.action || typeof tabId !== 'number' || tabId < 0) return;
+    const text = count > 0 ? (count > 99 ? '99+' : String(count)) : '';
+    try {
+        ext.action.setBadgeText({ tabId, text });
+        if (count > 0) {
+            ext.action.setBadgeBackgroundColor({ tabId, color: '#10b981' });
+        }
+    } catch {
+        // Tab may have closed
+    }
+}
+
+function inferSniffedFormat(url, contentType) {
+    const ct = String(contentType || '').toLowerCase();
+    const u = String(url || '').toLowerCase();
+    if (ct.includes('mpegurl') || /\.m3u8(?:$|\?|#)/.test(u)) return { format: 'm3u8', kind: 'hls' };
+    if (ct.includes('dash+xml') || /\.mpd(?:$|\?|#)/.test(u)) return { format: 'mpd', kind: 'dash' };
+    if (ct.startsWith('audio/')) {
+        if (ct.includes('mp4') || ct.includes('m4a') || /\.m4a(?:$|\?|#)/.test(u)) return { format: 'm4a', kind: 'audio' };
+        if (ct.includes('opus') || /\.opus(?:$|\?|#)/.test(u)) return { format: 'opus', kind: 'audio' };
+        if (ct.includes('mpeg') || /\.mp3(?:$|\?|#)/.test(u)) return { format: 'mp3', kind: 'audio' };
+        return { format: 'webm', kind: 'audio' };
+    }
+    if (ct.includes('webm') || /\.webm(?:$|\?|#)/.test(u)) return { format: 'webm', kind: 'video' };
+    if (ct.includes('quicktime') || /\.mov(?:$|\?|#)/.test(u)) return { format: 'mov', kind: 'video' };
+    if (ct.includes('matroska') || /\.mkv(?:$|\?|#)/.test(u)) return { format: 'mkv', kind: 'video' };
+    if (ct.includes('mp4') || /\.mp4(?:$|\?|#)/.test(u)) return { format: 'mp4', kind: 'video' };
+    const extMatch = u.match(MEDIA_EXT_RE);
+    if (extMatch) {
+        const f = extMatch[1].toLowerCase();
+        const isAud = ['m4a', 'mp3', 'opus', 'ogg', 'wav'].includes(f);
+        return { format: f, kind: f === 'm3u8' ? 'hls' : (f === 'mpd' ? 'dash' : (isAud ? 'audio' : 'video')) };
+    }
+    return null;
+}
+
+function guessQualityLabel(url) {
+    const m = String(url || '').match(/(4320p|2160p|1440p|1080p|720p|480p|360p|240p|144p|8k|4k|2k)/i);
+    return m ? m[1].toUpperCase() : '';
+}
+
+function stripRangeParams(url) {
+    // YouTube googlevideo URLs use &range=start-end during playback; strip to get full file URL
+    try {
+        const parsed = new URL(url);
+        if (parsed.hostname.includes('googlevideo.com')) {
+            parsed.searchParams.delete('range');
+            parsed.searchParams.delete('rn');
+            parsed.searchParams.delete('rbuf');
+            return parsed.toString();
+        }
+        return url;
+    } catch {
+        return url;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 3. Live `webRequest` Network Sniffer (catches HLS/MP4/Audio across all sites)
+// ----------------------------------------------------------------------------
+let snifferEnabledCache = true;
+getSettings().then((s) => { snifferEnabledCache = !!s.enableNetworkSniffer; });
+
+if (ext.webRequest && ext.webRequest.onHeadersReceived) {
+    ext.webRequest.onHeadersReceived.addListener(
+        (details) => {
+            if (!snifferEnabledCache) return;
+            if (!details || details.tabId < 0 || !details.url || !/^https?:/i.test(details.url)) return;
+            if (TRACKING_HOST_RE.test(details.url) || IGNORED_SEG_RE.test(details.url)) return;
+
+            const headers = details.responseHeaders || [];
+            let contentType = '';
+            let contentLength = 0;
+            for (const h of headers) {
+                const name = String(h.name || '').toLowerCase();
+                if (name === 'content-type') contentType = String(h.value || '').toLowerCase();
+                if (name === 'content-length') contentLength = parseInt(String(h.value || '0'), 10) || 0;
+                if (name === 'content-range') {
+                    const totalMatch = String(h.value || '').match(/\/(\d+)$/);
+                    if (totalMatch) contentLength = Math.max(contentLength, parseInt(totalMatch[1], 10) || 0);
+                }
+            }
+
+            const isMediaMime = contentType.startsWith('video/')
+                || contentType.startsWith('audio/')
+                || contentType.includes('mpegurl')
+                || contentType.includes('dash+xml');
+            const isMediaExt = MEDIA_EXT_RE.test(details.url);
+            if (!isMediaMime && !isMediaExt) return;
+
+            const inferred = inferSniffedFormat(details.url, contentType);
+            if (!inferred) return;
+
+            // Skip tiny direct chunks (keep playlists even when small)
+            if (inferred.kind !== 'hls' && inferred.kind !== 'dash' && contentLength > 0 && contentLength < MIN_DIRECT_BYTES) {
+                return;
+            }
+
+            const cleanUrl = stripRangeParams(details.url);
+            const dedupKey = cleanUrl.split('#')[0];
+
+            (async () => {
+                const list = await loadTabMedia(details.tabId);
+                if (list.some((item) => item.dedupKey === dedupKey)) {
+                    return;
+                }
+                const quality = guessQualityLabel(cleanUrl) || (inferred.kind === 'hls' ? 'HLS' : inferred.format.toUpperCase());
+                const entry = {
+                    id: `sn_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                    dedupKey,
+                    url: cleanUrl,
+                    format: inferred.format,
+                    kind: inferred.kind,
+                    quality,
+                    label: inferred.kind === 'hls'
+                        ? `${quality} Playlist (M3U8)`
+                        : `${quality} ${inferred.format.toUpperCase()}`,
+                    sizeBytes: contentLength || null,
+                    sizeFormatted: formatBytes(contentLength) || (inferred.kind === 'hls' ? 'Adaptive HLS' : 'Direct Stream'),
+                    mimeType: contentType.split(';')[0] || '',
+                    source: 'sniffed',
+                    detectedAt: Date.now(),
+                };
+                list.unshift(entry);
+                await persistTabMedia(details.tabId, list);
+                updateBadge(details.tabId, list.length);
+            })();
+        },
+        { urls: ['<all_urls>'] },
+        ['responseHeaders'],
+    );
+}
+
+if (ext.tabs && ext.tabs.onUpdated) {
+    ext.tabs.onUpdated.addListener((tabId, changeInfo) => {
+        if (changeInfo.status === 'loading' && changeInfo.url) {
+            clearTabMedia(tabId);
+        }
+    });
+}
+if (ext.tabs && ext.tabs.onRemoved) {
+    ext.tabs.onRemoved.addListener((tabId) => clearTabMedia(tabId));
+}
+
+// ----------------------------------------------------------------------------
+// 4. Active Tab Cookie Reader (ONLY invoked on explicit user action)
+// ----------------------------------------------------------------------------
+async function readCookiesForUrl(targetUrl) {
+    if (!ext.cookies || !targetUrl || !/^https?:/i.test(targetUrl)) {
+        return '';
+    }
+    try {
+        const list = await new Promise((resolve) => {
+            const ret = ext.cookies.getAll({ url: targetUrl }, (cookies) => resolve(cookies || []));
+            if (ret && typeof ret.then === 'function') {
+                ret.then((c) => resolve(c || [])).catch(() => resolve([]));
+            }
+        });
+        if (!Array.isArray(list) || list.length === 0) return '';
+        return list.map((c) => `${c.name}=${c.value}`).join('; ');
+    } catch {
+        return '';
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 5. Hybrid HOA Downloader API Client
+// ----------------------------------------------------------------------------
+async function resolveViaHoaServer(targetUrl, tabUrl, forceCookieForward = false) {
+    const settings = await getSettings();
+    const endpoint = `${settings.serverUrl}/api/media/resolve`;
+    const headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+    };
+    if (settings.apiKey) {
+        headers['X-API-Key'] = settings.apiKey;
+    }
+
+    const body = {
+        url: targetUrl,
+        platform: detectPlatformFromUrl(targetUrl),
+    };
+    if (forceCookieForward || settings.forwardCookieOnServerResolve) {
+        const cookieStr = await readCookiesForUrl(tabUrl || targetUrl);
+        if (cookieStr) {
+            body.cookie = cookieStr;
+        }
+    }
+
+    const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok || !json.success) {
+        throw new Error(json.error || `HOA Server returned HTTP ${resp.status}.`);
+    }
+    return {
+        serverUrl: settings.serverUrl,
+        data: json.data || {},
+    };
+}
+
+async function submitCookieToHoaAdmin(tabUrl) {
+    const settings = await getSettings();
+    const cookieStr = await readCookiesForUrl(tabUrl);
+    if (!cookieStr || cookieStr.length < 8) {
+        throw new Error('No active cookies found for this site. Sign in first, then try again.');
+    }
+    const platform = detectPlatformFromUrl(tabUrl);
+    const resp = await fetch(`${settings.serverUrl}/api/cookies/submit`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            ...(settings.apiKey ? { 'X-API-Key': settings.apiKey } : {}),
+        },
+        body: JSON.stringify({
+            platform,
+            url: tabUrl,
+            cookie: cookieStr,
+        }),
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok || !json.success) {
+        throw new Error(json.error || json.message || `Cookie submission failed (HTTP ${resp.status}).`);
+    }
+    return json;
+}
+
+// ----------------------------------------------------------------------------
+// 6. Native Browser Downloads Bridge (zero RAM cap, supports 5h+ GB files)
+// ----------------------------------------------------------------------------
+function startBrowserDownload(url, filename, format) {
+    return new Promise((resolve, reject) => {
+        if (!url || !/^https?:/i.test(url)) {
+            reject(new Error('Invalid download URL.'));
+            return;
+        }
+        const safeName = sanitizeFilename(filename, format || 'mp4');
+        try {
+            const ret = ext.downloads.download(
+                { url, filename: safeName, saveAs: false, conflictAction: 'uniquify' },
+                (downloadId) => {
+                    const lastErr = ext.runtime?.lastError;
+                    if (lastErr || downloadId === undefined) {
+                        reject(new Error(lastErr?.message || 'Browser refused to start download.'));
+                    } else {
+                        resolve({ downloadId, filename: safeName });
+                    }
+                },
+            );
+            if (ret && typeof ret.then === 'function') {
+                ret.then((id) => resolve({ downloadId: id, filename: safeName }))
+                    .catch((err) => reject(err));
+            }
+        } catch (err) {
+            reject(err);
+        }
+    });
+}
+
+function searchRecentDownloads(limit = 12) {
+    return new Promise((resolve) => {
+        try {
+            const query = { orderBy: ['-startTime'], limit };
+            const ret = ext.downloads.search(query, (items) => resolve(items || []));
+            if (ret && typeof ret.then === 'function') {
+                ret.then((items) => resolve(items || [])).catch(() => resolve([]));
+            }
+        } catch {
+            resolve([]);
+        }
+    });
+}
+
+// ----------------------------------------------------------------------------
+// 6b. Website-Only Live Update Checker (no GitHub API calls)
+// ----------------------------------------------------------------------------
+function getLocalVersion() {
+    return String(ext.runtime?.getManifest?.()?.version || '2.0.0');
+}
+
+function compareVersions(a, b) {
+    const pa = String(a || '0').replace(/[^0-9.]/g, '').split('.').map((n) => parseInt(n, 10) || 0);
+    const pb = String(b || '0').replace(/[^0-9.]/g, '').split('.').map((n) => parseInt(n, 10) || 0);
+    const len = Math.max(pa.length, pb.length, 3);
+    for (let i = 0; i < len; i++) {
+        const diff = (pa[i] || 0) - (pb[i] || 0);
+        if (diff !== 0) return diff;
+    }
+    return 0;
+}
+
+function isFirefoxRuntime() {
+    return /firefox/i.test(globalThis.navigator?.userAgent || '');
+}
+
+async function checkForExtensionUpdate(force = false) {
+    const localVersion = getLocalVersion();
+    const localStore = ext.storage?.local;
+    const saved = localStore ? (await storageGet(localStore, [UPDATE_STORAGE_KEY]))[UPDATE_STORAGE_KEY] : null;
+    const now = Date.now();
+
+    if (!force && saved && saved.checkedAt && (now - saved.checkedAt) < UPDATE_CHECK_INTERVAL_MS) {
+        return {
+            ...saved,
+            localVersion,
+            updateAvailable: compareVersions(saved.latestVersion, localVersion) > 0,
+        };
+    }
+
+    const settings = await getSettings();
+    const resp = await fetch(`${settings.serverUrl}/api/extension/version`, { method: 'GET', cache: 'no-store' });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok || !json.version) {
+        throw new Error(`Could not check updates (HTTP ${resp.status}).`);
+    }
+
+    const latestVersion = String(json.version);
+    const dismissedVersion = saved?.dismissedVersion || null;
+    const downloadUrl = isFirefoxRuntime()
+        ? (json.firefox_url || `${settings.serverUrl}/extension/download?browser=firefox`)
+        : (json.chromium_url || `${settings.serverUrl}/extension/download`);
+
+    const state = {
+        localVersion,
+        latestVersion,
+        updateAvailable: compareVersions(latestVersion, localVersion) > 0,
+        downloadUrl,
+        chromiumUrl: json.chromium_url || `${settings.serverUrl}/extension/download`,
+        firefoxUrl: json.firefox_url || `${settings.serverUrl}/extension/download?browser=firefox`,
+        pageUrl: json.page_url || `${settings.serverUrl}/extension`,
+        notes: String(json.notes || ''),
+        supportedHosts: json.supported_hosts || null,
+        dismissedVersion: dismissedVersion === latestVersion ? dismissedVersion : null,
+        checkedAt: now,
+    };
+
+    if (localStore) {
+        await storageSet(localStore, { [UPDATE_STORAGE_KEY]: state });
+    }
+    return state;
+}
+
+async function dismissUpdateVersion(version) {
+    const localStore = ext.storage?.local;
+    if (!localStore) return null;
+    const saved = (await storageGet(localStore, [UPDATE_STORAGE_KEY]))[UPDATE_STORAGE_KEY] || {};
+    const next = { ...saved, dismissedVersion: String(version || '') };
+    await storageSet(localStore, { [UPDATE_STORAGE_KEY]: next });
+    return next;
+}
+
+// ----------------------------------------------------------------------------
+// 7. Message Router (handles requests from content.js, popup.js, options.js)
+// ----------------------------------------------------------------------------
+ext.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (!msg || typeof msg.type !== 'string') return false;
+    if (sender?.id && sender.id !== ext.runtime.id) return false;
+
+    const handle = async () => {
+        const senderTabId = sender?.tab?.id ?? msg.tabId ?? -1;
+
+        switch (msg.type) {
+            case 'HOA_GET_SETTINGS':
+                return { ok: true, settings: await getSettings() };
+
+            case 'HOA_SAVE_SETTINGS': {
+                const updated = await saveSettings(msg.settings || {});
+                snifferEnabledCache = !!updated.enableNetworkSniffer;
+                return { ok: true, settings: updated };
+            }
+
+            case 'HOA_GET_TAB_MEDIA': {
+                if (senderTabId < 0) return { ok: true, items: [] };
+                return { ok: true, items: await loadTabMedia(senderTabId) };
+            }
+
+            case 'HOA_CLEAR_TAB_MEDIA': {
+                if (senderTabId >= 0) await clearTabMedia(senderTabId);
+                return { ok: true };
+            }
+
+            case 'HOA_REPORT_MEDIA_COUNT': {
+                if (senderTabId >= 0) {
+                    const sniffed = await loadTabMedia(senderTabId);
+                    updateBadge(senderTabId, Math.max(Number(msg.count) || 0, sniffed.length));
+                }
+                return { ok: true };
+            }
+
+            case 'HOA_START_DOWNLOAD':
+                return { ok: true, ...(await startBrowserDownload(msg.url, msg.filename, msg.format)) };
+
+            case 'HOA_GET_DOWNLOADS':
+                return { ok: true, downloads: await searchRecentDownloads(msg.limit || 12) };
+
+            case 'HOA_PAUSE_DOWNLOAD':
+                await ext.downloads.pause(Number(msg.downloadId));
+                return { ok: true };
+
+            case 'HOA_RESUME_DOWNLOAD':
+                await ext.downloads.resume(Number(msg.downloadId));
+                return { ok: true };
+
+            case 'HOA_CANCEL_DOWNLOAD':
+                await ext.downloads.cancel(Number(msg.downloadId));
+                return { ok: true };
+
+            case 'HOA_SHOW_DOWNLOAD':
+                ext.downloads.show(Number(msg.downloadId));
+                return { ok: true };
+
+            case 'HOA_RESOLVE_VIA_SERVER':
+                return {
+                    ok: true,
+                    ...(await resolveViaHoaServer(msg.url, msg.tabUrl || sender?.tab?.url, !!msg.forwardCookie)),
+                };
+
+            case 'HOA_CONVERT_VIA_SERVER': {
+                const resolved = await resolveViaHoaServer(msg.url, msg.tabUrl || sender?.tab?.url, !!msg.forwardCookie);
+                const data = resolved.data || {};
+                const reqFmt = String(msg.targetFormat || 'mp3').toLowerCase();
+                const reqBitrate = String(msg.bitrate || '').replace(/\D+/g, '');
+                let dlUrl = null;
+                let dlExt = reqFmt;
+
+                if (['mp3', 'm4a', 'opus', 'wav'].includes(reqFmt)) {
+                    const auds = Array.isArray(data.audio_formats) ? data.audio_formats : [];
+                    const match = auds.find((a) => String(a.format || '').toLowerCase() === reqFmt
+                        && (!reqBitrate || String(a.bitrate || '').includes(reqBitrate))
+                        && a.download_url)
+                        || auds.find((a) => String(a.format || '').toLowerCase() === reqFmt && a.download_url)
+                        || auds.find((a) => a.download_url);
+                    if (match) {
+                        dlUrl = match.download_url;
+                        dlExt = match.format || reqFmt;
+                    }
+                } else {
+                    const containers = Array.isArray(data.video_containers) ? data.video_containers : [];
+                    const cMatch = containers.find((c) => String(c.format || '').toLowerCase() === reqFmt && c.download_url);
+                    if (cMatch) {
+                        dlUrl = cMatch.download_url;
+                        dlExt = cMatch.format || reqFmt;
+                    } else {
+                        const vqs = Array.isArray(data.video_qualities) ? data.video_qualities : [];
+                        const qMatch = vqs.find((q) => String(q.format || '').toLowerCase() === reqFmt && q.download_url)
+                            || vqs.find((q) => q.download_url);
+                        if (qMatch) {
+                            dlUrl = qMatch.download_url;
+                            dlExt = qMatch.format || reqFmt;
+                        }
+                    }
+                }
+
+                if (!dlUrl) {
+                    const webFallback = `${resolved.serverUrl}/?url=${encodeURIComponent(msg.url)}`;
+                    return { ok: false, error: `Server does not expose a direct ${reqFmt.toUpperCase()} transcode link (may require Server FFmpeg). Opening Web UI can use Browser WASM.`, webFallback };
+                }
+                const title = data.metadata?.title || msg.title || 'hoa-media';
+                const suffix = reqBitrate ? `_${reqBitrate}kbps` : '';
+                const started = await startBrowserDownload(dlUrl, `${title.slice(0, 72)}${suffix}`, dlExt);
+                return { ok: true, ...started, format: dlExt };
+            }
+
+            case 'HOA_SUBMIT_COOKIE_TO_ADMIN':
+                return {
+                    ok: true,
+                    result: await submitCookieToHoaAdmin(msg.tabUrl || sender?.tab?.url || ''),
+                };
+
+            case 'HOA_TEST_SERVER': {
+                const target = normalizeServerUrl(msg.serverUrl || (await getSettings()).serverUrl);
+                const resp = await fetch(`${target}/api/health`, { method: 'GET' });
+                const json = await resp.json().catch(() => ({}));
+                if (!resp.ok || !json.success) {
+                    throw new Error(`Health check failed (HTTP ${resp.status}).`);
+                }
+                return { ok: true, health: json, serverUrl: target };
+            }
+
+            case 'HOA_OPEN_OPTIONS':
+                if (ext.runtime.openOptionsPage) ext.runtime.openOptionsPage();
+                return { ok: true };
+
+            case 'HOA_OPEN_URL':
+                if (msg.url && /^https?:/i.test(msg.url)) {
+                    ext.tabs.create({ url: msg.url });
+                }
+                return { ok: true };
+
+            case 'HOA_CHECK_UPDATE':
+                return { ok: true, update: await checkForExtensionUpdate(!!msg.force) };
+
+            case 'HOA_DISMISS_UPDATE':
+                return { ok: true, update: await dismissUpdateVersion(msg.version) };
+
+            default:
+                return { ok: false, error: `Unknown message type: ${msg.type}` };
+        }
+    };
+
+    handle()
+        .then((res) => sendResponse(res))
+        .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
+
+    return true; // keep async message channel open
+});

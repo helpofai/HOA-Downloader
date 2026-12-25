@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HOA Downloader</title>
+    <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+    <header class="hdr">
+        <div class="brand">
+            <span class="logo">↓</span>
+            <div>
+                <div class="brand-name">HOA Downloader</div>
+                <div class="brand-sub" id="platformSub">Hybrid Media Grabber</div>
+            </div>
+        </div>
+        <div class="hdr-actions">
+            <button type="button" id="toggleDrawerBtn" class="icon-btn" title="Toggle floating drawer on page">Overlay</button>
+            <button type="button" id="openOptionsBtn" class="icon-btn" title="Settings">⚙</button>
+        </div>
+    </header>
+
+    <div class="tabs">
+        <button type="button" class="tab active" data-tab="streams">Streams (<span id="streamCount">0</span>)</button>
+        <button type="button" class="tab" data-tab="downloads">Downloads (<span id="dlCount">0</span>)</button>
+    </div>
+
+    <div id="notice" class="notice hidden"></div>
+
+    <main class="body">
+        <section id="streamsPanel">
+            <div id="mediaList" class="list"></div>
+        </section>
+        <section id="downloadsPanel" class="hidden">
+            <div id="dlList" class="list"></div>
+        </section>
+    </main>
+
+    <footer class="ftr">
+        <button type="button" id="serverResolveBtn" class="btn secondary">Resolve via HOA Server</button>
+        <button type="button" id="openWebBtn" class="btn secondary">Open Web UI</button>
+    </footer>
+
+    <script src="popup.js"></script>
+</body>
+</html>
