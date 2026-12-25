@@ -152,8 +152,12 @@
                                 <tbody id="ydPreflightBody">
                                     <tr>
                                         <td>PHP <code>proc_open()</code></td>
-                                        <td><span class="pill {{ !empty($ytdlpStatus['proc_open']) ? 'ok' : 'bad' }}">{{ !empty($ytdlpStatus['proc_open']) ? 'Enabled' : 'Disabled' }}</span></td>
-                                        <td class="muted">{{ !empty($ytdlpStatus['proc_open']) ? 'Can run helper binaries' : 'Blocked by shared hosting php.ini' }}</td>
+                                        @php
+                                            $poEnabled = !empty($ytdlpStatus['proc_open']);
+                                            $poSpawn = !empty($ytdlpStatus['proc_open_spawn']);
+                                        @endphp
+                                        <td><span class="pill {{ $poEnabled && $poSpawn ? 'ok' : 'bad' }}">{{ ! $poEnabled ? 'Disabled' : ($poSpawn ? 'Enabled' : 'Blocked') }}</span></td>
+                                        <td class="muted">{{ ! $poEnabled ? 'Blocked by php.ini disable_functions' : ($poSpawn ? 'Verified: can spawn helper binaries' : 'OS/host sandbox blocks proc_open() spawning (common on 20i/StackCP)') }}</td>
                                     </tr>
                                     <tr>
                                         <td><code>yt-dlp</code> Binary</td>

@@ -47,6 +47,8 @@ class YtDlpService
 
     private const VERSION_CACHE_KEY = 'terabox:ytdlp:version';
 
+    private const SPAWN_CACHE_KEY = 'terabox:ytdlp:proc_spawn_ok';
+
     public function __construct(
         private ?YtDlpLogService $logger = null,
         private ?YtDlpFormatMapper $mapper = null,
@@ -178,18 +180,42 @@ class YtDlpService
      *
      * @return array<string, mixed>
      */
+    /**
+     * Actually test spawning a harmless command via proc_open() to detect OS/StackCP
+     * sandboxes where function_exists('proc_open') is true yet spawning returns false.
+     */
+    public function probeProcOpenSpawn(bool $forceRefresh = false): bool
+    {
+        if (! $this->canExecuteProcesses()) {
+            return false;
+        }
+        if ($forceRefresh) {
+            Cache::forget(self::SPAWN_CACHE_KEY);
+        }
+
+        return (bool) Cache::remember(self::SPAWN_CACHE_KEY, 300, function (): bool {
+            $cmd = PHP_BINARY !== '' && is_file(PHP_BINARY)
+                ? [PHP_BINARY, '-v']
+                : (DIRECTORY_SEPARATOR === '\\' ? ['cmd', '/c', 'echo', 'ok'] : ['/bin/echo', 'ok']);
+            $res = $this->runCommand($cmd, 4);
+
+            return $res['exit_code'] === 0;
+        });
+    }
+
     public function status(bool $forceRefresh = false): array
     {
         $settings = $this->settings();
         $procOpen = $this->canExecuteProcesses();
+        $procSpawn = $procOpen ? $this->probeProcOpenSpawn($forceRefresh) : false;
         $bin = $this->resolveBinaryPath();
-        $ver = $forceRefresh ? $this->version(true) : ($bin !== null && $procOpen ? $this->version(false) : null);
-        $jsRuntime = $this->detectJsRuntime();
+        $ver = $forceRefresh ? $this->version(true) : ($bin !== null && $procSpawn ? $this->version(false) : null);
+        $jsRuntime = $procSpawn ? $this->detectJsRuntime() : null;
         $ffmpeg = app(FfmpegService::class)->status();
         $tmpDir = storage_path('app/ytdlp-tmp');
         $tmpWritable = is_dir($tmpDir) ? is_writable($tmpDir) : is_writable(storage_path('app'));
 
-        $ready = $procOpen && $bin !== null && ! empty($settings['enabled']) && $settings['mode'] !== 'off';
+        $ready = $procOpen && $procSpawn && $bin !== null && ! empty($settings['enabled']) && $settings['mode'] !== 'off';
         $unexecFile = null;
         if ($bin === null) {
             foreach ([base_path('bin/yt-dlp'), base_path('bin/yt-dlp.exe')] as $cand) {
@@ -205,11 +231,12 @@ class YtDlpService
             'enabled' => (bool) $settings['enabled'],
             'mode' => (string) $settings['mode'],
             'proc_open' => $procOpen,
+            'proc_open_spawn' => $procSpawn,
             'binary_path' => $bin,
             'binary_not_executable' => $unexecFile,
             'version' => $ver,
             'js_runtime' => $jsRuntime,
-            'python_binary' => $this->detectPythonBinary(),
+            'python_binary' => $procSpawn ? $this->detectPythonBinary() : null,
             'ffmpeg_ready' => ! empty($ffmpeg['server_ready']),
             'ffmpeg_path' => $ffmpeg['binary_path'] ?? null,
             'pot_provider_url' => $settings['pot_provider_url'],
