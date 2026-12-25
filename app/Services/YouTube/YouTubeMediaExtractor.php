@@ -3,6 +3,7 @@
 namespace App\Services\YouTube;
 
 use App\Exceptions\TeraboxException;
+use Illuminate\Support\Facades\Log;
 
 class YouTubeMediaExtractor
 {
@@ -399,6 +400,40 @@ class YouTubeMediaExtractor
             ? mb_substr(trim($details['shortDescription']), 0, 280)
             : $this->extractMetaTag($html, 'og:description');
 
+        $note = null;
+        if ($videoQualities === []) {
+            $playability = is_array($playerJson['playabilityStatus'] ?? null) ? $playerJson['playabilityStatus'] : [];
+            $pStatus = (string) ($playability['status'] ?? '');
+            $pReason = trim((string) ($playability['reason'] ?? ''));
+            $hasCipher = false;
+            foreach ($rawFormats as $rf) {
+                if (is_array($rf) && (! empty($rf['signatureCipher']) || ! empty($rf['cipher']))) {
+                    $hasCipher = true;
+                    break;
+                }
+            }
+
+            Log::warning('YouTube extraction returned zero playable streams', [
+                'video_id' => $videoId,
+                'strategy' => $strategy,
+                'http_status' => $lastStatus,
+                'playability_status' => $pStatus !== '' ? $pStatus : null,
+                'playability_reason' => $pReason !== '' ? mb_substr($pReason, 0, 160) : null,
+                'raw_formats' => count($rawFormats),
+                'has_cipher' => $hasCipher,
+                'has_api_key' => $apiKey !== null,
+                'error' => $lastError,
+            ]);
+
+            if ($pReason !== '') {
+                $note = "YouTube returned no playable stream ({$pStatus}: {$pReason}). Try enabling Cloudflare Worker relay, setting an HTTP proxy, or adding a YouTube cookie in Admin → YouTube API.";
+            } elseif ($hasCipher) {
+                $note = 'YouTube returned ciphered/protected streams for this video without an external JS solver (try adding an optional YouTube cookie or HTTP proxy in Admin).';
+            } else {
+                $note = "YouTube did not expose direct playable streams (HTTP {$lastStatus}). Try enabling Cloudflare Worker relay, setting an HTTP proxy, or adding a YouTube cookie in Admin → YouTube API.";
+            }
+        }
+
         return [
             'content_type' => $parsed['type'],
             'video_id' => $videoId,
@@ -415,9 +450,7 @@ class YouTubeMediaExtractor
             'published_at' => $publishedAt,
             'video_qualities' => $videoQualities,
             'native_audio' => $nativeAudioFormats,
-            'note' => $videoQualities === []
-                ? 'YouTube returned ciphered/protected streams for this video without an external JS solver (try adding an optional YouTube cookie or HTTP proxy in Admin).'
-                : null,
+            'note' => $note,
         ];
     }
 
