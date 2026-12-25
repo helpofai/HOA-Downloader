@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\ProxyAdminController;
 use App\Http\Controllers\Admin\YouTubeAdminController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
@@ -232,5 +233,13 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::post('/youtube/settings', [YouTubeAdminController::class, 'saveSettings'])->name('youtube.settings');
         Route::post('/youtube/reset', [YouTubeAdminController::class, 'resetSettings'])->name('youtube.reset');
         Route::post('/youtube/test', [YouTubeAdminController::class, 'testUrl'])->name('youtube.test');
+
+        // Smart Proxy & Multi-Region Relay Pool
+        Route::post('/proxies', [ProxyAdminController::class, 'add'])->name('proxies.add');
+        Route::post('/proxies/settings', [ProxyAdminController::class, 'saveSettings'])->name('proxies.settings');
+        Route::post('/proxies/reset', [ProxyAdminController::class, 'resetCooldowns'])->name('proxies.reset');
+        Route::post('/proxies/{id}/toggle', [ProxyAdminController::class, 'toggle'])->name('proxies.toggle');
+        Route::post('/proxies/{id}/test', [ProxyAdminController::class, 'test'])->name('proxies.test');
+        Route::delete('/proxies/{id}', [ProxyAdminController::class, 'delete'])->name('proxies.delete');
     });
 });

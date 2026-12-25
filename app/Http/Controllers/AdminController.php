@@ -11,6 +11,7 @@ use App\Services\Admin\DiagnosticsLogService;
 use App\Services\CookiePoolService;
 use App\Services\FfmpegService;
 use App\Services\MediaExtractorService;
+use App\Services\Proxy\ProxyPoolService;
 use App\Services\RelaySyncService;
 use App\Services\SettingsService;
 use App\Services\SystemUpdaterService;
@@ -216,6 +217,11 @@ class AdminController extends Controller
                 'played' => MediaActivity::query()->where('platform', 'youtube')->where('action_type', MediaActivity::ACTION_PLAYED)->count(),
                 'downloaded' => MediaActivity::query()->where('platform', 'youtube')->where('action_type', MediaActivity::ACTION_DOWNLOADED)->count(),
             ],
+            'proxySettings' => $this->settings->getProxySettings(),
+            'proxySummary' => app(ProxyPoolService::class)->status(),
+            'proxyPlatforms' => ProxyPoolService::SUPPORTED_PLATFORMS,
+            'proxyTypes' => ProxyPoolService::SUPPORTED_TYPES,
+            'proxyStrategies' => ProxyPoolService::SUPPORTED_STRATEGIES,
             'diagnosticsLog' => app(DiagnosticsLogService::class)->read(),
             'updater' => (static function (): array {
                 $svc = app(SystemUpdaterService::class);

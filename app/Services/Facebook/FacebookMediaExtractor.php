@@ -3,6 +3,7 @@
 namespace App\Services\Facebook;
 
 use App\Exceptions\TeraboxException;
+use App\Services\Proxy\ProxyPoolService;
 use Composer\CaBundle\CaBundle;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
@@ -314,25 +315,26 @@ class FacebookMediaExtractor
 
     private function fetchPage(string $url, string $referer = 'https://www.facebook.com/')
     {
+        $pool = app(ProxyPoolService::class)->sendWithFailover(
+            'facebook',
+            'GET',
+            $url,
+            $this->buildHeaders($referer),
+            null,
+            (string) (parse_url($url, PHP_URL_PATH) ?: $url),
+        );
+        if ($pool !== null && $pool['response'] !== null) {
+            return $pool['response'];
+        }
+
         return $this->browserHttp($referer)->get($url);
     }
 
-    private function browserHttp(string $referer): PendingRequest
+    /**
+     * @return array<string, string>
+     */
+    private function buildHeaders(string $referer): array
     {
-        $verify = config('terabox.verify_ssl', true)
-            ? CaBundle::getSystemCaRootBundlePath()
-            : false;
-
-        $options = [
-            'verify' => $verify,
-            'connect_timeout' => max(2, min(15, (int) config('terabox.connect_timeout', 5))),
-            'force_ip_resolve' => 'v4',
-        ];
-        $proxy = config('terabox.http_proxy');
-        if (is_string($proxy) && trim($proxy) !== '') {
-            $options['proxy'] = trim($proxy);
-        }
-
         $fbUa = config('terabox.facebook.user_agent');
         $ua = is_string($fbUa) && trim($fbUa) !== '' ? trim($fbUa) : (string) config('terabox.user_agent');
 
@@ -351,7 +353,26 @@ class FacebookMediaExtractor
             $headers['Cookie'] = trim($fbCookie);
         }
 
-        return Http::withHeaders($headers)->timeout(max(5, (int) config('terabox.timeout', 25)))->withOptions($options);
+        return $headers;
+    }
+
+    private function browserHttp(string $referer): PendingRequest
+    {
+        $verify = config('terabox.verify_ssl', true)
+            ? CaBundle::getSystemCaRootBundlePath()
+            : false;
+
+        $options = [
+            'verify' => $verify,
+            'connect_timeout' => max(2, min(15, (int) config('terabox.connect_timeout', 5))),
+            'force_ip_resolve' => 'v4',
+        ];
+        $proxy = config('terabox.http_proxy');
+        if (is_string($proxy) && trim($proxy) !== '') {
+            $options['proxy'] = trim($proxy);
+        }
+
+        return Http::withHeaders($this->buildHeaders($referer))->timeout(max(5, (int) config('terabox.timeout', 25)))->withOptions($options);
     }
 
     /**

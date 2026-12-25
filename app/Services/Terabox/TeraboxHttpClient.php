@@ -4,6 +4,7 @@ namespace App\Services\Terabox;
 
 use App\Exceptions\TeraboxException;
 use App\Services\CookiePoolService;
+use App\Services\Proxy\ProxyPoolService;
 use Composer\CaBundle\CaBundle;
 use GuzzleHttp\Psr7\Response as Psr7Response;
 use Illuminate\Http\Client\ConnectionException;
@@ -22,10 +23,18 @@ class TeraboxHttpClient
      */
     public function upstreamGet(string $url, array $query, string $cookie, string $referer, bool $mobile = false, bool $bypassRelay = false): HttpResponse
     {
-        if (! $bypassRelay && $this->shouldUseCloudflareRelay()) {
+        if (! $bypassRelay) {
             $fullUrl = $query === [] ? $url : $url.(str_contains($url, '?') ? '&' : '?').http_build_query($query);
+            $headers = $this->buildRequestHeaders($cookie, $referer, $mobile);
+            $stickyKey = $this->extractStickyKey($query, $url);
+            $pool = app(ProxyPoolService::class)->sendWithFailover('terabox', 'GET', $fullUrl, $headers, null, $stickyKey);
+            if ($pool !== null && $pool['response'] !== null) {
+                return $pool['response'];
+            }
 
-            return $this->sendViaCloudflareRelay('GET', $fullUrl, $this->buildRequestHeaders($cookie, $referer, $mobile));
+            if ($this->shouldUseCloudflareRelay()) {
+                return $this->sendViaCloudflareRelay('GET', $fullUrl, $headers);
+            }
         }
 
         return $this->httpClient($cookie, $referer, $mobile)->get($url, $query);
@@ -36,14 +45,43 @@ class TeraboxHttpClient
      */
     public function upstreamPostForm(string $url, array $form, string $cookie, string $referer, bool $bypassRelay = false): HttpResponse
     {
-        if (! $bypassRelay && $this->shouldUseCloudflareRelay()) {
+        if (! $bypassRelay) {
             $headers = $this->buildRequestHeaders($cookie, $referer);
             $headers['Content-Type'] = 'application/x-www-form-urlencoded';
+            $body = http_build_query($form);
+            $stickyKey = $this->extractStickyKey($form, $url);
+            $pool = app(ProxyPoolService::class)->sendWithFailover('terabox', 'POST', $url, $headers, $body, $stickyKey);
+            if ($pool !== null && $pool['response'] !== null) {
+                return $pool['response'];
+            }
 
-            return $this->sendViaCloudflareRelay('POST', $url, $headers, http_build_query($form));
+            if ($this->shouldUseCloudflareRelay()) {
+                return $this->sendViaCloudflareRelay('POST', $url, $headers, $body);
+            }
         }
 
         return $this->httpClient($cookie, $referer)->asForm()->post($url, $form);
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     */
+    private function extractStickyKey(array $params, string $url): string
+    {
+        foreach (['shorturl', 'surl', 'shareid'] as $key) {
+            if (! empty($params[$key]) && is_scalar($params[$key])) {
+                return (string) $params[$key];
+            }
+        }
+        $query = (string) parse_url($url, PHP_URL_QUERY);
+        parse_str($query, $parsed);
+        foreach (['shorturl', 'surl', 'shareid'] as $key) {
+            if (! empty($parsed[$key]) && is_string($parsed[$key])) {
+                return $parsed[$key];
+            }
+        }
+
+        return (string) (parse_url($url, PHP_URL_PATH) ?: $url);
     }
 
     public function shouldUseCloudflareRelay(): bool

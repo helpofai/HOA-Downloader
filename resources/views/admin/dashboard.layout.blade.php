@@ -72,6 +72,15 @@
                             {{ !empty($youtubeSettings['enabled']) ? 'On' : 'Off' }}
                         </span>
                     </button>
+                    <button type="button" class="sb-link" data-section="proxies">
+                        <span class="sb-link-left">
+                            <span class="sb-icon">&#128268;</span>
+                            <span class="sb-label">Proxy &amp; Relay Pool</span>
+                        </span>
+                        <span class="sb-badge {{ ($proxySummary['healthy'] ?? 0) > 0 && !empty($proxySettings['enabled']) ? 'ok' : '' }}">
+                            {{ $proxySummary['healthy'] ?? 0 }}/{{ $proxySummary['total'] ?? 0 }}
+                        </span>
+                    </button>
                     <button type="button" class="sb-link" data-section="runtime">
                         <span class="sb-link-left">
                             <span class="sb-icon">&#9881;</span>

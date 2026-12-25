@@ -2,6 +2,7 @@
 
 namespace App\Services\Xhamster;
 
+use App\Services\Proxy\ProxyPoolService;
 use Composer\CaBundle\CaBundle;
 use GuzzleHttp\Psr7\Response as Psr7Response;
 use Illuminate\Http\Client\ConnectionException;
@@ -27,6 +28,22 @@ class XhamsterHttpClient
     public function safeFetchPage(string $url, ?string $referer = null): array
     {
         $resolvedReferer = $referer ?? $this->originFromUrl($url);
+        $pool = app(ProxyPoolService::class)->sendWithFailover(
+            'xhamster',
+            'GET',
+            $url,
+            $this->buildPageHeaders($resolvedReferer),
+            null,
+            $this->extractStickyKey($url),
+        );
+        if ($pool !== null && $pool['response'] !== null) {
+            return [
+                'response' => $pool['response'],
+                'status' => $pool['status'],
+                'error' => $pool['error'],
+                'via_relay' => str_starts_with((string) ($pool['via'] ?? ''), 'relay:'),
+            ];
+        }
 
         if ($this->shouldUseRelayForUrl($url)) {
             $relayResult = $this->fetchViaCloudflareRelay($url, $resolvedReferer);
@@ -63,6 +80,16 @@ class XhamsterHttpClient
                 'via_relay' => false,
             ];
         }
+    }
+
+    private function extractStickyKey(string $url): string
+    {
+        if (preg_match('/(xh[a-zA-Z0-9]{4,10})\b/', $url, $m)) {
+            return $m[1];
+        }
+        $path = (string) parse_url($url, PHP_URL_PATH);
+
+        return $path !== '' ? $path : $url;
     }
 
     public function shouldUseRelayForUrl(string $url): bool

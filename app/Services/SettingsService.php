@@ -156,6 +156,10 @@ class SettingsService
                 }
             }
         }
+
+        if (isset($all['proxy_settings']) && is_array($all['proxy_settings'])) {
+            config()->set('terabox.proxy_pool', $all['proxy_settings']);
+        }
     }
 
     /**
@@ -367,6 +371,60 @@ class SettingsService
         $this->setRaw('xhamster', $settings);
         $this->applyToConfig();
         $this->syncRelayWorker();
+    }
+
+    /**
+     * Return managed proxy & multi-region relay pool entries.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getProxies(): array
+    {
+        $all = $this->allRaw();
+        if (isset($all['proxies']) && is_array($all['proxies'])) {
+            return array_values(array_filter($all['proxies'], static fn (mixed $v): bool => is_array($v)));
+        }
+
+        return [];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $proxies
+     */
+    public function saveProxies(array $proxies): void
+    {
+        $this->setRaw('proxies', array_values($proxies));
+    }
+
+    /**
+     * Return smart proxy rotation settings.
+     *
+     * @return array{enabled: bool, strategy: string, cooldown_seconds: int, max_failover_attempts: int, sticky_per_target: bool, fallback_to_direct: bool}
+     */
+    public function getProxySettings(): array
+    {
+        $all = $this->allRaw();
+        $stored = is_array($all['proxy_settings'] ?? null) ? $all['proxy_settings'] : [];
+
+        return [
+            'enabled' => (bool) ($stored['enabled'] ?? false),
+            'strategy' => in_array($stored['strategy'] ?? '', ['round_robin', 'random', 'least_used', 'fastest'], true)
+                ? (string) $stored['strategy']
+                : 'fastest',
+            'cooldown_seconds' => max(15, min(86400, (int) ($stored['cooldown_seconds'] ?? 180))),
+            'max_failover_attempts' => max(1, min(10, (int) ($stored['max_failover_attempts'] ?? 3))),
+            'sticky_per_target' => (bool) ($stored['sticky_per_target'] ?? true),
+            'fallback_to_direct' => (bool) ($stored['fallback_to_direct'] ?? true),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $settings
+     */
+    public function saveProxySettings(array $settings): void
+    {
+        $this->setRaw('proxy_settings', $settings);
+        $this->applyToConfig();
     }
 
     /**

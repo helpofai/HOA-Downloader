@@ -1,0 +1,14 @@
+{
+  "name": "hoa-relay-node",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-dependency multi-region HTTP relay for HOA Downloader",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

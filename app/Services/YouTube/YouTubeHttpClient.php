@@ -2,6 +2,7 @@
 
 namespace App\Services\YouTube;
 
+use App\Services\Proxy\ProxyPoolService;
 use Composer\CaBundle\CaBundle;
 use GuzzleHttp\Psr7\Response as Psr7Response;
 use Illuminate\Http\Client\PendingRequest;
@@ -39,8 +40,26 @@ class YouTubeHttpClient
      */
     public function safeGet(string $url, string $referer = 'https://www.youtube.com/'): array
     {
+        $headers = $this->buildHeaders($referer);
+        $pool = app(ProxyPoolService::class)->sendWithFailover(
+            'youtube',
+            'GET',
+            $url,
+            $headers,
+            null,
+            $this->extractStickyKey($url),
+        );
+        if ($pool !== null && $pool['response'] !== null) {
+            return [
+                'response' => $pool['response'],
+                'status' => $pool['status'],
+                'error' => $pool['error'],
+                'via_relay' => str_starts_with((string) ($pool['via'] ?? ''), 'relay:'),
+            ];
+        }
+
         if ($this->shouldUseRelay($url)) {
-            $relay = $this->sendViaRelay('GET', $url, $this->buildHeaders($referer));
+            $relay = $this->sendViaRelay('GET', $url, $headers);
             if ($relay['response'] !== null) {
                 return $relay;
             }
@@ -84,8 +103,29 @@ class YouTubeHttpClient
             'Origin' => 'https://www.youtube.com',
         ], $extraHeaders);
 
+        $encodedBody = (string) json_encode($payload);
+        $stickyKey = isset($payload['videoId']) && is_string($payload['videoId'])
+            ? $payload['videoId']
+            : $this->extractStickyKey($url);
+        $pool = app(ProxyPoolService::class)->sendWithFailover(
+            'youtube',
+            'POST',
+            $url,
+            $headers,
+            $encodedBody,
+            $stickyKey,
+        );
+        if ($pool !== null && $pool['response'] !== null) {
+            return [
+                'response' => $pool['response'],
+                'status' => $pool['status'],
+                'error' => $pool['error'],
+                'via_relay' => str_starts_with((string) ($pool['via'] ?? ''), 'relay:'),
+            ];
+        }
+
         if ($this->shouldUseRelay($url)) {
-            $relay = $this->sendViaRelay('POST', $url, $headers, (string) json_encode($payload));
+            $relay = $this->sendViaRelay('POST', $url, $headers, $encodedBody);
             if ($relay['response'] !== null) {
                 return $relay;
             }
@@ -140,6 +180,18 @@ class YouTubeHttpClient
         }
 
         return $headers;
+    }
+
+    private function extractStickyKey(string $url): string
+    {
+        $query = (string) parse_url($url, PHP_URL_QUERY);
+        parse_str($query, $params);
+        if (! empty($params['v']) && is_string($params['v'])) {
+            return $params['v'];
+        }
+        $path = (string) parse_url($url, PHP_URL_PATH);
+
+        return $path !== '' ? $path : $url;
     }
 
     private function shouldUseRelay(string $url): bool
