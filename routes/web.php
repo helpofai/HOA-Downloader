@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\ProxyAdminController;
 use App\Http\Controllers\Admin\SubmittedCookieAdminController;
 use App\Http\Controllers\Admin\YouTubeAdminController;
+use App\Http\Controllers\Admin\YtDlpAdminController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DeveloperPortalController;
@@ -252,5 +253,14 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::post('/proxies/{id}/toggle', [ProxyAdminController::class, 'toggle'])->name('proxies.toggle');
         Route::post('/proxies/{id}/test', [ProxyAdminController::class, 'test'])->name('proxies.test');
         Route::delete('/proxies/{id}', [ProxyAdminController::class, 'delete'])->name('proxies.delete');
+
+        // Self-Hosted yt-dlp Engine (optional helper binary, zero third-party APIs)
+        Route::post('/ytdlp/settings', [YtDlpAdminController::class, 'saveSettings'])->name('ytdlp.settings');
+        Route::post('/ytdlp/reset', [YtDlpAdminController::class, 'resetSettings'])->name('ytdlp.reset');
+        Route::post('/ytdlp/probe', [YtDlpAdminController::class, 'probe'])->name('ytdlp.probe');
+        Route::post('/ytdlp/test', [YtDlpAdminController::class, 'testUrl'])->name('ytdlp.test');
+        Route::post('/ytdlp/install', [YtDlpAdminController::class, 'installBinary'])->name('ytdlp.install');
+        Route::post('/ytdlp/update', [YtDlpAdminController::class, 'updateBinary'])->name('ytdlp.update');
+        Route::post('/ytdlp/logs/clear', [YtDlpAdminController::class, 'clearLogs'])->name('ytdlp.logs.clear');
     });
 });

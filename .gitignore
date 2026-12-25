@@ -16,10 +16,12 @@ agy-chat.md
 /.vscode
 /.zed
 /auth.json
+/bin/
 /public/fonts-manifest.dev.json
 /public/hot
 /public/storage
 /storage/*.key
+/storage/app/ytdlp-tmp/
 /storage/pail
 CLAUDE.md
 _ide_helper.php

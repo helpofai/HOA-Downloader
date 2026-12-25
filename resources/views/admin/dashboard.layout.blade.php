@@ -81,6 +81,15 @@
                             {{ $proxySummary['healthy'] ?? 0 }}/{{ $proxySummary['total'] ?? 0 }}
                         </span>
                     </button>
+                    <button type="button" class="sb-link" data-section="ytdlp">
+                        <span class="sb-link-left">
+                            <span class="sb-icon">&#128736;</span>
+                            <span class="sb-label">yt-dlp Engine</span>
+                        </span>
+                        <span class="sb-badge {{ !empty($ytdlpStatus['ready']) ? 'ok' : (!empty($ytdlpStatus['enabled']) ? 'warn' : '') }}">
+                            {{ !empty($ytdlpStatus['ready']) ? 'Ready' : (!empty($ytdlpStatus['enabled']) ? 'No Bin' : 'Off') }}
+                        </span>
+                    </button>
                     <button type="button" class="sb-link" data-section="runtime">
                         <span class="sb-link-left">
                             <span class="sb-icon">&#9881;</span>

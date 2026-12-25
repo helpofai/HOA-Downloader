@@ -17,6 +17,8 @@ use App\Services\SettingsService;
 use App\Services\SubmittedCookieService;
 use App\Services\SystemUpdaterService;
 use App\Services\TeraboxService;
+use App\Services\YtDlp\YtDlpLogService;
+use App\Services\YtDlp\YtDlpService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -235,6 +237,11 @@ class AdminController extends Controller
             'proxyPlatforms' => ProxyPoolService::SUPPORTED_PLATFORMS,
             'proxyTypes' => ProxyPoolService::SUPPORTED_TYPES,
             'proxyStrategies' => ProxyPoolService::SUPPORTED_STRATEGIES,
+            'ytdlpSettings' => $this->settings->getYtDlpSettings(),
+            'ytdlpStatus' => app(YtDlpService::class)->status(),
+            'ytdlpPlatforms' => YtDlpService::SUPPORTED_PLATFORMS,
+            'ytdlpModes' => YtDlpService::SUPPORTED_MODES,
+            'ytdlpLogs' => app(YtDlpLogService::class)->read(120),
             'diagnosticsLog' => app(DiagnosticsLogService::class)->read(),
             'updater' => (static function (): array {
                 $svc = app(SystemUpdaterService::class);

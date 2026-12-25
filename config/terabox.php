@@ -270,4 +270,30 @@ return [
             'youtube-nocookie.com',
         ],
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Optional Self-Hosted yt-dlp Engine (Zero Third-Party APIs)
+    |--------------------------------------------------------------------------
+    |
+    | Works alongside the pure-PHP extractors as an optional helper binary
+    | (similar to bin/ffmpeg). Disabled/zero-overhead automatically when no
+    | usable yt-dlp binary is present or when proc_open() is disabled.
+    |
+    */
+    'ytdlp' => [
+        'enabled' => filter_var(env('YTDLP_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'mode' => env('YTDLP_MODE', 'fallback'), // fallback | always | off
+        'binary_path' => env('YTDLP_PATH') ?: null,
+        'timeout' => (int) env('YTDLP_TIMEOUT', 45),
+        'platforms' => ['youtube', 'xhamster', 'facebook', 'instagram', 'tiktok', 'twitter'],
+        'use_proxy_pool' => filter_var(env('YTDLP_USE_PROXY_POOL', true), FILTER_VALIDATE_BOOLEAN),
+        'use_platform_cookies' => filter_var(env('YTDLP_USE_PLATFORM_COOKIES', true), FILTER_VALIDATE_BOOLEAN),
+        'auto_geo_bypass' => filter_var(env('YTDLP_AUTO_GEO_BYPASS', true), FILTER_VALIDATE_BOOLEAN),
+        'js_runtime' => env('YTDLP_JS_RUNTIME') ?: null,
+        'pot_provider_url' => env('YTDLP_POT_PROVIDER_URL') ?: null,
+        'player_clients' => env('YTDLP_PLAYER_CLIENTS') ?: null,
+        'log_enabled' => filter_var(env('YTDLP_LOG_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'max_log_entries' => (int) env('YTDLP_MAX_LOG_ENTRIES', 150),
+    ],
 ];

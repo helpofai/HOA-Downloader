@@ -4,6 +4,7 @@ namespace App\Services\Xhamster;
 
 use App\Exceptions\TeraboxException;
 use App\Services\FfmpegService;
+use App\Services\YtDlp\YtDlpService;
 use Composer\CaBundle\CaBundle;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
@@ -50,6 +51,16 @@ class XhamsterMediaExtractor
     public function extract(string $url): array
     {
         $parsed = $this->parser->parse($url);
+
+        // Optional primary mode: try self-hosted yt-dlp first when configured as "always"
+        $ytDlp = app(YtDlpService::class);
+        if ($ytDlp->getMode() === 'always' && $ytDlp->isAvailableFor('xhamster')) {
+            $ydRes = $ytDlp->extract($parsed['canonical_url'], 'xhamster');
+            if (is_array($ydRes) && ($ydRes['video_qualities'] ?? []) !== []) {
+                return $ydRes;
+            }
+        }
+
         $strategy = 'xhamster_initials_json';
         $lastStatus = 0;
         $lastError = null;
@@ -159,6 +170,13 @@ class XhamsterMediaExtractor
                     break;
                 }
                 $lastSoftBlock = $this->httpClient->logPageDiagnostic('mirror_embed', $mirrorEmbedUrl, $mEmbedFetch, $mEmbedHtml) ?? $lastSoftBlock;
+            }
+        }
+
+        if ($extracted['video_qualities'] === [] && $ytDlp->getMode() === 'fallback' && $ytDlp->isAvailableFor('xhamster')) {
+            $ydRes = $ytDlp->extract($parsed['canonical_url'], 'xhamster');
+            if (is_array($ydRes) && ($ydRes['video_qualities'] ?? []) !== []) {
+                return $ydRes;
             }
         }
 

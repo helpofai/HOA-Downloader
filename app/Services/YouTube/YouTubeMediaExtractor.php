@@ -4,6 +4,7 @@ namespace App\Services\YouTube;
 
 use App\Exceptions\TeraboxException;
 use App\Services\Proxy\ProxyPoolService;
+use App\Services\YtDlp\YtDlpService;
 use Illuminate\Support\Facades\Log;
 
 class YouTubeMediaExtractor
@@ -43,6 +44,16 @@ class YouTubeMediaExtractor
     {
         $parsed = $this->parser->parse($url);
         $videoId = $parsed['id'];
+
+        // Optional primary mode: try self-hosted yt-dlp first when configured as "always"
+        $ytDlp = app(YtDlpService::class);
+        if ($ytDlp->getMode() === 'always' && $ytDlp->isAvailableFor('youtube')) {
+            $ydRes = $ytDlp->extract($parsed['canonical_url'], 'youtube');
+            if (is_array($ydRes) && ($ydRes['video_qualities'] ?? []) !== []) {
+                return $ydRes;
+            }
+        }
+
         $html = '';
         $playerJson = null;
         $strategy = 'youtube_innertube_ios';
@@ -277,6 +288,12 @@ class YouTubeMediaExtractor
         }
 
         if ($html === '' && $playerJson === null && $oembedData === null) {
+            if ($ytDlp->getMode() === 'fallback' && $ytDlp->isAvailableFor('youtube')) {
+                $ydRes = $ytDlp->extract($parsed['canonical_url'], 'youtube');
+                if (is_array($ydRes) && ($ydRes['video_qualities'] ?? []) !== []) {
+                    return $ydRes;
+                }
+            }
             if ($lastStatus === 429) {
                 throw new TeraboxException(
                     'YouTube temporarily rate-limited this server IP (HTTP 429). Wait a minute, enable Cloudflare Worker relay, set an HTTP proxy in Admin → Proxy & Runtime, or add a YouTube cookie in Admin → YouTube API.',
@@ -421,6 +438,13 @@ class YouTubeMediaExtractor
 
         $note = null;
         if ($videoQualities === []) {
+            if ($ytDlp->getMode() === 'fallback' && $ytDlp->isAvailableFor('youtube')) {
+                $ydRes = $ytDlp->extract($parsed['canonical_url'], 'youtube');
+                if (is_array($ydRes) && ($ydRes['video_qualities'] ?? []) !== []) {
+                    return $ydRes;
+                }
+            }
+
             $playability = is_array($playerJson['playabilityStatus'] ?? null) ? $playerJson['playabilityStatus'] : [];
             $pStatus = (string) ($playability['status'] ?? '');
             $pReason = trim((string) ($playability['reason'] ?? ''));

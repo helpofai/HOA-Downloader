@@ -160,6 +160,29 @@ class SettingsService
         if (isset($all['proxy_settings']) && is_array($all['proxy_settings'])) {
             config()->set('terabox.proxy_pool', $all['proxy_settings']);
         }
+
+        if (isset($all['ytdlp']) && is_array($all['ytdlp'])) {
+            $ydKeys = [
+                'enabled',
+                'mode',
+                'binary_path',
+                'timeout',
+                'platforms',
+                'use_proxy_pool',
+                'use_platform_cookies',
+                'auto_geo_bypass',
+                'js_runtime',
+                'pot_provider_url',
+                'player_clients',
+                'log_enabled',
+                'max_log_entries',
+            ];
+            foreach ($ydKeys as $ydk) {
+                if (array_key_exists($ydk, $all['ytdlp'])) {
+                    config()->set("terabox.ytdlp.{$ydk}", $all['ytdlp'][$ydk]);
+                }
+            }
+        }
     }
 
     /**
@@ -480,6 +503,63 @@ class SettingsService
     }
 
     /**
+     * Return merged self-hosted yt-dlp engine settings from DB overlay and config defaults.
+     *
+     * @return array<string, mixed>
+     */
+    public function getYtDlpSettings(): array
+    {
+        $all = $this->allRaw();
+        $stored = is_array($all['ytdlp'] ?? null) ? $all['ytdlp'] : [];
+        $defaults = (array) config('terabox.ytdlp', []);
+        $merged = array_merge($defaults, $stored);
+
+        $platforms = is_array($merged['platforms'] ?? null) ? $merged['platforms'] : ['youtube', 'xhamster'];
+        $cleanPlatforms = array_values(array_unique(array_filter(array_map(
+            static fn (mixed $p): string => is_string($p) ? strtolower(trim($p)) : '',
+            $platforms
+        ))));
+
+        $mode = strtolower((string) ($merged['mode'] ?? 'fallback'));
+        if (! in_array($mode, ['fallback', 'always', 'off'], true)) {
+            $mode = 'fallback';
+        }
+
+        return [
+            'enabled' => (bool) ($merged['enabled'] ?? false),
+            'mode' => $mode,
+            'binary_path' => isset($merged['binary_path']) && is_string($merged['binary_path']) && trim($merged['binary_path']) !== '' ? trim($merged['binary_path']) : null,
+            'timeout' => max(10, min(180, (int) ($merged['timeout'] ?? 45))),
+            'platforms' => $cleanPlatforms,
+            'use_proxy_pool' => (bool) ($merged['use_proxy_pool'] ?? true),
+            'use_platform_cookies' => (bool) ($merged['use_platform_cookies'] ?? true),
+            'auto_geo_bypass' => (bool) ($merged['auto_geo_bypass'] ?? true),
+            'js_runtime' => isset($merged['js_runtime']) && is_string($merged['js_runtime']) && trim($merged['js_runtime']) !== '' ? trim($merged['js_runtime']) : null,
+            'pot_provider_url' => isset($merged['pot_provider_url']) && is_string($merged['pot_provider_url']) && trim($merged['pot_provider_url']) !== '' ? rtrim(trim($merged['pot_provider_url']), '/') : null,
+            'player_clients' => isset($merged['player_clients']) && is_string($merged['player_clients']) && trim($merged['player_clients']) !== '' ? trim($merged['player_clients']) : null,
+            'log_enabled' => (bool) ($merged['log_enabled'] ?? true),
+            'max_log_entries' => max(20, min(500, (int) ($merged['max_log_entries'] ?? 150))),
+        ];
+    }
+
+    /**
+     * Persist self-hosted yt-dlp engine settings and apply immediately.
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    public function saveYtDlpSettings(array $settings): void
+    {
+        $this->setRaw('ytdlp', $settings);
+        $this->applyToConfig();
+    }
+
+    public function resetYtDlpSettings(): void
+    {
+        $defaults = (require config_path('terabox.php'))['ytdlp'] ?? [];
+        $this->saveYtDlpSettings($defaults);
+    }
+
+    /**
      * Persist YouTube settings and apply immediately.
      *
      * @param  array<string, mixed>  $settings
@@ -752,6 +832,11 @@ class SettingsService
             'YT_PREFER_HD' => $this->getYouTubeSettings()['prefer_hd'] ? 'true' : 'false',
             'YT_REQUIRE_API_KEY' => $this->getYouTubeSettings()['require_api_key'] ? 'true' : 'false',
             'YT_RATE_LIMIT_PER_MINUTE' => (string) $this->getYouTubeSettings()['rate_limit_per_minute'],
+            'YTDLP_ENABLED' => $this->getYtDlpSettings()['enabled'] ? 'true' : 'false',
+            'YTDLP_MODE' => (string) $this->getYtDlpSettings()['mode'],
+            'YTDLP_PATH' => (string) ($this->getYtDlpSettings()['binary_path'] ?? ''),
+            'YTDLP_TIMEOUT' => (string) $this->getYtDlpSettings()['timeout'],
+            'YTDLP_POT_PROVIDER_URL' => (string) ($this->getYtDlpSettings()['pot_provider_url'] ?? ''),
         ];
     }
 
