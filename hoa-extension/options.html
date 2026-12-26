@@ -17,7 +17,7 @@
                 </div>
             </div>
             <div class="opt-pills">
-                <span class="pill" id="heroVerPill"><span class="dot"></span><span id="heroVerText">v2.0.8</span></span>
+                <span class="pill" id="heroVerPill"><span class="dot"></span><span id="heroVerText">v2.1.0</span></span>
                 <span class="pill warn" id="heroServerPill"><span class="dot"></span><span id="heroServerText">Server Untested</span></span>
             </div>
         </header>
@@ -62,14 +62,12 @@
                         <p class="card-desc">Control how the floating drawer behaves on YouTube, TeraBox, xHamster, Facebook, Instagram, TikTok &amp; X.</p>
 
                         <div class="field">
-                            <label for="preferredFormat">Default Video Format Filter</label>
+                            <label for="preferredFormat">Default Output Mode</label>
                             <select id="preferredFormat">
-                                <option value="ALL">All Formats (Grouped by MP4 / WEBM / HLS)</option>
-                                <option value="mp4">MP4 Only (Best compatibility)</option>
-                                <option value="webm">WEBM Only</option>
-                                <option value="hls">HLS / M3U8 Only (Auto-merged to .TS/.MP4)</option>
+                                <option value="ALL">MP4 Video + Audio (Recommended)</option>
+                                <option value="mp4">MP4 Only</option>
                             </select>
-                            <span class="field-hint">Automatically pre-selects this category pill whenever you open the Video tab.</span>
+                            <span class="field-hint">Extra formats (M3U8, HLS, MKV, WEBM, MOV) are hidden for a cleaner download drawer.</span>
                         </div>
 
                         <label class="toggle-row">
@@ -82,8 +80,8 @@
 
                         <label class="toggle-row">
                             <div>
-                                <div class="toggle-title">Enable live network stream sniffer</div>
-                                <div class="toggle-sub">Detects HLS <code>.m3u8</code>, DASH <code>.mpd</code>, <code>.mp4</code>, <code>.webm</code>, <code>.m4a</code>, and <code>.opus</code> with strict deduplication.</div>
+                                <div class="toggle-title">Enable MP4 network stream sniffer</div>
+                                <div class="toggle-sub">Detects real full <code>.mp4</code> videos (&ge; 5 MB) &amp; audio streams while skipping tiny hover previews and ads.</div>
                             </div>
                             <input type="checkbox" id="enableNetworkSniffer">
                         </label>
@@ -141,7 +139,7 @@
                     <div class="kv-grid">
                         <div class="kv">
                             <div class="kv-k">Installed</div>
-                            <div class="kv-v" id="installedVer">v2.0.8</div>
+                            <div class="kv-v" id="installedVer">v2.1.0</div>
                         </div>
                         <div class="kv">
                             <div class="kv-k">Latest on Server</div>

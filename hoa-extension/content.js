@@ -4,11 +4,9 @@
  * ============================================================================
  * Features:
  *   - Draggable / moveable floating pill AND draggable popup drawer window
- *   - Clean deduplication (prevents YouTube sniffed/resolved floods -> 99+)
- *   - Separate Format Category pills & sub-groups (MP4, WEBM, HLS, OTHER)
- *   - Inline progress bar directly underneath the clicked button (MP4/MP3/HLS)
- *   - Complete Quality Ladder (8K–240p), Formats (MP4/MKV/WEBM/AVI/MOV),
- *     Audio & MP3 Ladder (320–128 kbps) + Hybrid HOA Server fallback
+ *   - Clean 2-tab UI: Video (MP4 only, A+V first) & Audio (MP3 + native audio)
+ *   - Strict deduplication & preview-clip filtering (no 600KB junk or fake 8K)
+ *   - Inline progress bar directly underneath the clicked button (MP4 / MP3)
  *   - Styles extracted to drawer-styles.js to keep every file < 1,000 lines
  * ============================================================================
  */
@@ -21,20 +19,6 @@
     const MSG_TO_PAGE = 'HOA_EXT_REQUEST_EXTRACT';
 
     const QUALITY_TIERS = ['ALL', '8K', '4K', '2K', '1080p', '720p', '480p', '360p', '240p'];
-    const FORMAT_CATEGORIES = [
-        { key: 'ALL', label: 'All' },
-        { key: 'mp4', label: 'MP4' },
-        { key: 'webm', label: 'WEBM' },
-        { key: 'hls', label: 'HLS / M3U8' },
-        { key: 'other', label: 'Other' },
-    ];
-    const VIDEO_CONTAINERS = [
-        { format: 'mp4', desc: 'Universal H.264/AAC (Fastest, All Devices)' },
-        { format: 'mkv', desc: 'Lossless Matroska Container (Stream Copy)' },
-        { format: 'webm', desc: 'Modern VP9/AV1 Web Video Container' },
-        { format: 'avi', desc: 'Classic Desktop & Legacy Player Container' },
-        { format: 'mov', desc: 'Apple QuickTime / Final Cut Compatible' },
-    ];
     const MP3_BITRATES = [
         { kbps: 320, label: 'MP3 320 kbps', tag: 'Studio / Max' },
         { kbps: 256, label: 'MP3 256 kbps', tag: 'High Quality' },
@@ -186,13 +170,27 @@
         drawer.style.top = `${Math.max(8, Math.min(maxT, state.drawerPos.top))}px`;
     }
 
+    function isSupportedDisplayItem(item) {
+        if (!item || !item.url) return false;
+        const fmt = String(item.format || '').toLowerCase();
+        // Exclude M3U8/HLS/MKV/WEBM/MOV/DASH — keep clean MP4 video + audio only
+        if (item.kind === 'hls' || item.kind === 'dash') return false;
+        if (['m3u8', 'mpd', 'mkv', 'webm', 'mov', 'avi'].includes(fmt)) return false;
+        if (item.kind === 'video') {
+            if (fmt && fmt !== 'mp4' && fmt !== 'm4v') return false;
+            // Drop tiny hover-preview / ad clips if byte size is known (< 5 MB)
+            if (item.source === 'sniffed' && Number(item.sizeBytes) > 0 && Number(item.sizeBytes) < 5 * 1024 * 1024) return false;
+        }
+        return true;
+    }
+
     function mergedItems() {
         const seen = new Set();
         const out = [];
-        // Prefer HOA Server streams first, then direct page streams, then live sniffed
+        // Prefer HOA Server streams first, then direct page streams, then live sniffed MP4s
         for (const srcList of [state.serverItems, state.pageItems, state.sniffedItems]) {
             for (const item of srcList) {
-                if (!item || !item.url) continue;
+                if (!isSupportedDisplayItem(item)) continue;
                 const key = itemDedupKey(item);
                 if (seen.has(key)) continue;
                 seen.add(key);
@@ -200,7 +198,7 @@
             }
         }
         return out.sort((a, b) => {
-            const rank = (x) => (x.kind === 'video' ? (x.hasAudio === false ? 2 : 4) : x.kind === 'hls' ? 3 : 1);
+            const rank = (x) => (x.kind === 'video' ? (x.hasAudio === false ? 2 : 3) : 1);
             const rDiff = rank(b) - rank(a);
             if (rDiff !== 0) return rDiff;
             return (Number(b.height) || 0) - (Number(a.height) || 0);
@@ -476,23 +474,13 @@
         return row;
     }
 
-    function appendGroupedByFormat(container, rows) {
-        const groups = [
-            ['mp4', 'MP4 Video Files (A+V First)'],
-            ['hls', 'HLS / M3U8 Streams (Auto-Merged A+V)'],
-            ['webm', 'WEBM Video Files'],
-            ['other', 'Other Formats'],
-        ];
-        for (const [key, label] of groups) {
-            const match = rows
-                .filter((r) => categoryForItem(r) === key)
-                .sort((a, b) => ((b.hasAudio !== false ? 1 : 0) - (a.hasAudio !== false ? 1 : 0)) || ((Number(b.height) || 0) - (Number(a.height) || 0)));
-            if (match.length === 0) continue;
-            const hdr = el('div', 'sec-lbl cat');
-            hdr.append(el('span', '', label), el('span', '', `${match.length}`));
-            container.append(hdr);
-            for (const item of match) container.append(renderStreamRow(item));
-        }
+    function appendMp4Group(container, rows) {
+        const sorted = [...rows].sort((a, b) => ((b.hasAudio !== false ? 1 : 0) - (a.hasAudio !== false ? 1 : 0)) || ((Number(b.height) || 0) - (Number(a.height) || 0)));
+        if (sorted.length === 0) return;
+        const hdr = el('div', 'sec-lbl cat');
+        hdr.append(el('span', '', 'MP4 Video Files (A+V First)'), el('span', '', `${sorted.length}`));
+        container.append(hdr);
+        for (const item of sorted) container.append(renderStreamRow(item));
     }
 
     function attachDrawerDrag(headEl) {
@@ -606,14 +594,13 @@
         meta.append(metaInfo);
         drawer.append(meta);
 
-        // Primary Tabs
+        // Clean 2-Tab Bar (Video MP4 + Audio)
         const tabsBar = el('div', 'tabs');
         const tabDefs = [
-            ['video', `Video (${videos.length})`],
+            ['video', `Video MP4 (${videos.length})`],
             ['audio', `Audio (${audios.length + 4})`],
-            ['containers', 'Formats'],
-            ['sniffed', `Live (${state.sniffedItems.length})`],
         ];
+        if (state.activeTab !== 'video' && state.activeTab !== 'audio') state.activeTab = 'video';
         for (const [key, label] of tabDefs) {
             const b = el('button', `tab${state.activeTab === key ? ' active' : ''}`, label);
             b.onclick = () => { state.activeTab = key; renderDrawer(); };
@@ -621,7 +608,7 @@
         }
         drawer.append(tabsBar);
 
-        // Quality Ladder + Format Category Chips (Video tab)
+        // Quality Ladder Chips (Video MP4 tab)
         if (state.activeTab === 'video') {
             const availableTiers = new Set(videos.map(tierForItem).filter(Boolean));
             const qbar = el('div', 'qbar');
@@ -633,17 +620,6 @@
                 qbar.append(chip);
             }
             drawer.append(qbar);
-
-            const fbar = el('div', 'fbar');
-            for (const fc of FORMAT_CATEGORIES) {
-                const cnt = fc.key === 'ALL' ? videos.length : videos.filter((v) => categoryForItem(v) === fc.key).length;
-                if (fc.key !== 'ALL' && cnt === 0) continue;
-                const chip = el('button', `fchip${state.formatFilter === fc.key ? ' active' : ''}`);
-                chip.append(document.createTextNode(`${fc.label} `), el('span', 'cnt', `(${cnt})`));
-                chip.onclick = () => { state.formatFilter = fc.key; renderDrawer(); };
-                fbar.append(chip);
-            }
-            drawer.append(fbar);
         }
 
         if (state.notice) drawer.append(el('div', `notice ${state.notice.type}`, state.notice.msg));
@@ -652,32 +628,28 @@
         const listEl = el('div', 'list');
 
         if (state.activeTab === 'video') {
-            const filtered = videos.filter((v) => (state.qualityFilter === 'ALL' || tierForItem(v) === state.qualityFilter)
-                && (state.formatFilter === 'ALL' || categoryForItem(v) === state.formatFilter));
+            const filtered = videos.filter((v) => state.qualityFilter === 'ALL' || tierForItem(v) === state.qualityFilter);
+            const hiddenCount = videos.length - filtered.length;
+            if (hiddenCount > 0 && state.qualityFilter !== 'ALL') {
+                listEl.append(el('div', 'notice ok', `Showing ${filtered.length} of ${videos.length} MP4 streams (${hiddenCount} hidden by quality filter — click "All" above).`));
+            }
             const srvRows = filtered.filter((v) => v.source === 'hoa_server');
-            const dirRows = filtered.filter((v) => v.source !== 'hoa_server' && v.source !== 'sniffed');
-            const liveRows = filtered.filter((v) => v.source === 'sniffed');
+            const dirRows = filtered.filter((v) => v.source !== 'hoa_server');
             if (filtered.length > 0) {
                 if (srvRows.length) {
                     const hdr = el('div', 'sec-lbl');
                     hdr.append(el('span', '', 'HOA Server Streams'), el('span', '', `${srvRows.length}`));
                     listEl.append(hdr);
-                    appendGroupedByFormat(listEl, srvRows);
+                    appendMp4Group(listEl, srvRows);
                 }
                 if (dirRows.length) {
                     const hdr = el('div', 'sec-lbl');
                     hdr.append(el('span', '', 'Direct In-Browser'), el('span', '', `${dirRows.length}`));
                     listEl.append(hdr);
-                    appendGroupedByFormat(listEl, dirRows);
-                }
-                if (liveRows.length) {
-                    const hdr = el('div', 'sec-lbl');
-                    hdr.append(el('span', '', 'Live Sniffed'), el('span', '', `${liveRows.length}`));
-                    listEl.append(hdr);
-                    appendGroupedByFormat(listEl, liveRows);
+                    appendMp4Group(listEl, dirRows);
                 }
             } else {
-                listEl.append(el('div', 'empty', 'No matching streams for this filter. Try "All" or click "Resolve via HOA Server".'));
+                listEl.append(el('div', 'empty', 'No MP4 streams detected yet. Play the video briefly or click "Resolve via HOA Server".'));
             }
         } else if (state.activeTab === 'audio') {
             listEl.append(el('div', 'sec-lbl', 'MP3 Audio Ladder (Server / Web WASM)'));
@@ -702,33 +674,6 @@
             if (audios.length > 0) {
                 listEl.append(el('div', 'sec-lbl', `Native Direct Audio (${audios.length})`));
                 for (const a of audios) listEl.append(renderStreamRow(a));
-            }
-        } else if (state.activeTab === 'containers') {
-            listEl.append(el('div', 'sec-lbl', 'Video Container Formats'));
-            for (const c of VIDEO_CONTAINERS) {
-                const rowKey = `fmt:${c.format}`;
-                const directMatch = all.find((i) => String(i.format || '').toLowerCase() === c.format && i.kind === 'video');
-                const row = el('div', 'item');
-                const top = el('div', 'item-top');
-                const left = el('div', 'item-left');
-                left.append(el('div', 'item-label', `${c.format.toUpperCase()} Video Container`));
-                const sub = el('div', 'item-sub');
-                sub.append(el('span', `tag${directMatch ? ' ok' : ' srv'}`, directMatch ? 'DIRECT' : 'CONVERT'), el('span', 'tag', c.desc));
-                left.append(sub);
-                const btn = el('button', `dl-btn${directMatch ? '' : ' alt'}`, directMatch ? 'Download' : `Get ${c.format.toUpperCase()}`);
-                btn.onclick = () => directMatch
-                    ? downloadDirect(directMatch.url, directMatch.quality || 'best', c.format, btn, false, rowKey)
-                    : convertViaServer(c.format, '', btn, rowKey);
-                top.append(left, btn);
-                row.append(top, createProgressSlot(rowKey));
-                listEl.append(row);
-            }
-        } else if (state.activeTab === 'sniffed') {
-            listEl.append(el('div', 'sec-lbl', `Live Network Sniffed (${state.sniffedItems.length})`));
-            if (state.sniffedItems.length === 0) {
-                listEl.append(el('div', 'empty', 'No live media requests sniffed yet. Play or seek the video to trigger detection.'));
-            } else {
-                appendGroupedByFormat(listEl, state.sniffedItems);
             }
         }
 
@@ -811,15 +756,22 @@
         const data = res.data || {};
         const added = [];
         for (const q of (data.video_qualities || [])) {
-            const u = q.download_url || q.stream_url || q.hls_url;
+            const rawFmt = String(q.format || 'mp4').toLowerCase();
+            // Skip MKV/WEBM/MOV/AVI — only show clean MP4 options (use server-merged MP4 download_url for HLS sources!)
+            if (['mkv', 'webm', 'mov', 'avi'].includes(rawFmt)) continue;
+            const isServerMergedHls = (rawFmt === 'm3u8' || q.source_type === 'xhamster_hls' || q.source_type === 'hls_playlist' || q.source_type === 'terabox_hls');
+            const u = isServerMergedHls ? (q.download_url || '') : (q.download_url || q.stream_url || '');
             if (!u) continue;
+            const qLabel = String(q.quality || 'Original').toUpperCase();
+            const cleanLabel = String(q.label || `${qLabel} MP4`).replace(/\s*\(HLS[^)]*\)/i, ' MP4').replace(/\bM3U8\b/i, 'MP4');
             added.push({
-                url: u, format: q.format || 'mp4',
-                kind: (q.format === 'm3u8' || q.source_type === 'terabox_hls' || (q.hls_url && !q.download_url)) ? 'hls' : 'video',
-                quality: String(q.quality || 'Original').toUpperCase(),
-                label: q.label || `${String(q.quality || 'Video').toUpperCase()} ${(q.format || 'mp4').toUpperCase()}`,
-                height: Number(q.height) || 0, hasAudio: !!q.has_audio, codec: q.codec || '',
-                sizeFormatted: q.size_formatted || 'HOA Server', source: 'hoa_server',
+                url: u, format: 'mp4',
+                kind: 'video',
+                quality: qLabel,
+                label: cleanLabel,
+                height: Number(q.height) || 0, hasAudio: isServerMergedHls ? true : !!q.has_audio, codec: q.codec || '',
+                sizeFormatted: q.size_formatted === 'HLS' ? 'Server MP4' : (q.size_formatted || 'HOA Server'),
+                source: 'hoa_server',
             });
         }
         for (const a of (data.audio_formats || [])) {
@@ -832,6 +784,11 @@
             });
         }
         state.serverItems = added;
+        if (added.some((x) => x.kind === 'video' || x.kind === 'hls')) {
+            state.activeTab = 'video';
+            state.qualityFilter = 'ALL';
+            state.formatFilter = 'ALL';
+        }
         if (data.metadata?.title) state.meta.title = data.metadata.title;
         if (data.metadata?.thumbnail) state.meta.thumbnail = data.metadata.thumbnail;
         if (data.metadata?.duration_seconds) state.meta.durationSeconds = Number(data.metadata.duration_seconds);
@@ -883,10 +840,16 @@
         if (event.source !== window) return;
         const d = event.data;
         if (!d || d.source !== MSG_FROM_PAGE) return;
-        state.pageUrl = d.url || location.href;
+        const nextUrl = d.url || location.href;
+        const samePage = nextUrl === state.pageUrl;
+        const keptDirect = samePage ? state.pageItems.filter((x) => x && x.source === 'youtube_direct') : [];
+        const incoming = Array.isArray(d.items) ? d.items : [];
+        const seenKeys = new Set(keptDirect.map((x) => itemDedupKey(x)));
+        state.pageUrl = nextUrl;
         state.platform = d.platform || 'generic';
         state.meta = { ...state.meta, ...(d.meta || {}) };
-        state.pageItems = Array.isArray(d.items) ? d.items : [];
+        state.pageItems = [...keptDirect, ...incoming.filter((x) => !seenKeys.has(itemDedupKey(x)))];
+        if (!samePage) state.serverItems = [];
         sendBg({ type: 'HOA_REPORT_MEDIA_COUNT', count: mergedItems().length });
         renderFab();
         if (state.isOpen) renderDrawer();

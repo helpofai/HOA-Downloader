@@ -59,36 +59,32 @@
     }
 
     function renderStreams() {
-        streamCountEl.textContent = String(items.length);
+        const cleanItems = items.filter((it) => {
+            if (!it || !it.url) return false;
+            const fmt = String(it.format || '').toLowerCase();
+            if (it.kind === 'hls' || it.kind === 'dash' || ['m3u8', 'mpd', 'mkv', 'webm', 'mov', 'avi'].includes(fmt)) return false;
+            if (it.kind === 'video' && fmt && fmt !== 'mp4' && fmt !== 'm4v') return false;
+            if (it.source === 'sniffed' && it.kind === 'video' && Number(it.sizeBytes) > 0 && Number(it.sizeBytes) < 5 * 1024 * 1024) return false;
+            return true;
+        });
+        streamCountEl.textContent = String(cleanItems.length);
         mediaListEl.textContent = '';
-        if (items.length === 0) {
-            mediaListEl.append(el('div', 'empty', 'No streams found on this tab yet. Play the video briefly so the live sniffer detects it, or click "Resolve via HOA Server".'));
+        if (cleanItems.length === 0) {
+            mediaListEl.append(el('div', 'empty', 'No MP4/audio streams found yet. Play the video briefly or click "Resolve via HOA Server".'));
             return;
         }
-        for (const item of items) {
+        for (const item of cleanItems) {
             const row = el('div', 'item');
             const left = el('div', 'item-left');
             left.append(el('div', 'item-title', item.label || item.quality || 'Stream'));
             const meta = el('div', 'item-meta');
-            meta.append(el('span', `tag${item.kind === 'hls' ? ' hls' : (item.kind === 'audio' ? ' aud' : '')}`, (item.format || 'mp4').toUpperCase()));
+            meta.append(el('span', `tag${item.kind === 'audio' ? ' aud' : ''}`, (item.format || 'mp4').toUpperCase()));
             if (item.sizeFormatted) meta.append(el('span', 'tag', item.sizeFormatted));
-            if (item.source === 'sniffed') meta.append(el('span', 'tag', 'LIVE'));
             left.append(meta);
 
             const actions = el('div', 'item-actions');
-            const isHls = item.kind === 'hls' || item.format === 'm3u8' || /\.m3u8(?:$|\?|#)/i.test(item.url || '');
-            const dlBtn = el('button', 'btn sm', isHls ? 'Save Video' : 'Save');
+            const dlBtn = el('button', 'btn sm', 'Save');
             dlBtn.onclick = async () => {
-                if (isHls && activeTab?.id) {
-                    const hRes = await sendTab(activeTab.id, { type: 'HOA_POPUP_DOWNLOAD_HLS', item });
-                    if (hRes?.ok) {
-                        showNotice('Merging HLS stream into playable video in tab drawer...', 'ok');
-                        window.close();
-                    } else {
-                        showNotice('Open the tab drawer to merge HLS into a playable video (.ts/.mp4).', 'err');
-                    }
-                    return;
-                }
                 const res = await sendBg({
                     type: 'HOA_START_DOWNLOAD',
                     url: item.url,

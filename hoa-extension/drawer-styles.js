@@ -87,7 +87,7 @@
         .vid-sub { font-size: 10.8px; color: #94a3b8; margin-top: 2px; }
 
         .tabs {
-            display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px;
+            display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
             padding: 8px 12px; border-bottom: 1px solid rgba(148,163,184,0.13);
             background: rgba(10,15,28,0.65);
         }

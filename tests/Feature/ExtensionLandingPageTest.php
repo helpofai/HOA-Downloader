@@ -18,7 +18,7 @@ class ExtensionLandingPageTest extends TestCase
             ->assertOk()
             ->assertSee('One Extension.')
             ->assertSee('Zero Server Blocks.')
-            ->assertSee('2.0.8')
+            ->assertSee('2.1.0')
             ->assertSee('Download for Chrome / Edge / Brave / Opera')
             ->assertSee('Download for Firefox 121+')
             ->assertSee('Step-by-Step Installation Guide')
@@ -80,7 +80,7 @@ class ExtensionLandingPageTest extends TestCase
         $this->getJson('/api/extension/version')
             ->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('version', '2.0.8')
+            ->assertJsonPath('version', '2.1.0')
             ->assertJsonPath('chromium_url', route('extension.download'))
             ->assertJsonPath('firefox_url', route('extension.download', ['browser' => 'firefox']))
             ->assertJsonPath('firefox_updates_url', route('api.extension.firefox_updates'))
@@ -111,7 +111,7 @@ class ExtensionLandingPageTest extends TestCase
             ->assertHeader('X-HOA-Firefox-Signed', 'false');
         $update1 = $resp1->json('addons')['hoa-downloader@helpofai.com']['updates'][0] ?? null;
         $this->assertIsArray($update1);
-        $this->assertSame('2.0.8', $update1['version']);
+        $this->assertSame('2.1.0', $update1['version']);
         $this->assertSame(route('extension.download', ['browser' => 'firefox']), $update1['update_link']);
         $this->assertSame('121.0', $update1['browser_specific_settings']['gecko']['strict_min_version']);
 

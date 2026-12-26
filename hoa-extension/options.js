@@ -64,7 +64,7 @@
     function renderUpdateInfo(u) {
         if (!u) return;
         latestUpdateInfo = u;
-        const lv = `v${u.localVersion || '2.0.8'}`;
+        const lv = `v${u.localVersion || '2.1.0'}`;
         installedVerEl.textContent = lv;
         heroVerText.textContent = lv;
         latestVerEl.textContent = u.latestVersion ? `v${u.latestVersion}` : '—';
@@ -134,7 +134,7 @@
     }
 
     async function load() {
-        const localVer = `v${ext.runtime?.getManifest?.()?.version || '2.0.8'}`;
+        const localVer = `v${ext.runtime?.getManifest?.()?.version || '2.1.0'}`;
         installedVerEl.textContent = localVer;
         heroVerText.textContent = localVer;
 

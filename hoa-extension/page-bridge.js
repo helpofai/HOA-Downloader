@@ -218,9 +218,29 @@
                     }
                 }
             }
-            if (typeof s.hls === 'string' && /^https?:/i.test(s.hls)) {
+            if (s.download && typeof s.download === 'object') {
+                for (const [dlKey, dlEntry] of Object.entries(s.download)) {
+                    const u = typeof dlEntry === 'string' ? dlEntry : (dlEntry?.link || dlEntry?.url || dlEntry?.src || '');
+                    if (!/^https?:/i.test(u)) continue;
+                    const q = String(dlKey).toUpperCase();
+                    addUnique(items, seen, {
+                        url: u,
+                        format: 'mp4',
+                        kind: 'video',
+                        quality: q,
+                        label: `${q} MP4`,
+                        height: parseInt(q, 10) || 0,
+                        hasAudio: true,
+                        sizeBytes: null,
+                        sizeFormatted: 'Direct MP4',
+                        source: 'xhamster_initials',
+                    });
+                }
+            }
+            // Modern xHamster stores s.hls as either a URL string or an object keyed by codec (h264/av1/all)
+            if (typeof s.hls === 'string' && (/^https?:/i.test(s.hls) || s.hls.startsWith('//'))) {
                 addUnique(items, seen, {
-                    url: s.hls,
+                    url: s.hls.startsWith('//') ? `https:${s.hls}` : s.hls,
                     format: 'm3u8',
                     kind: 'hls',
                     quality: 'HLS',
@@ -229,15 +249,54 @@
                     sizeFormatted: 'HLS Master',
                     source: 'xhamster_initials',
                 });
+            } else if (s.hls && typeof s.hls === 'object') {
+                for (const candidate of Object.values(s.hls)) {
+                    const raw = typeof candidate === 'string'
+                        ? candidate
+                        : (candidate?.url || candidate?.fallback || candidate?.src || candidate?.link || '');
+                    if (typeof raw !== 'string' || (!/^https?:/i.test(raw) && !raw.startsWith('//'))) continue;
+                    const u = raw.startsWith('//') ? `https:${raw}` : raw;
+                    addUnique(items, seen, {
+                        url: u,
+                        format: 'm3u8',
+                        kind: 'hls',
+                        quality: 'HLS',
+                        label: 'Adaptive HLS Playlist (M3U8)',
+                        hasAudio: true,
+                        sizeFormatted: 'HLS Master',
+                        source: 'xhamster_initials',
+                    });
+                }
             }
         }
 
-        // Scan scripts for unencrypted .m3u8 URLs (xHamster obfuscates xplayerSettings tokens)
+        // Scan scripts for unencrypted MP4 / .m3u8 URLs (xHamster obfuscates xplayerSettings tokens)
         if (items.length === 0) {
             const html = document.documentElement.innerHTML;
-            const m3u8Matches = html.match(/https?:\\?\/\\?\/[A-Za-z0-9._~:%+\/-]+\.m3u8(?:\?[^"'\s<>]*)?/gi) || [];
+            const mp4Re = /"(2160p|1440p|1080p|720p|480p|360p|240p)"\s*:\s*"([^"]+\.mp4[^"]*)"/gi;
+            let mm;
+            let mp4Count = 0;
+            while ((mm = mp4Re.exec(html)) !== null && mp4Count < 8) {
+                const u = unescapeJsonUrl(mm[2]);
+                if (!/^https?:/i.test(u)) continue;
+                const q = mm[1].toUpperCase();
+                addUnique(items, seen, {
+                    url: u,
+                    format: 'mp4',
+                    kind: 'video',
+                    quality: q,
+                    label: `${q} MP4`,
+                    height: parseInt(q, 10) || 0,
+                    hasAudio: true,
+                    sizeFormatted: 'Direct MP4',
+                    source: 'xhamster_html',
+                });
+                mp4Count++;
+            }
+            const m3u8Matches = html.match(/(?:https?:)?\\?\/\\?\/[A-Za-z0-9._~:%+\/-]+\.m3u8(?:\?[^"'\s<>]*)?/gi) || [];
             for (const raw of m3u8Matches.slice(0, 6)) {
-                const u = unescapeJsonUrl(raw);
+                let u = unescapeJsonUrl(raw);
+                if (u.startsWith('//')) u = `https:${u}`;
                 addUnique(items, seen, {
                     url: u,
                     format: 'm3u8',

@@ -30,10 +30,12 @@ const DEFAULT_SETTINGS = {
     autoOpenWasm: true,
 };
 
-const MAX_SNIFFED_PER_TAB = 25;
-const MIN_DIRECT_BYTES = 60 * 1024; // Ignore tiny tracking pixels & audio pings
-const MEDIA_EXT_RE = /\.(mp4|m4v|webm|mov|mkv|m4a|mp3|opus|ogg|wav|m3u8|mpd)(?:$|\?|#)/i;
-const IGNORED_SEG_RE = /\.(ts|m4s|key|vtt|srt|jpg|jpeg|png|webp|gif|svg|woff2?|css|js)(?:$|\?|#)/i;
+const MAX_SNIFFED_PER_TAB = 20;
+const MIN_DIRECT_VIDEO_BYTES = 5 * 1024 * 1024; // Skip <5 MB hover previews, thumbnails & ad clips
+const MIN_DIRECT_AUDIO_BYTES = 200 * 1024; // Skip tiny UI chimes & audio pings
+const MEDIA_EXT_RE = /\.(mp4|m4v|m4a|mp3|opus)(?:$|\?|#)/i;
+const IGNORED_SEG_RE = /\.(ts|m4s|m3u8|mpd|webm|mkv|mov|key|vtt|srt|jpg|jpeg|png|webp|gif|svg|woff2?|css|js)(?:$|\?|#)/i;
+const PREVIEW_CLIP_RE = /(?:\/|_|-|\.)(preview|teaser|trailer|thumb|sprite|hover|mini_clip|tmb|sample)(?:\/|_|-|\.|\?|$)/i;
 const TRACKING_HOST_RE = /(doubleclick\.net|googlesyndication\.com|google-analytics\.com|analytics\.|pixel\.|stats\.)/i;
 
 // ----------------------------------------------------------------------------
@@ -187,30 +189,34 @@ function updateBadge(tabId, count) {
 function inferSniffedFormat(url, contentType) {
     const ct = String(contentType || '').toLowerCase();
     const u = String(url || '').toLowerCase();
-    if (ct.includes('mpegurl') || /\.m3u8(?:$|\?|#)/.test(u)) return { format: 'm3u8', kind: 'hls' };
-    if (ct.includes('dash+xml') || /\.mpd(?:$|\?|#)/.test(u)) return { format: 'mpd', kind: 'dash' };
+    // Skip HLS/DASH/WEBM/MKV/MOV — extension UI focuses strictly on MP4 video + audio
+    if (ct.includes('mpegurl') || ct.includes('dash+xml') || /\.(m3u8|mpd|webm|mkv|mov)(?:$|\?|#)/.test(u)) return null;
     if (ct.startsWith('audio/')) {
         if (ct.includes('mp4') || ct.includes('m4a') || /\.m4a(?:$|\?|#)/.test(u)) return { format: 'm4a', kind: 'audio' };
         if (ct.includes('opus') || /\.opus(?:$|\?|#)/.test(u)) return { format: 'opus', kind: 'audio' };
         if (ct.includes('mpeg') || /\.mp3(?:$|\?|#)/.test(u)) return { format: 'mp3', kind: 'audio' };
-        return { format: 'webm', kind: 'audio' };
+        return null;
     }
-    if (ct.includes('webm') || /\.webm(?:$|\?|#)/.test(u)) return { format: 'webm', kind: 'video' };
-    if (ct.includes('quicktime') || /\.mov(?:$|\?|#)/.test(u)) return { format: 'mov', kind: 'video' };
-    if (ct.includes('matroska') || /\.mkv(?:$|\?|#)/.test(u)) return { format: 'mkv', kind: 'video' };
-    if (ct.includes('mp4') || /\.mp4(?:$|\?|#)/.test(u)) return { format: 'mp4', kind: 'video' };
+    if (ct.includes('webm') || ct.includes('quicktime') || ct.includes('matroska')) return null;
+    if (ct.includes('mp4') || /\.(mp4|m4v)(?:$|\?|#)/.test(u)) return { format: 'mp4', kind: 'video' };
     const extMatch = u.match(MEDIA_EXT_RE);
     if (extMatch) {
         const f = extMatch[1].toLowerCase();
-        const isAud = ['m4a', 'mp3', 'opus', 'ogg', 'wav'].includes(f);
-        return { format: f, kind: f === 'm3u8' ? 'hls' : (f === 'mpd' ? 'dash' : (isAud ? 'audio' : 'video')) };
+        const isAud = ['m4a', 'mp3', 'opus'].includes(f);
+        return { format: f === 'm4v' ? 'mp4' : f, kind: isAud ? 'audio' : 'video' };
     }
     return null;
 }
 
 function guessQualityLabel(url) {
-    const m = String(url || '').match(/(4320p|2160p|1440p|1080p|720p|480p|360p|240p|144p|8k|4k|2k)/i);
-    return m ? m[1].toUpperCase() : '';
+    // Require clear delimiters so random hex/ID digits (e.g. "4320" or "2k") never trigger fake 8K/2K tags
+    const m = String(url || '').match(/(?:^|[/_.\-=x?&])(4320p|2160p|1440p|1080p|720p|480p|360p|240p|144p)(?:$|[/_.\-&?])/i);
+    if (!m) return '';
+    const tok = m[1].toUpperCase();
+    if (tok === '4320P') return '8K';
+    if (tok === '2160P') return '4K';
+    if (tok === '1440P') return '2K';
+    return tok.replace(/P$/, 'p');
 }
 
 function stripRangeParams(url) {
@@ -441,7 +447,7 @@ if (ext.webRequest && ext.webRequest.onHeadersReceived) {
         (details) => {
             if (!snifferEnabledCache) return;
             if (!details || details.tabId < 0 || !details.url || !/^https?:/i.test(details.url)) return;
-            if (TRACKING_HOST_RE.test(details.url) || IGNORED_SEG_RE.test(details.url)) return;
+            if (TRACKING_HOST_RE.test(details.url) || IGNORED_SEG_RE.test(details.url) || PREVIEW_CLIP_RE.test(details.url)) return;
             // Skip YouTube SABR/UMP streaming chunks; resolveYouTubeInBrowser() supplies clean HTTP 200 URLs
             if (details.url.includes('googlevideo.com/videoplayback') && /[?&](?:ump|srfvp)=1\b/i.test(details.url)) return;
 
@@ -468,8 +474,11 @@ if (ext.webRequest && ext.webRequest.onHeadersReceived) {
             const inferred = inferSniffedFormat(details.url, contentType);
             if (!inferred) return;
 
-            // Skip tiny direct chunks (keep playlists even when small)
-            if (inferred.kind !== 'hls' && inferred.kind !== 'dash' && contentLength > 0 && contentLength < MIN_DIRECT_BYTES) {
+            // Skip hover previews, ad clips, and small chunks (keep only real full videos >= 5 MB)
+            if (inferred.kind === 'video' && (contentLength <= 0 || contentLength < MIN_DIRECT_VIDEO_BYTES)) {
+                return;
+            }
+            if (inferred.kind === 'audio' && contentLength > 0 && contentLength < MIN_DIRECT_AUDIO_BYTES) {
                 return;
             }
 
@@ -481,19 +490,20 @@ if (ext.webRequest && ext.webRequest.onHeadersReceived) {
                 if (list.some((item) => item.dedupKey === dedupKey)) {
                     return;
                 }
-                const quality = guessQualityLabel(cleanUrl) || (inferred.kind === 'hls' ? 'HLS' : inferred.format.toUpperCase());
+                const quality = guessQualityLabel(cleanUrl);
+                const label = quality
+                    ? `${quality} ${inferred.format.toUpperCase()}`
+                    : (inferred.kind === 'audio' ? `Audio ${inferred.format.toUpperCase()}` : `Original ${inferred.format.toUpperCase()}`);
                 const entry = {
                     id: `sn_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
                     dedupKey,
                     url: cleanUrl,
                     format: inferred.format,
                     kind: inferred.kind,
-                    quality,
-                    label: inferred.kind === 'hls'
-                        ? `${quality} Playlist (M3U8)`
-                        : `${quality} ${inferred.format.toUpperCase()}`,
+                    quality: quality || 'Original',
+                    label,
                     sizeBytes: contentLength || null,
-                    sizeFormatted: formatBytes(contentLength) || (inferred.kind === 'hls' ? 'Adaptive HLS' : 'Direct Stream'),
+                    sizeFormatted: formatBytes(contentLength) || 'Direct Stream',
                     mimeType: contentType.split(';')[0] || '',
                     source: 'sniffed',
                     detectedAt: Date.now(),
