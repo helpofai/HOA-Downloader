@@ -16,6 +16,8 @@
  * ============================================================================
  */
 
+import { checkForExtensionUpdate, dismissUpdateVersion, UPDATE_STORAGE_KEY } from './updater.js';
+
 const ext = globalThis.browser ?? globalThis.chrome;
 
 const DEFAULT_SETTINGS = {
@@ -30,8 +32,6 @@ const DEFAULT_SETTINGS = {
 
 const MAX_SNIFFED_PER_TAB = 25;
 const MIN_DIRECT_BYTES = 60 * 1024; // Ignore tiny tracking pixels & audio pings
-const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // Check website every 6 hours
-const UPDATE_STORAGE_KEY = 'hoa_update_state';
 const MEDIA_EXT_RE = /\.(mp4|m4v|webm|mov|mkv|m4a|mp3|opus|ogg|wav|m3u8|mpd)(?:$|\?|#)/i;
 const IGNORED_SEG_RE = /\.(ts|m4s|key|vtt|srt|jpg|jpeg|png|webp|gif|svg|woff2?|css|js)(?:$|\?|#)/i;
 const TRACKING_HOST_RE = /(doubleclick\.net|googlesyndication\.com|google-analytics\.com|analytics\.|pixel\.|stats\.)/i;
@@ -683,83 +683,8 @@ function searchRecentDownloads(limit = 12) {
 }
 
 // ----------------------------------------------------------------------------
-// 6b. Website-Only Live Update Checker (no GitHub API calls)
+// 6b. Website-Only Live Update Checker (delegated to ./updater.js)
 // ----------------------------------------------------------------------------
-function getLocalVersion() {
-    return String(ext.runtime?.getManifest?.()?.version || '2.0.0');
-}
-
-function compareVersions(a, b) {
-    const pa = String(a || '0').replace(/[^0-9.]/g, '').split('.').map((n) => parseInt(n, 10) || 0);
-    const pb = String(b || '0').replace(/[^0-9.]/g, '').split('.').map((n) => parseInt(n, 10) || 0);
-    const len = Math.max(pa.length, pb.length, 3);
-    for (let i = 0; i < len; i++) {
-        const diff = (pa[i] || 0) - (pb[i] || 0);
-        if (diff !== 0) return diff;
-    }
-    return 0;
-}
-
-function isFirefoxRuntime() {
-    return /firefox/i.test(globalThis.navigator?.userAgent || '');
-}
-
-async function checkForExtensionUpdate(force = false) {
-    const localVersion = getLocalVersion();
-    const localStore = ext.storage?.local;
-    const saved = localStore ? (await storageGet(localStore, [UPDATE_STORAGE_KEY]))[UPDATE_STORAGE_KEY] : null;
-    const now = Date.now();
-
-    if (!force && saved && saved.checkedAt && (now - saved.checkedAt) < UPDATE_CHECK_INTERVAL_MS) {
-        return {
-            ...saved,
-            localVersion,
-            updateAvailable: compareVersions(saved.latestVersion, localVersion) > 0,
-        };
-    }
-
-    const settings = await getSettings();
-    const resp = await fetch(`${settings.serverUrl}/api/extension/version`, { method: 'GET', cache: 'no-store' });
-    const json = await resp.json().catch(() => ({}));
-    if (!resp.ok || !json.version) {
-        throw new Error(`Could not check updates (HTTP ${resp.status}).`);
-    }
-
-    const latestVersion = String(json.version);
-    const dismissedVersion = saved?.dismissedVersion || null;
-    const downloadUrl = isFirefoxRuntime()
-        ? (json.firefox_url || `${settings.serverUrl}/extension/download?browser=firefox`)
-        : (json.chromium_url || `${settings.serverUrl}/extension/download`);
-
-    const state = {
-        localVersion,
-        latestVersion,
-        updateAvailable: compareVersions(latestVersion, localVersion) > 0,
-        downloadUrl,
-        chromiumUrl: json.chromium_url || `${settings.serverUrl}/extension/download`,
-        firefoxUrl: json.firefox_url || `${settings.serverUrl}/extension/download?browser=firefox`,
-        pageUrl: json.page_url || `${settings.serverUrl}/extension`,
-        notes: String(json.notes || ''),
-        supportedHosts: json.supported_hosts || null,
-        dismissedVersion: dismissedVersion === latestVersion ? dismissedVersion : null,
-        checkedAt: now,
-    };
-
-    if (localStore) {
-        await storageSet(localStore, { [UPDATE_STORAGE_KEY]: state });
-    }
-    return state;
-}
-
-async function dismissUpdateVersion(version) {
-    const localStore = ext.storage?.local;
-    if (!localStore) return null;
-    const saved = (await storageGet(localStore, [UPDATE_STORAGE_KEY]))[UPDATE_STORAGE_KEY] || {};
-    const next = { ...saved, dismissedVersion: String(version || '') };
-    await storageSet(localStore, { [UPDATE_STORAGE_KEY]: next });
-    return next;
-}
-
 // ----------------------------------------------------------------------------
 // 7. Message Router (handles requests from content.js, popup.js, options.js)
 // ----------------------------------------------------------------------------
@@ -938,10 +863,10 @@ ext.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 return { ok: true };
 
             case 'HOA_CHECK_UPDATE':
-                return { ok: true, update: await checkForExtensionUpdate(!!msg.force) };
+                return { ok: true, update: await checkForExtensionUpdate(ext, getSettings, !!msg.force) };
 
             case 'HOA_DISMISS_UPDATE':
-                return { ok: true, update: await dismissUpdateVersion(msg.version) };
+                return { ok: true, update: await dismissUpdateVersion(ext, msg.version) };
 
             case 'HOA_RESOLVE_YOUTUBE_DIRECT':
                 return { ok: true, ...(await resolveYouTubeInBrowser(msg.url || sender?.tab?.url || '')) };

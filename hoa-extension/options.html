@@ -17,7 +17,7 @@
                 </div>
             </div>
             <div class="opt-pills">
-                <span class="pill" id="heroVerPill"><span class="dot"></span><span id="heroVerText">v2.0.7</span></span>
+                <span class="pill" id="heroVerPill"><span class="dot"></span><span id="heroVerText">v2.0.8</span></span>
                 <span class="pill warn" id="heroServerPill"><span class="dot"></span><span id="heroServerText">Server Untested</span></span>
             </div>
         </header>
@@ -141,7 +141,7 @@
                     <div class="kv-grid">
                         <div class="kv">
                             <div class="kv-k">Installed</div>
-                            <div class="kv-v" id="installedVer">v2.0.7</div>
+                            <div class="kv-v" id="installedVer">v2.0.8</div>
                         </div>
                         <div class="kv">
                             <div class="kv-k">Latest on Server</div>
@@ -149,6 +149,15 @@
                         </div>
                     </div>
                     <p class="field-hint" id="updateStatusText" style="margin:11px 0 0;">Click Check for Updates to query your configured Server URL.</p>
+                    <p class="upd-notes hidden" id="updateNotesText"></p>
+                    <div class="upd-box">
+                        <div class="upd-box-title">1-Click In-Place Update (No Manual Re-Upload)</div>
+                        <div class="upd-box-sub">Double-click <code>update-hoa.bat</code> (Windows) or run <code>bash update-hoa.sh</code> (macOS/Linux) inside your extension folder &mdash; keeps your Extension ID &amp; saved settings. Then click <strong>&orarr; Reload</strong> once.</div>
+                        <div class="btn-row" style="margin-top:9px;">
+                            <button type="button" id="copyWinCmdBtn" class="btn sec sm">Copy Windows Cmd</button>
+                            <button type="button" id="copyUnixCmdBtn" class="btn sec sm">Copy Mac/Linux Cmd</button>
+                        </div>
+                    </div>
                     <div class="btn-row">
                         <button type="button" id="checkUpdateBtn" class="btn sec sm">Check for Updates</button>
                         <a id="downloadUpdateLink" href="#" target="_blank" rel="noopener" class="btn sm hidden">Download Update ZIP</a>
@@ -168,6 +177,7 @@
                     <h2>6. Quick Guide</h2>
                     <div class="guide-item"><strong>YouTube PO-Token 403:</strong> Set Server URL to <code>http://127.0.0.1:8000</code> (with local <code>yt-dlp</code> in <code>always</code> mode), then click <strong>Resolve via HOA Server</strong> and pick a <code>SERVER</code> row.</div>
                     <div class="guide-item"><strong>TeraBox .M3U8:</strong> The extension fetches direct <code>MP4</code> links automatically when logged in, and merges HLS-only playlists into playable <code>.ts/.mp4</code> files.</div>
+                    <div class="guide-item"><strong>Human Verification Error:</strong> Paste an <code>hoa_live_...</code> API key from <code>/admin#api-keys</code> above (or disable guest verification in <code>/admin#runtime</code>) to skip guest math challenges.</div>
                     <div class="guide-item"><strong>MP3 without Server FFmpeg:</strong> Leave <strong>Auto-open Browser WASM</strong> enabled, or install <code>bin\ffmpeg.exe</code> locally for instant server-side MP3 downloads.</div>
                 </div>
             </div>

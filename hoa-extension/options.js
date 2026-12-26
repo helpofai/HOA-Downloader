@@ -19,7 +19,11 @@
     const heroServerPill = document.getElementById('heroServerPill');
     const heroServerText = document.getElementById('heroServerText');
     const updateStatusEl = document.getElementById('updateStatusText');
+    const updateNotesEl = document.getElementById('updateNotesText');
+    const copyWinCmdBtn = document.getElementById('copyWinCmdBtn');
+    const copyUnixCmdBtn = document.getElementById('copyUnixCmdBtn');
     const downloadUpdateLink = document.getElementById('downloadUpdateLink');
+    let latestUpdateInfo = null;
     const noticeEl = document.getElementById('optNotice');
     const healthStatusEl = document.getElementById('healthStatus');
     const healthLatencyEl = document.getElementById('healthLatency');
@@ -59,18 +63,44 @@
 
     function renderUpdateInfo(u) {
         if (!u) return;
-        const lv = `v${u.localVersion || '2.0.7'}`;
+        latestUpdateInfo = u;
+        const lv = `v${u.localVersion || '2.0.8'}`;
         installedVerEl.textContent = lv;
         heroVerText.textContent = lv;
         latestVerEl.textContent = u.latestVersion ? `v${u.latestVersion}` : '—';
+        if (u.notes) {
+            updateNotesEl.textContent = `What's new: ${u.notes}`;
+            updateNotesEl.classList.remove('hidden');
+        } else {
+            updateNotesEl.classList.add('hidden');
+        }
         if (u.updateAvailable) {
-            updateStatusEl.textContent = `Update v${u.latestVersion} is ready on your website. Unzip over your extension folder and click Reload.`;
+            updateStatusEl.textContent = `Update v${u.latestVersion} is ready! Run update-hoa.bat / update-hoa.sh (or click Copy Cmd below), then click Reload once.`;
             downloadUpdateLink.href = u.downloadUrl || u.pageUrl || '#';
             downloadUpdateLink.classList.remove('hidden');
         } else {
             const when = u.checkedAt ? new Date(u.checkedAt).toLocaleString() : 'just now';
             updateStatusEl.textContent = `Up to date (latest: v${u.latestVersion || u.localVersion}, checked ${when}).`;
             downloadUpdateLink.classList.add('hidden');
+        }
+    }
+
+    function buildLocalCmd(isWindows) {
+        const fromServer = latestUpdateInfo?.updateCommands?.[isWindows ? 'windows' : 'unix'];
+        if (fromServer) return fromServer;
+        const raw = (serverUrlEl.value.trim() || 'https://downloader.helpofai.com').replace(/[^A-Za-z0-9:/._~-]/g, '').replace(/\/+$/, '');
+        const safeUrl = /^https?:\/\//i.test(raw) ? raw : 'https://downloader.helpofai.com';
+        return isWindows
+            ? `if (!(Test-Path manifest.json)) { throw 'cd into your hoa-extension folder first' }; $z="$env:TEMP\\hoa-ext.zip"; $d="$env:TEMP\\hoa-ext-upd"; Invoke-WebRequest '${safeUrl}/extension/download' -OutFile $z -UseBasicParsing; Expand-Archive -LiteralPath $z -DestinationPath $d -Force; if (!(Test-Path "$d\\hoa-extension\\manifest.json")) { throw 'Invalid archive' }; Copy-Item "$d\\hoa-extension\\*" . -Recurse -Force; Remove-Item $z,$d -Recurse -Force -ErrorAction SilentlyContinue; Write-Host 'Updated! Click Reload in chrome://extensions' -ForegroundColor Green`
+            : `test -f manifest.json && t="$(mktemp -d)" && curl -fsSL '${safeUrl}/extension/download' -o "$t/ext.zip" && unzip -q -o "$t/ext.zip" -d "$t/u" && test -f "$t/u/hoa-extension/manifest.json" && cp -R "$t/u/hoa-extension"/. . && rm -rf "$t" && echo "Updated! Click Reload in your extensions page."`;
+    }
+
+    async function copyText(text, label) {
+        try {
+            await navigator.clipboard.writeText(text);
+            showNotice(`${label} copied! Run it inside your hoa-extension folder, then click Reload once.`, 'ok');
+        } catch {
+            showNotice('Clipboard permission denied. Please copy manually or download the ZIP.', 'err');
         }
     }
 
@@ -104,7 +134,7 @@
     }
 
     async function load() {
-        const localVer = `v${ext.runtime?.getManifest?.()?.version || '2.0.7'}`;
+        const localVer = `v${ext.runtime?.getManifest?.()?.version || '2.0.8'}`;
         installedVerEl.textContent = localVer;
         heroVerText.textContent = localVer;
 
@@ -151,6 +181,9 @@
     });
 
     testBtn.addEventListener('click', runServerHealthTest);
+
+    copyWinCmdBtn.addEventListener('click', () => copyText(buildLocalCmd(true), 'Windows PowerShell 1-click update command'));
+    copyUnixCmdBtn.addEventListener('click', () => copyText(buildLocalCmd(false), 'macOS/Linux 1-click update command'));
 
     checkUpdateBtn.addEventListener('click', async () => {
         checkUpdateBtn.disabled = true;

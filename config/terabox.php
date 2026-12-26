@@ -296,4 +296,15 @@ return [
         'log_enabled' => filter_var(env('YTDLP_LOG_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
         'max_log_entries' => (int) env('YTDLP_MAX_LOG_ENTRIES', 150),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Browser Extension Update Feed Settings
+    |--------------------------------------------------------------------------
+    */
+    'extension' => [
+        // Optional URL to a Mozilla-signed unlisted .xpi for silent Firefox auto-updates
+        'firefox_xpi_url' => env('EXTENSION_FIREFOX_XPI_URL') ?: null,
+        'notes' => env('EXTENSION_RELEASE_NOTES') ?: null,
+    ],
 ];

@@ -200,7 +200,7 @@
             }
         }
         return out.sort((a, b) => {
-            const rank = (x) => (x.kind === 'video' ? 3 : x.kind === 'hls' ? 2 : 1);
+            const rank = (x) => (x.kind === 'video' ? (x.hasAudio === false ? 2 : 4) : x.kind === 'hls' ? 3 : 1);
             const rDiff = rank(b) - rank(a);
             if (rDiff !== 0) return rDiff;
             return (Number(b.height) || 0) - (Number(a.height) || 0);
@@ -451,6 +451,8 @@
         if (item.fps && item.fps >= 50) sub.append(el('span', 'tag', `${item.fps}fps`));
         if (item.codec) sub.append(el('span', 'tag', String(item.codec).split('.')[0].toUpperCase()));
         if (item.sizeFormatted) sub.append(el('span', 'tag', item.sizeFormatted));
+        if (item.kind === 'video' && item.hasAudio === false) sub.append(el('span', 'tag hls', 'NO AUDIO'));
+        if (item.kind === 'video' && item.hasAudio === true) sub.append(el('span', 'tag ok', 'A+V'));
         if (item.source === 'sniffed') sub.append(el('span', 'tag hls', 'LIVE'));
         if (item.source === 'youtube_direct' || item.source === 'terabox_direct') sub.append(el('span', 'tag ok', 'DIRECT'));
         if (item.kind === 'hls') sub.append(el('span', 'tag hls', 'HLS→TS'));
@@ -476,13 +478,15 @@
 
     function appendGroupedByFormat(container, rows) {
         const groups = [
-            ['mp4', 'MP4 Video Files'],
+            ['mp4', 'MP4 Video Files (A+V First)'],
+            ['hls', 'HLS / M3U8 Streams (Auto-Merged A+V)'],
             ['webm', 'WEBM Video Files'],
-            ['hls', 'HLS / M3U8 Streams (Auto-Merged)'],
             ['other', 'Other Formats'],
         ];
         for (const [key, label] of groups) {
-            const match = rows.filter((r) => categoryForItem(r) === key);
+            const match = rows
+                .filter((r) => categoryForItem(r) === key)
+                .sort((a, b) => ((b.hasAudio !== false ? 1 : 0) - (a.hasAudio !== false ? 1 : 0)) || ((Number(b.height) || 0) - (Number(a.height) || 0)));
             if (match.length === 0) continue;
             const hdr = el('div', 'sec-lbl cat');
             hdr.append(el('span', '', label), el('span', '', `${match.length}`));
@@ -558,17 +562,26 @@
         attachDrawerDrag(head);
         drawer.append(head);
 
-        // Update Banner
+        // Update Banner (1-click update command + ZIP download + release notes)
         if (state.updateInfo?.updateAvailable && state.updateInfo.dismissedVersion !== state.updateInfo.latestVersion) {
             const bar = el('div', 'upd-bar');
-            const msgWrap = el('div', '');
+            const msgWrap = el('div', 'upd-msg');
             msgWrap.append(el('strong', '', `Update v${state.updateInfo.latestVersion} available`));
+            if (state.updateInfo.notes) msgWrap.append(el('div', 'upd-sub', String(state.updateInfo.notes).slice(0, 95)));
             const uActs = el('div', 'upd-bar-actions');
-            const dlUpdBtn = el('button', 'upd-btn', 'Update ZIP');
+            const copyCmdBtn = el('button', 'upd-btn sec', 'Copy Cmd');
+            copyCmdBtn.title = 'Copy 1-click in-place update command';
+            copyCmdBtn.onclick = async () => {
+                const isWin = /win/i.test(navigator.userAgent || '');
+                const cmd = state.updateInfo.updateCommands?.[isWin ? 'windows' : 'unix'] || '';
+                if (!cmd) return setNotice('Open Settings to copy the 1-click update command.', 'err');
+                try { await navigator.clipboard.writeText(cmd); setNotice('1-click update command copied! Run inside your extension folder, then click Reload.', 'ok'); } catch { setNotice('Clipboard permission denied — open Settings or click ZIP.', 'err'); }
+            };
+            const dlUpdBtn = el('button', 'upd-btn', 'ZIP');
             dlUpdBtn.onclick = () => sendBg({ type: 'HOA_OPEN_URL', url: state.updateInfo.downloadUrl || state.updateInfo.pageUrl });
             const disBtn = el('button', 'icon-btn', '×');
             disBtn.onclick = async () => { await sendBg({ type: 'HOA_DISMISS_UPDATE', version: state.updateInfo.latestVersion }); state.updateInfo.dismissedVersion = state.updateInfo.latestVersion; renderDrawer(); };
-            uActs.append(dlUpdBtn, disBtn);
+            uActs.append(copyCmdBtn, dlUpdBtn, disBtn);
             bar.append(msgWrap, uActs);
             drawer.append(bar);
         }

@@ -119,8 +119,11 @@
         .notice.ok { background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.42); color: #6ee7b7; }
         .notice.err { background: rgba(239,68,68,0.14); border: 1px solid rgba(239,68,68,0.42); color: #fca5a5; }
         .upd-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; font-size: 11px; color: #dbeafe; background: linear-gradient(90deg, rgba(37,99,235,0.28), rgba(16,185,129,0.22)); border-bottom: 1px solid rgba(96,165,250,0.42); }
+        .upd-msg { min-width: 0; flex: 1; }
+        .upd-sub { font-size: 9.8px; color: #bfdbfe; opacity: 0.9; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .upd-bar-actions { display: flex; gap: 5px; flex-shrink: 0; align-items: center; }
         .upd-btn { border: none; border-radius: 7px; padding: 4px 9px; font-size: 10.5px; font-weight: 800; background: #10b981; color: #022c22; cursor: pointer; }
+        .upd-btn.sec { background: rgba(15,23,42,0.72); color: #bae6fd; border: 1px solid rgba(125,211,252,0.45); }
         .upd-btn:hover { filter: brightness(1.08); }
 
         .list { flex: 1; min-height: 0; overflow-y: auto; padding: 9px 12px; display: flex; flex-direction: column; gap: 7px; }

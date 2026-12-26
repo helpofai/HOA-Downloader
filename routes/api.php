@@ -103,10 +103,13 @@ Route::middleware(['throttle:terabox-api'])->group(function () use ($sessionAwar
             ->middleware('throttle:20,1')
             ->name('api.cookies.submit');
 
-        // Browser extension live version check & dynamic host config (no GitHub calls)
+        // Browser extension live version check, Firefox auto-update feed & dynamic host config (no GitHub calls)
         Route::get('/extension/version', [ExtensionController::class, 'version'])
             ->middleware('throttle:30,1')
             ->name('api.extension.version');
+        Route::get('/extension/firefox-updates.json', [ExtensionController::class, 'firefoxUpdates'])
+            ->middleware('throttle:30,1')
+            ->name('api.extension.firefox_updates');
 
         // Dedicated YouTube Video, Shorts & Music Downloader API
         Route::middleware(['throttle:youtube-api'])->group(function (): void {

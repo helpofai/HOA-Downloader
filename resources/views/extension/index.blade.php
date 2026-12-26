@@ -335,6 +335,10 @@
                 <p>Yes. Click the extension toolbar icon &rarr; <strong>Settings</strong>, enter your server URL (default: <code>{{ $appUrl }}</code>), optionally enter a <code>hoa_live_...</code> API key, and click <strong>Test Server Connection</strong>.</p>
             </details>
             <details>
+                <summary>How do I update without manually re-uploading the ZIP?</summary>
+                <p>Every downloaded ZIP includes built-in 1-click updaters: double-click <code>update-hoa.bat</code> (Windows) or run <code>bash update-hoa.sh</code> (macOS/Linux) inside your extension folder. It updates files in place, preserves your Extension ID &amp; saved settings, and then you just click <strong>Reload</strong> once. You can also copy the 1-click command straight from the in-popup Update banner or Settings page.</p>
+            </details>
+            <details>
                 <summary>Can it handle 5-hour+ videos or MP3 conversion?</summary>
                 <p>Direct video and native audio downloads (<code>MP4</code>, <code>M4A</code>, <code>Opus</code>) stream straight to disk with no tab RAM limit. For true MP3 transcoding of long files, use <strong>Resolve via HOA Server</strong> with Server FFmpeg enabled.</p>
             </details>
