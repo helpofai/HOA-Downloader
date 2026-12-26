@@ -144,8 +144,8 @@ class StreamProxyService
             CURLOPT_SSL_VERIFYPEER => $verifySsl,
             CURLOPT_SSL_VERIFYHOST => $verifySsl ? 2 : 0,
         ];
-        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
-            $curlOptions[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
+        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_WHATEVER')) {
+            $curlOptions[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_WHATEVER;
         }
         if ($verifySsl) {
             $caPath = $this->resolveCaBundlePath();
@@ -326,8 +326,9 @@ class StreamProxyService
             $options[CURLOPT_TCP_KEEPINTVL] = 15;
         }
 
-        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
-            $options[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
+        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_WHATEVER')) {
+            // Allow IPv4 AND IPv6 so IPv6-only googlevideo.com edge hosts (e.g. sn-gwpa-*) resolve cleanly
+            $options[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_WHATEVER;
         }
         if ($verifySsl) {
             $caPath = $this->resolveCaBundlePath();
@@ -351,8 +352,13 @@ class StreamProxyService
         $curlErrno = curl_errno($ch);
         $curlError = curl_error($ch);
 
-        // Retry once cleanly on transient connect timeout before any bytes are flushed
-        if ($curlErrno === 28 && ! $headersSent) {
+        // Retry once cleanly on transient DNS error (errno 6) or connect timeout (errno 28) before any bytes flush
+        if (($curlErrno === 6 || $curlErrno === 28) && ! $headersSent) {
+            curl_setopt($ch, CURLOPT_FRESH_CONNECT, true);
+            curl_setopt($ch, CURLOPT_DNS_CACHE_TIMEOUT, 0);
+            if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_WHATEVER')) {
+                curl_setopt($ch, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_WHATEVER);
+            }
             curl_exec($ch);
             $curlErrno = curl_errno($ch);
             $curlError = curl_error($ch);

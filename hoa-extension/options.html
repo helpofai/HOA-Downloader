@@ -3,62 +3,174 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>HOA Downloader Extension — Settings</title>
-    <link rel="stylesheet" href="popup.css">
+    <title>HOA Downloader Extension — Control Center</title>
+    <link rel="stylesheet" href="options.css">
 </head>
-<body class="options-page">
-    <div class="options-card">
-        <div class="brand" style="margin-bottom:18px;">
-            <span class="logo">↓</span>
+<body class="opt-body">
+    <div class="opt-wrap">
+        <header class="opt-hero">
+            <div class="opt-brand">
+                <div class="opt-logo">↓</div>
+                <div>
+                    <h1 class="opt-title">HOA Downloader — Extension Control Center</h1>
+                    <p class="opt-sub">Connect your live or local HOA server, tune format defaults, check updates &amp; manage privacy.</p>
+                </div>
+            </div>
+            <div class="opt-pills">
+                <span class="pill" id="heroVerPill"><span class="dot"></span><span id="heroVerText">v2.0.7</span></span>
+                <span class="pill warn" id="heroServerPill"><span class="dot"></span><span id="heroServerText">Server Untested</span></span>
+            </div>
+        </header>
+
+        <div id="optNotice" class="opt-notice hidden"></div>
+
+        <div class="opt-grid">
             <div>
-                <div class="brand-name" style="font-size:17px;">HOA Downloader Extension — Settings</div>
-                <div class="brand-sub">Connect to your HOA Downloader server &amp; customize browser-first extraction</div>
+                <form id="optForm">
+                    <div class="card">
+                        <h2>1. Server Connection</h2>
+                        <p class="card-desc">Choose where <strong>Resolve via HOA Server</strong>, <strong>MP3/Format handoffs</strong>, and optional cookie submissions go.</p>
+
+                        <div class="presets">
+                            <button type="button" class="preset-btn" data-preset="https://downloader.helpofai.com">Live: downloader.helpofai.com</button>
+                            <button type="button" class="preset-btn" data-preset="http://127.0.0.1:8000">Localhost: 127.0.0.1:8000</button>
+                        </div>
+
+                        <div class="field">
+                            <label for="serverUrl">HOA Downloader Server URL</label>
+                            <input type="url" id="serverUrl" placeholder="https://downloader.helpofai.com" required>
+                            <span class="field-hint">Tip: Use <code>http://127.0.0.1:8000</code> to use your local Windows PC&rsquo;s <code>yt-dlp</code> engine.</span>
+                        </div>
+
+                        <div class="field">
+                            <label for="apiKey">API Key (Optional &mdash; <code>hoa_live_...</code>)</label>
+                            <div class="input-row">
+                                <input type="password" id="apiKey" placeholder="Leave blank if your server allows open requests">
+                                <button type="button" class="btn sec sm" id="toggleKeyBtn">Show</button>
+                            </div>
+                            <span class="field-hint">Stored only in browser sync storage and sent as <code>X-API-Key</code> strictly to the Server URL above.</span>
+                        </div>
+
+                        <div class="btn-row">
+                            <button type="submit" class="btn">Save Settings</button>
+                            <button type="button" id="testServerBtn" class="btn sec">Test Server Connection</button>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <h2>2. Extraction &amp; Download Preferences</h2>
+                        <p class="card-desc">Control how the floating drawer behaves on YouTube, TeraBox, xHamster, Facebook, Instagram, TikTok &amp; X.</p>
+
+                        <div class="field">
+                            <label for="preferredFormat">Default Video Format Filter</label>
+                            <select id="preferredFormat">
+                                <option value="ALL">All Formats (Grouped by MP4 / WEBM / HLS)</option>
+                                <option value="mp4">MP4 Only (Best compatibility)</option>
+                                <option value="webm">WEBM Only</option>
+                                <option value="hls">HLS / M3U8 Only (Auto-merged to .TS/.MP4)</option>
+                            </select>
+                            <span class="field-hint">Automatically pre-selects this category pill whenever you open the Video tab.</span>
+                        </div>
+
+                        <label class="toggle-row">
+                            <div>
+                                <div class="toggle-title">Show floating &ldquo;HOA Download&rdquo; button</div>
+                                <div class="toggle-sub">Draggable pill inside an isolated Shadow DOM on supported sites and pages with detected streams.</div>
+                            </div>
+                            <input type="checkbox" id="showFloatingButton">
+                        </label>
+
+                        <label class="toggle-row">
+                            <div>
+                                <div class="toggle-title">Enable live network stream sniffer</div>
+                                <div class="toggle-sub">Detects HLS <code>.m3u8</code>, DASH <code>.mpd</code>, <code>.mp4</code>, <code>.webm</code>, <code>.m4a</code>, and <code>.opus</code> with strict deduplication.</div>
+                            </div>
+                            <input type="checkbox" id="enableNetworkSniffer">
+                        </label>
+
+                        <label class="toggle-row">
+                            <div>
+                                <div class="toggle-title">Auto-open HOA Web Browser WASM converter</div>
+                                <div class="toggle-sub">When your server has no server-side <code>ffmpeg</code>, clicking MP3/MKV/AVI opens your website&rsquo;s WASM converter automatically.</div>
+                            </div>
+                            <input type="checkbox" id="autoOpenWasm">
+                        </label>
+
+                        <label class="toggle-row">
+                            <div>
+                                <div class="toggle-title">Always forward active tab cookies on Server Resolve</div>
+                                <div class="toggle-sub">Off by default for privacy. When enabled, sends only the active site&rsquo;s cookies to your Server URL above.</div>
+                            </div>
+                            <input type="checkbox" id="forwardCookieOnServerResolve">
+                        </label>
+
+                        <div class="btn-row">
+                            <button type="submit" class="btn">Save Preferences</button>
+                        </div>
+                    </div>
+                </form>
             </div>
-        </div>
 
-        <div id="optNotice" class="notice hidden" style="margin:0 0 14px;"></div>
-
-        <form id="optForm">
-            <div class="field">
-                <label for="serverUrl">HOA Downloader Server URL</label>
-                <input type="url" id="serverUrl" placeholder="https://downloader.helpofai.com" required>
-                <span class="muted">Used only for Server Fallback Resolve, Open in Web UI, and optional Cookie submissions.</span>
-            </div>
-
-            <div class="field">
-                <label for="apiKey">API Key (Optional &mdash; <code>hoa_live_...</code>)</label>
-                <input type="password" id="apiKey" placeholder="Leave blank if your server allows open requests">
-                <span class="muted">Stored locally in your browser sync storage. Sent as <code>X-API-Key</code> only to your Server URL above.</span>
-            </div>
-
-            <label class="chk-row">
-                <input type="checkbox" id="showFloatingButton">
-                <span><strong>Show floating &ldquo;HOA Download&rdquo; button on video pages</strong><br><span class="muted">Draggable pill injected inside an isolated Shadow DOM on supported platforms &amp; pages with detected media.</span></span>
-            </label>
-
-            <label class="chk-row">
-                <input type="checkbox" id="enableNetworkSniffer">
-                <span><strong>Enable live network stream sniffer</strong><br><span class="muted">Automatically detects HLS <code>.m3u8</code>, DASH <code>.mpd</code>, <code>.mp4</code>, <code>.webm</code>, <code>.m4a</code>, and <code>.opus</code> streams as videos play.</span></span>
-            </label>
-
-            <label class="chk-row">
-                <input type="checkbox" id="forwardCookieOnServerResolve">
-                <span><strong>Always forward active tab cookies on &ldquo;Resolve via HOA Server&rdquo;</strong><br><span class="muted">Off by default for privacy. When enabled, sends only the current site&rsquo;s cookies to your HOA Server URL above.</span></span>
-            </label>
-
-            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
-                <button type="submit" class="btn">Save Settings</button>
-                <button type="button" id="testServerBtn" class="btn secondary">Test Server Connection</button>
-                <button type="button" id="checkUpdateBtn" class="btn secondary">Check for Updates</button>
-            </div>
-        </form>
-
-        <div style="margin-top:18px; padding-top:14px; border-top:1px solid rgba(148,163,184,0.18); display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
             <div>
-                <div style="font-size:12.5px; font-weight:700; color:#f8fafc;">Extension Version: <span id="installedVer">v2.0.0</span></div>
-                <div class="muted" id="updateStatusText">Auto-checks your website every 6 hours (no GitHub calls).</div>
+                <div class="card">
+                    <h2>3. Live Server Health</h2>
+                    <p class="card-desc">Click <strong>Test Server Connection</strong> to verify API reachability, latency, and cookie status.</p>
+                    <div class="kv-grid">
+                        <div class="kv">
+                            <div class="kv-k">Status</div>
+                            <div class="kv-v" id="healthStatus">Not checked</div>
+                        </div>
+                        <div class="kv">
+                            <div class="kv-k">Latency</div>
+                            <div class="kv-v" id="healthLatency">&mdash;</div>
+                        </div>
+                        <div class="kv">
+                            <div class="kv-k">TeraBox Cookies</div>
+                            <div class="kv-v" id="healthCookies">&mdash;</div>
+                        </div>
+                        <div class="kv">
+                            <div class="kv-k">Active Endpoint</div>
+                            <div class="kv-v" id="healthHost" style="font-size:11.5px;">&mdash;</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>4. Update Center</h2>
+                    <p class="card-desc">Checks your own HOA website directly every 6 hours &mdash; zero GitHub API calls.</p>
+                    <div class="kv-grid">
+                        <div class="kv">
+                            <div class="kv-k">Installed</div>
+                            <div class="kv-v" id="installedVer">v2.0.7</div>
+                        </div>
+                        <div class="kv">
+                            <div class="kv-k">Latest on Server</div>
+                            <div class="kv-v" id="latestVer">&mdash;</div>
+                        </div>
+                    </div>
+                    <p class="field-hint" id="updateStatusText" style="margin:11px 0 0;">Click Check for Updates to query your configured Server URL.</p>
+                    <div class="btn-row">
+                        <button type="button" id="checkUpdateBtn" class="btn sec sm">Check for Updates</button>
+                        <a id="downloadUpdateLink" href="#" target="_blank" rel="noopener" class="btn sm hidden">Download Update ZIP</a>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>5. Maintenance &amp; Privacy</h2>
+                    <p class="card-desc">Reset cached tab detections, saved popup drag positions, or restore factory defaults.</p>
+                    <div class="btn-row">
+                        <button type="button" id="clearCacheBtn" class="btn sec sm">Clear Cache &amp; Positions</button>
+                        <button type="button" id="resetDefaultsBtn" class="btn danger sm">Reset Defaults</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>6. Quick Guide</h2>
+                    <div class="guide-item"><strong>YouTube PO-Token 403:</strong> Set Server URL to <code>http://127.0.0.1:8000</code> (with local <code>yt-dlp</code> in <code>always</code> mode), then click <strong>Resolve via HOA Server</strong> and pick a <code>SERVER</code> row.</div>
+                    <div class="guide-item"><strong>TeraBox .M3U8:</strong> The extension fetches direct <code>MP4</code> links automatically when logged in, and merges HLS-only playlists into playable <code>.ts/.mp4</code> files.</div>
+                    <div class="guide-item"><strong>MP3 without Server FFmpeg:</strong> Leave <strong>Auto-open Browser WASM</strong> enabled, or install <code>bin\ffmpeg.exe</code> locally for instant server-side MP3 downloads.</div>
+                </div>
             </div>
-            <a id="downloadUpdateLink" href="#" target="_blank" rel="noopener" class="btn sm hidden">Download Update ZIP</a>
         </div>
     </div>
 

@@ -24,9 +24,11 @@ const DEFAULT_SETTINGS = {
     showFloatingButton: true,
     enableNetworkSniffer: true,
     forwardCookieOnServerResolve: false,
+    preferredFormat: 'ALL',
+    autoOpenWasm: true,
 };
 
-const MAX_SNIFFED_PER_TAB = 50;
+const MAX_SNIFFED_PER_TAB = 25;
 const MIN_DIRECT_BYTES = 60 * 1024; // Ignore tiny tracking pixels & audio pings
 const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // Check website every 6 hours
 const UPDATE_STORAGE_KEY = 'hoa_update_state';
@@ -223,6 +225,23 @@ function stripRangeParams(url) {
         return url;
     } catch {
         return url;
+    }
+}
+
+function canonicalMediaKey(url) {
+    // Deduplicate YouTube googlevideo/videoplayback requests strictly by video id + itag
+    // so seeking/buffering never floods the extension badge from 40 -> 99+.
+    try {
+        const parsed = new URL(url);
+        if (parsed.hostname.includes('googlevideo.com') && parsed.pathname.includes('videoplayback')) {
+            const id = parsed.searchParams.get('id') || '';
+            const itag = parsed.searchParams.get('itag') || '';
+            const mime = parsed.searchParams.get('mime') || '';
+            if (itag) return `gv:${id}:${itag}:${mime}`;
+        }
+        return `${parsed.origin}${parsed.pathname}${parsed.search}`;
+    } catch {
+        return String(url || '').split('#')[0];
     }
 }
 
@@ -455,7 +474,7 @@ if (ext.webRequest && ext.webRequest.onHeadersReceived) {
             }
 
             const cleanUrl = stripRangeParams(details.url);
-            const dedupKey = cleanUrl.split('#')[0];
+            const dedupKey = canonicalMediaKey(cleanUrl);
 
             (async () => {
                 const list = await loadTabMedia(details.tabId);
@@ -759,6 +778,26 @@ ext.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 const updated = await saveSettings(msg.settings || {});
                 snifferEnabledCache = !!updated.enableNetworkSniffer;
                 return { ok: true, settings: updated };
+            }
+
+            case 'HOA_RESET_SETTINGS': {
+                const syncStore = ext.storage?.sync || ext.storage?.local;
+                await storageSet(syncStore, { ...DEFAULT_SETTINGS });
+                snifferEnabledCache = !!DEFAULT_SETTINGS.enableNetworkSniffer;
+                return { ok: true, settings: { ...DEFAULT_SETTINGS } };
+            }
+
+            case 'HOA_CLEAR_ALL_CACHE': {
+                memTabMedia.clear();
+                const sess = getSessionArea();
+                if (sess && typeof sess.clear === 'function') {
+                    try { await sess.clear(); } catch {}
+                }
+                const localStore = ext.storage?.local;
+                if (localStore && typeof localStore.remove === 'function') {
+                    try { await localStore.remove(['hoa_drawer_pos', 'hoa_fab_pos', UPDATE_STORAGE_KEY]); } catch {}
+                }
+                return { ok: true };
             }
 
             case 'HOA_GET_TAB_MEDIA': {

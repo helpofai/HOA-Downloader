@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "HOA Downloader — Hybrid Media Grabber",
   "short_name": "HOA Downloader",
-  "version": "2.0.6",
+  "version": "2.0.7",
   "description": "Browser-first video, audio & HLS downloader for YouTube, TeraBox, Facebook, xHamster, Instagram, TikTok & X with optional HOA Server sync.",
   "browser_specific_settings": {
     "gecko": {
@@ -63,6 +63,7 @@
         "<all_urls>"
       ],
       "js": [
+        "drawer-styles.js",
         "hls-grabber.js",
         "content.js"
       ],

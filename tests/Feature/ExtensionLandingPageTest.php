@@ -18,7 +18,7 @@ class ExtensionLandingPageTest extends TestCase
             ->assertOk()
             ->assertSee('One Extension.')
             ->assertSee('Zero Server Blocks.')
-            ->assertSee('2.0.6')
+            ->assertSee('2.0.7')
             ->assertSee('Download for Chrome / Edge / Brave / Opera')
             ->assertSee('Download for Firefox 121+')
             ->assertSee('Step-by-Step Installation Guide')
@@ -42,6 +42,7 @@ class ExtensionLandingPageTest extends TestCase
         $this->assertIsArray($chromeManifest);
         $this->assertSame('background.js', $chromeManifest['background']['service_worker'] ?? null);
         $this->assertNotFalse($zip->locateName('hoa-extension/content.js'));
+        $this->assertNotFalse($zip->locateName('hoa-extension/drawer-styles.js'));
         $this->assertNotFalse($zip->locateName('hoa-extension/hls-grabber.js'));
         $this->assertNotFalse($zip->locateName('hoa-extension/page-bridge.js'));
         $this->assertNotFalse($zip->locateName('hoa-extension/icons/icon128.png'));
@@ -65,7 +66,7 @@ class ExtensionLandingPageTest extends TestCase
         $this->getJson('/api/extension/version')
             ->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('version', '2.0.6')
+            ->assertJsonPath('version', '2.0.7')
             ->assertJsonPath('chromium_url', route('extension.download'))
             ->assertJsonPath('firefox_url', route('extension.download', ['browser' => 'firefox']))
             ->assertJsonPath('page_url', route('extension.index'))
