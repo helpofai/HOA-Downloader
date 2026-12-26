@@ -88,6 +88,7 @@ class YouTubeController extends Controller
             if (! empty($file['direct_url'])) {
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
                     'url' => (string) $file['direct_url'],
+                    'is_hls' => $this->isHlsMediaPayload($file),
                     'filename' => (string) ($file['filename'] ?? 'youtube-video.mp4'),
                     'mime_type' => (string) ($file['mime_type'] ?? 'video/mp4'),
                     'referer' => 'https://www.youtube.com/',
@@ -116,6 +117,7 @@ class YouTubeController extends Controller
             if (! empty($q['url'])) {
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
                     'url' => (string) $q['url'],
+                    'is_hls' => $this->isHlsMediaPayload($q),
                     'filename' => "{$safeBase}_{$q['quality']}.{$q['format']}",
                     'mime_type' => (string) ($q['mime_type'] ?? 'video/mp4'),
                     'referer' => 'https://www.youtube.com/',
@@ -300,6 +302,7 @@ class YouTubeController extends Controller
             streamProxy: $this->streamProxy,
             asAttachment: true,
             defaultReferer: 'https://www.youtube.com/',
+            ffmpeg: $this->ffmpeg,
         );
     }
 }

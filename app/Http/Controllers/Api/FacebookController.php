@@ -84,6 +84,7 @@ class FacebookController extends Controller
             if (! empty($file['direct_url'])) {
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
                     'url' => (string) $file['direct_url'],
+                    'is_hls' => $this->isHlsMediaPayload($file),
                     'filename' => (string) ($file['filename'] ?? 'facebook-video.mp4'),
                     'mime_type' => (string) ($file['mime_type'] ?? 'video/mp4'),
                     'referer' => $result['url'],
@@ -110,6 +111,7 @@ class FacebookController extends Controller
             if (! empty($q['url'])) {
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
                     'url' => (string) $q['url'],
+                    'is_hls' => $this->isHlsMediaPayload($q),
                     'filename' => "{$safeBase}_{$q['quality']}.{$q['format']}",
                     'mime_type' => (string) ($q['mime_type'] ?? 'video/mp4'),
                     'referer' => $result['url'],
@@ -280,6 +282,7 @@ class FacebookController extends Controller
             streamProxy: $this->streamProxy,
             asAttachment: true,
             defaultReferer: 'https://www.facebook.com/',
+            ffmpeg: $this->ffmpeg,
         );
     }
 }

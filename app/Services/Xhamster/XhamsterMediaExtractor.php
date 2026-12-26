@@ -548,7 +548,6 @@ class XhamsterMediaExtractor
         $options = [
             'verify' => $verify,
             'connect_timeout' => max(2, min(8, (int) config('terabox.connect_timeout', 5))),
-            'force_ip_resolve' => 'v4',
         ];
         $proxy = config('terabox.http_proxy');
         if (is_string($proxy) && trim($proxy) !== '') {
@@ -642,7 +641,9 @@ class XhamsterMediaExtractor
                 return strlen($chunk);
             },
         ];
-        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
+        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_WHATEVER')) {
+            $curlOpts[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_WHATEVER;
+        } elseif (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
             $curlOpts[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
         }
         if ($verifySsl && is_file($caPath)) {

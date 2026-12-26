@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers\Api\Concerns;
 
+use App\Exceptions\TeraboxException;
 use App\Models\MediaActivity;
+use App\Services\FfmpegService;
 use App\Services\StreamProxyService;
+use App\Services\Xhamster\XhamsterMediaExtractor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -11,6 +14,32 @@ use Symfony\Component\HttpFoundation\Response;
 
 trait HandlesSignedMediaTokens
 {
+    /**
+     * Detects whether a resolved media entry or signed token points to an HLS (.m3u8) playlist
+     * across ALL platforms (TeraBox, YouTube, xHamster, Facebook, Instagram, TikTok, X/Twitter).
+     *
+     * @param  array<string, mixed>  $entry
+     */
+    private function isHlsMediaPayload(array $entry): bool
+    {
+        if (! empty($entry['is_hls'])) {
+            return true;
+        }
+        $sourceType = strtolower((string) ($entry['source_type'] ?? ''));
+        if (in_array($sourceType, ['xhamster_hls', 'hls_playlist', 'terabox_hls'], true)) {
+            return true;
+        }
+        if (strtolower((string) ($entry['format'] ?? '')) === 'm3u8') {
+            return true;
+        }
+        if (str_contains(strtolower((string) ($entry['mime_type'] ?? '')), 'mpegurl')) {
+            return true;
+        }
+        $url = (string) ($entry['url'] ?? $entry['direct_url'] ?? '');
+
+        return $url !== '' && (bool) preg_match('/\.m3u8(?:$|\?|#)/i', $url);
+    }
+
     private function mintSignedMediaToken(string $cachePrefix, array $payload): string
     {
         $id = Str::random(24);
@@ -27,6 +56,7 @@ trait HandlesSignedMediaTokens
         StreamProxyService $streamProxy,
         bool $asAttachment,
         string $defaultReferer = 'https://www.google.com/',
+        ?FfmpegService $ffmpeg = null,
     ): Response {
         $token = $request->query('token');
         if (! is_string($token) || ! str_contains($token, '.')) {
@@ -57,6 +87,26 @@ trait HandlesSignedMediaTokens
                 'format' => $payload['format'] ?? 'mp4',
                 'size_formatted' => $payload['size_formatted'] ?? null,
             ]);
+        }
+
+        // Cross-platform guard: never pipe a raw ~15 KB .m3u8 playlist as a downloaded video file
+        if ($asAttachment && $this->isHlsMediaPayload($payload)) {
+            try {
+                return app(XhamsterMediaExtractor::class)->streamHlsVideoResponse(
+                    m3u8Url: (string) $payload['url'],
+                    referer: (string) ($payload['referer'] ?? $defaultReferer),
+                    filename: (string) ($payload['filename'] ?? 'video.mp4'),
+                    asAttachment: true,
+                    headOnly: $request->isMethod('HEAD'),
+                    ffmpeg: $ffmpeg ?? app(FfmpegService::class),
+                );
+            } catch (TeraboxException $e) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => $e->errorCode,
+                    'error' => $e->getMessage(),
+                ], $e->statusCode);
+            }
         }
 
         return $streamProxy->createStreamResponse(

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Exceptions\TeraboxException;
+use App\Http\Controllers\Api\Concerns\HandlesSignedMediaTokens;
 use App\Http\Controllers\Controller;
 use App\Models\MediaActivity;
 use App\Services\FfmpegService;
@@ -20,6 +21,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 class MediaController extends Controller
 {
+    use HandlesSignedMediaTokens;
+
     private const MEDIA_TOKEN_PREFIX = 'terabox:media:tok:';
 
     public function __construct(
@@ -134,6 +137,11 @@ class MediaController extends Controller
         $title = (string) ($result['metadata']['title'] ?? 'video');
         $safeBase = preg_replace('/[^A-Za-z0-9._-]+/', '_', $title) ?: 'media';
         $userId = $request->user()?->id;
+        // Preserve YouTube IP-lock relay & client UA parity across /api/media/resolve
+        $forceRelay = ($result['platform'] === 'youtube') && str_ends_with((string) ($result['strategy'] ?? ''), '_relay');
+        $streamUserAgent = ($result['platform'] === 'youtube' && str_contains((string) ($result['strategy'] ?? ''), 'innertube_ios'))
+            ? 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)'
+            : null;
 
         if ($result['platform'] === 'terabox') {
             $dir = (string) ($result['dir'] ?? '/');
@@ -160,13 +168,45 @@ class MediaController extends Controller
                 return $file;
             }, $result['files']);
         } else {
-            $result['files'] = array_map(function (array $file) use ($apiKey, $result, $userId): array {
+            $result['files'] = array_map(function (array $file) use ($apiKey, $result, $userId, $forceRelay, $streamUserAgent): array {
                 if (! empty($file['direct_url'])) {
+                    $isHlsFile = $this->isHlsMediaPayload($file);
+                    $isXhHls = ($result['platform'] === 'xhamster') && $isHlsFile;
+                    if ($isXhHls) {
+                        $xhId = Str::random(24);
+                        Cache::put('terabox:xh:tok:'.$xhId, [
+                            'url' => (string) $file['direct_url'],
+                            'is_hls' => true,
+                            'filename' => (string) ($file['filename'] ?? 'xhamster_video.mp4'),
+                            'mime_type' => 'application/vnd.apple.mpegurl',
+                            'referer' => $result['url'],
+                            'user_id' => $userId,
+                            'platform' => 'xhamster',
+                            'platform_label' => 'xHamster',
+                            'title' => (string) ($result['metadata']['title'] ?? $file['filename'] ?? 'xHamster Video'),
+                            'thumbnail' => $result['metadata']['thumbnail'] ?? null,
+                            'quality' => (string) ($file['quality'] ?? '720p'),
+                            'format' => 'm3u8',
+                            'size_formatted' => $file['size_formatted'] ?? null,
+                        ], 3600);
+                        $xhSig = hash_hmac('sha256', $xhId, (string) config('app.key'));
+                        $xhParams = http_build_query(array_filter(['token' => "{$xhId}.{$xhSig}", 'api_key' => $apiKey]));
+                        $file['hls_url'] = url('/api/xhamster/hls').'?'.$xhParams;
+                        $file['stream_url'] = $file['hls_url'];
+                        $file['download_url'] = url('/api/xhamster/download').'?'.$xhParams;
+                        unset($file['direct_url']);
+
+                        return $file;
+                    }
+
                     $token = $this->mintMediaToken([
                         'url' => (string) $file['direct_url'],
+                        'is_hls' => $isHlsFile,
                         'filename' => (string) ($file['filename'] ?? 'video.mp4'),
                         'mime_type' => (string) ($file['mime_type'] ?? 'video/mp4'),
                         'referer' => $result['url'],
+                        'user_agent' => $streamUserAgent,
+                        'force_relay' => $forceRelay,
                         'user_id' => $userId,
                         'platform' => $result['platform'],
                         'platform_label' => $result['platform_label'] ?? ucfirst((string) $result['platform']),
@@ -187,7 +227,7 @@ class MediaController extends Controller
             }, $result['files']);
         }
 
-        $result['video_qualities'] = array_map(function (array $q) use ($validated, $pwd, $apiKey, $safeBase, $result, $userId): array {
+        $result['video_qualities'] = array_map(function (array $q) use ($validated, $pwd, $apiKey, $safeBase, $result, $userId, $forceRelay, $streamUserAgent): array {
             if (($q['source_type'] ?? '') === 'terabox_direct') {
                 $params = http_build_query(array_filter([
                     'url' => $validated['url'],
@@ -219,7 +259,9 @@ class MediaController extends Controller
                 return $q;
             }
 
-            if (($q['source_type'] ?? '') === 'xhamster_hls' && ! empty($q['url'])) {
+            $isXhHlsQuality = in_array($q['source_type'] ?? '', ['xhamster_hls', 'hls_playlist'], true)
+                && ($result['platform'] === 'xhamster' || ($q['source_type'] ?? '') === 'xhamster_hls');
+            if (($isXhHlsQuality || ($result['platform'] === 'xhamster' && strtolower((string) ($q['format'] ?? '')) === 'm3u8')) && ! empty($q['url'])) {
                 $xhId = Str::random(24);
                 Cache::put('terabox:xh:tok:'.$xhId, [
                     'url' => (string) $q['url'],
@@ -249,9 +291,12 @@ class MediaController extends Controller
             if (! empty($q['url'])) {
                 $token = $this->mintMediaToken([
                     'url' => (string) $q['url'],
+                    'is_hls' => $this->isHlsMediaPayload($q),
                     'filename' => "{$safeBase}_{$q['quality']}.{$q['format']}",
                     'mime_type' => (string) ($q['mime_type'] ?? 'video/mp4'),
                     'referer' => $result['url'],
+                    'user_agent' => $streamUserAgent,
+                    'force_relay' => $forceRelay,
                     'user_id' => $userId,
                     'platform' => $result['platform'],
                     'platform_label' => $result['platform_label'] ?? ucfirst((string) $result['platform']),
@@ -534,50 +579,13 @@ class MediaController extends Controller
 
     private function proxyMedia(Request $request, bool $asAttachment): Response
     {
-        $token = $request->query('token');
-        if (! is_string($token) || ! str_contains($token, '.')) {
-            return response()->json(['success' => false, 'error' => 'Invalid media token.'], 403);
-        }
-
-        [$id, $sig] = explode('.', trim($token), 2);
-        $expected = hash_hmac('sha256', $id, (string) config('app.key'));
-        if (! hash_equals($expected, $sig)) {
-            return response()->json(['success' => false, 'error' => 'Invalid media token signature.'], 403);
-        }
-
-        $payload = Cache::get(self::MEDIA_TOKEN_PREFIX.$id);
-        if (! is_array($payload) || empty($payload['url'])) {
-            return response()->json(['success' => false, 'error' => 'Media token expired. Re-resolve the link.'], 403);
-        }
-
-        if (! $request->isMethod('HEAD') && ! empty($payload['referer'])) {
-            MediaActivity::recordSafe([
-                'user_id' => $request->user()?->id ?? ($payload['user_id'] ?? null),
-                'platform' => $payload['platform'] ?? 'terabox',
-                'platform_label' => $payload['platform_label'] ?? 'Media',
-                'action_type' => $asAttachment ? MediaActivity::ACTION_DOWNLOADED : MediaActivity::ACTION_PLAYED,
-                'title' => $payload['title'] ?? $payload['filename'] ?? 'Media',
-                'source_url' => (string) $payload['referer'],
-                'thumbnail' => $payload['thumbnail'] ?? null,
-                'quality' => $payload['quality'] ?? 'original',
-                'format' => $payload['format'] ?? 'mp4',
-                'size_formatted' => $payload['size_formatted'] ?? null,
-            ]);
-        }
-
-        return $this->streamProxy->createStreamResponse(
-            sourceUrl: (string) $payload['url'],
-            filename: (string) ($payload['filename'] ?? 'media.mp4'),
-            mimeType: (string) ($payload['mime_type'] ?? 'video/mp4'),
-            headers: [
-                'User-Agent' => (string) config('terabox.user_agent'),
-                'Referer' => (string) ($payload['referer'] ?? 'https://www.google.com/'),
-                'Accept' => '*/*',
-            ],
-            rangeHeader: $request->header('Range'),
+        return $this->proxySignedMediaToken(
+            request: $request,
+            cachePrefix: self::MEDIA_TOKEN_PREFIX,
+            streamProxy: $this->streamProxy,
             asAttachment: $asAttachment,
-            headOnly: $request->isMethod('HEAD'),
-            contentLength: isset($payload['size_bytes']) ? (int) $payload['size_bytes'] : null,
+            defaultReferer: 'https://www.google.com/',
+            ffmpeg: $this->ffmpeg,
         );
     }
 

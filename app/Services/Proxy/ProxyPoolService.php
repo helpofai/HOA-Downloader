@@ -213,7 +213,6 @@ class ProxyPoolService
                     ->withOptions([
                         'verify' => $verify,
                         'connect_timeout' => $connectTimeout,
-                        'force_ip_resolve' => 'v4',
                     ])
                     ->post($endpoint, $payload);
 
@@ -251,7 +250,6 @@ class ProxyPoolService
                 ->withOptions([
                     'verify' => $verify,
                     'connect_timeout' => $connectTimeout,
-                    'force_ip_resolve' => 'v4',
                     'proxy' => $endpoint,
                 ]);
 
@@ -312,7 +310,7 @@ class ProxyPoolService
         if ($type === 'relay') {
             try {
                 $resp = Http::timeout(10)
-                    ->withOptions(['verify' => $verify, 'connect_timeout' => 6, 'force_ip_resolve' => 'v4'])
+                    ->withOptions(['verify' => $verify, 'connect_timeout' => 6])
                     ->get((string) $entry['endpoint']);
                 $latency = (int) round((microtime(true) - $started) * 1000);
                 if ($resp->successful() && is_array($resp->json()) && ! empty($resp->json('ok'))) {

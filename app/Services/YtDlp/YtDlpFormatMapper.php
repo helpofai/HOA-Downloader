@@ -81,7 +81,7 @@ class YtDlpFormatMapper
         $durationFmt = $durationSec !== null ? $this->formatDuration($durationSec) : null;
         $publishedAt = $this->formatUploadDate($json['upload_date'] ?? null);
 
-        $mapped = $this->extractFormats($json, $durationSec, $durationFmt, $publishedAt, (bool) config('terabox.xhamster.prefer_hd', true));
+        $mapped = $this->extractFormats($json, $durationSec, $durationFmt, $publishedAt, (bool) config('terabox.xhamster.prefer_hd', true), 'xhamster_hls');
 
         $hlsMaster = null;
         foreach ($mapped['video_qualities'] as $vq) {
@@ -116,7 +116,7 @@ class YtDlpFormatMapper
      * @param  array<string, mixed>  $json
      * @return array{video_qualities: list<array<string, mixed>>, native_audio: list<array<string, mixed>>}
      */
-    private function extractFormats(array $json, ?int $durationSec, ?string $durationFmt, ?string $publishedAt, bool $preferHd): array
+    private function extractFormats(array $json, ?int $durationSec, ?string $durationFmt, ?string $publishedAt, bool $preferHd, string $hlsSourceType = 'hls_playlist'): array
     {
         $videoQualities = [];
         $nativeAudio = [];
@@ -204,7 +204,7 @@ class YtDlpFormatMapper
                 'duration_formatted' => $durationFmt,
                 'published_at' => $publishedAt,
                 'has_audio' => $hasAudio || $isHls,
-                'source_type' => $isHls ? 'hls_playlist' : 'direct_url',
+                'source_type' => $isHls ? $hlsSourceType : 'direct_url',
                 'url' => $streamUrl,
             ];
         }

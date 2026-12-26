@@ -365,7 +365,6 @@ class FacebookMediaExtractor
         $options = [
             'verify' => $verify,
             'connect_timeout' => max(2, min(15, (int) config('terabox.connect_timeout', 5))),
-            'force_ip_resolve' => 'v4',
         ];
         $proxy = config('terabox.http_proxy');
         if (is_string($proxy) && trim($proxy) !== '') {

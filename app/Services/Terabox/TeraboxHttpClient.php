@@ -114,7 +114,6 @@ class TeraboxHttpClient
             ->withOptions([
                 'verify' => $this->resolveSslVerifyOption(),
                 'connect_timeout' => max(8, min(15, (int) config('terabox.connect_timeout', 5) + 4)),
-                'force_ip_resolve' => 'v4',
             ])
             ->post($relayUrl, [
                 'method' => $method,
@@ -188,7 +187,6 @@ class TeraboxHttpClient
         $options = [
             'verify' => $this->resolveSslVerifyOption(),
             'connect_timeout' => max(2, min(15, (int) config('terabox.connect_timeout', 5))),
-            'force_ip_resolve' => 'v4',
         ];
         $proxy = config('terabox.http_proxy');
         if (is_string($proxy) && trim($proxy) !== '') {

@@ -9,6 +9,7 @@ use App\Services\YtDlp\YtDlpFormatMapper;
 use App\Services\YtDlp\YtDlpLogService;
 use App\Services\YtDlp\YtDlpService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -259,5 +260,141 @@ class YtDlpEngineTest extends TestCase
         $this->assertSame('ytdlp_engine', $xhOut['strategy']);
         $this->assertSame('Recovered XH', $xhOut['title']);
         $this->assertCount(1, $xhOut['video_qualities']);
+    }
+
+    public function test_xhamster_ytdlp_hls_routes_through_xhamster_download_not_raw_m3u8_proxy(): void
+    {
+        config()->set('terabox.require_guest_human_verify', false);
+
+        // 1. Mapper emits xhamster_hls for xHamster m3u8 streams
+        $mapper = new YtDlpFormatMapper;
+        $mapped = $mapper->mapXhamster([
+            'id' => 'xhOK1',
+            'title' => 'Sample XH',
+            'duration' => 1295,
+            'formats' => [
+                [
+                    'url' => 'https://video-h.xhmediacdn.com/master.m3u8',
+                    'ext' => 'mp4',
+                    'protocol' => 'm3u8_native',
+                    'vcodec' => 'avc1.640028',
+                    'acodec' => 'mp4a.40.2',
+                    'height' => 1080,
+                ],
+            ],
+        ], 'https://xhamster.com/videos/sample-xhOK1');
+        $this->assertSame('xhamster_hls', $mapped['video_qualities'][0]['source_type']);
+
+        // 2. /api/media/resolve routes even legacy hls_playlist items to /api/xhamster/download
+        $fakeYtDlp = $this->createMock(YtDlpService::class);
+        $fakeYtDlp->method('getMode')->willReturn('always');
+        $fakeYtDlp->method('isAvailableFor')->willReturn(true);
+        $fakeYtDlp->method('extract')->willReturn([
+            'content_type' => 'video',
+            'video_id' => 'xhOK1',
+            'canonical_url' => 'https://xhamster.com/videos/sample-xhOK1',
+            'strategy' => 'ytdlp_engine',
+            'title' => 'Sample XH',
+            'author' => 'Creator',
+            'description' => null,
+            'thumbnail' => null,
+            'duration_seconds' => 1295,
+            'duration_formatted' => '21:35',
+            'views' => 50,
+            'hls_master_url' => 'https://video-h.xhmediacdn.com/master.m3u8',
+            'video_qualities' => [[
+                'quality' => '1080p',
+                'label' => '1080p (HLS • yt-dlp)',
+                'height' => 1080,
+                'format' => 'm3u8',
+                'source_type' => 'hls_playlist',
+                'url' => 'https://video-h.xhmediacdn.com/master.m3u8',
+                'has_audio' => true,
+            ]],
+            'native_audio' => [],
+        ]);
+        $this->app->instance(YtDlpService::class, $fakeYtDlp);
+
+        $resp = $this->postJson('/api/media/resolve', [
+            'url' => 'https://xhamster.com/videos/sample-xhOK1',
+            'platform' => 'xhamster',
+        ])->assertOk()->assertJsonPath('success', true);
+
+        $q0 = $resp->json('data.video_qualities.0');
+        $this->assertStringContainsString('/api/xhamster/download?', (string) ($q0['download_url'] ?? ''));
+        $this->assertStringContainsString('/api/xhamster/hls?', (string) ($q0['hls_url'] ?? ''));
+        $this->assertStringNotContainsString('/api/media/download?', (string) ($q0['download_url'] ?? ''));
+
+        $f0 = $resp->json('data.files.0');
+        $this->assertStringContainsString('/api/xhamster/download?', (string) ($f0['download_url'] ?? ''));
+    }
+
+    public function test_non_xhamster_hls_download_merges_segments_and_sets_is_hls_token(): void
+    {
+        config()->set('terabox.require_guest_human_verify', false);
+
+        Http::fake([
+            'cdn.example.org/playlist.m3u8' => Http::response("#EXTM3U\n#EXTINF:5.0,\nhttps://cdn.example.org/seg0.ts\n#EXT-X-ENDLIST\n", 200, ['Content-Type' => 'application/vnd.apple.mpegurl']),
+            'cdn.example.org/seg0.ts' => Http::response('FAKE_TS_BYTES', 200, ['Content-Type' => 'video/mp2t']),
+        ]);
+
+        $fakeYtDlp = $this->createMock(YtDlpService::class);
+        $fakeYtDlp->method('getMode')->willReturn('always');
+        $fakeYtDlp->method('isAvailableFor')->willReturn(true);
+        $fakeYtDlp->method('extract')->willReturn([
+            'content_type' => 'video',
+            'video_id' => 'ytHls123456',
+            'canonical_url' => 'https://www.youtube.com/watch?v=ytHls123456',
+            'embed_url' => 'https://www.youtube.com/embed/ytHls123456',
+            'strategy' => 'ytdlp_engine',
+            'title' => 'YT HLS Sample',
+            'author' => 'Channel',
+            'description' => null,
+            'thumbnail' => null,
+            'duration_seconds' => 60,
+            'duration_formatted' => '1:00',
+            'views' => '100',
+            'published_at' => '2026-12-26',
+            'video_qualities' => [[
+                'quality' => '720p',
+                'label' => '720p (HLS • yt-dlp)',
+                'height' => 720,
+                'format' => 'm3u8',
+                'mime_type' => 'application/vnd.apple.mpegurl',
+                'source_type' => 'hls_playlist',
+                'url' => 'https://cdn.example.org/playlist.m3u8',
+                'has_audio' => true,
+            ]],
+            'native_audio' => [],
+            'note' => null,
+        ]);
+        $this->app->instance(YtDlpService::class, $fakeYtDlp);
+
+        $resolve = $this->postJson('/api/youtube/resolve', [
+            'url' => 'https://www.youtube.com/watch?v=ytHls123456',
+        ])->assertOk()->assertJsonPath('success', true);
+
+        $dlUrl = (string) $resolve->json('data.video_qualities.0.download_url');
+        $this->assertStringContainsString('/api/youtube/download?', $dlUrl);
+        parse_str((string) parse_url($dlUrl, PHP_URL_QUERY), $qs);
+        $tokId = explode('.', (string) ($qs['token'] ?? ''))[0];
+        $cachedPayload = Cache::get('terabox:yt:tok:'.$tokId);
+        $this->assertTrue((bool) ($cachedPayload['is_hls'] ?? false));
+
+        // Verify HEAD download routes through HLS merger (video/mp2t) instead of raw application/vnd.apple.mpegurl
+        $headResp = $this->head($dlUrl)->assertOk();
+        $this->assertStringContainsString('video/mp2t', (string) $headResp->headers->get('content-type'));
+        $this->assertSame('1', (string) $headResp->headers->get('X-HLS-Segment-Count'));
+
+        // Also verify /api/media/resolve flags is_hls for non-xHamster HLS streams
+        $mediaResolve = $this->postJson('/api/media/resolve', [
+            'url' => 'https://www.youtube.com/watch?v=ytHls123456',
+            'platform' => 'youtube',
+        ])->assertOk()->assertJsonPath('success', true);
+        $mDlUrl = (string) $mediaResolve->json('data.video_qualities.0.download_url');
+        parse_str((string) parse_url($mDlUrl, PHP_URL_QUERY), $mqs);
+        $mTokId = explode('.', (string) ($mqs['token'] ?? ''))[0];
+        $mPayload = Cache::get('terabox:media:tok:'.$mTokId);
+        $this->assertTrue((bool) ($mPayload['is_hls'] ?? false));
     }
 }

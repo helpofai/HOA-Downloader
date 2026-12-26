@@ -14,6 +14,7 @@ These rules apply to **every AI agent and developer** working on **HOA Downloade
 6. **Zero DB migrations unless truly required:** Runtime settings, pools, and toggles live in the `terabox_settings` table via `SettingsService`.
 7. **Always write beginner-friendly Admin docs:** Any new setting, cookie field, proxy/relay feature, or platform tab in `/admin` should include clear step-by-step instructions, safe fake examples, and troubleshooting notes.
 8. **Production-grade, modern logic only (no prototypes):** Always fix the real root cause of bugs instead of masking errors. Build complete, end-to-end features with modern PHP 8.2+/Laravel/JS patterns, proper validation, error handling, edge-case protection, diagnostics, UI polish, and tests — never leave half-finished placeholders, TODO stubs, or fragile hacks.
+9. **Multi-platform parity (never fix just one platform!):** HOA Downloader is a **multi-platform** engine (TeraBox, YouTube, xHamster, Facebook, Instagram, TikTok, X/Twitter). Whenever you find a bug in one platform's resolution, HLS handling, token minting, streaming, proxy routing, IP resolution, or error handling, **always audit and fix the same bug across ALL platforms and shared controllers** (`MediaController`, `HandlesSignedMediaTokens`, `YouTubeController`, `FacebookController`, `XhamsterController`, `TeraboxController`, `YtDlpFormatMapper`, `StreamProxyService`, `ProxyPoolService`).
 
 ---
 
@@ -75,6 +76,10 @@ When adding a new platform (e.g., `ExamplePlatform`):
 - **Control plane vs. Data plane:** Route only lightweight resolve/metadata requests (~50 KB/video) through `ProxyPoolService` so Tier 2 residential bandwidth stays cheap.
 - **YouTube IP-lock rule:** `googlevideo.com` URLs carry `&ip=<RESOLVE_IP>` and return `HTTP 403` if resolved via one IP and downloaded via another. Prefer direct InnerTube when Proxy Pool is off; when resolved via `*_relay`, forward `force_relay => true` and matching `user_agent` inside the signed token.
 - **Geo/legal blocks:** Treat HTTP `451` (e.g., UK Online Safety Act) as a failover/cooldown trigger in `ProxyPoolService`, and do not overwrite primary `403`/`410`/`429`/`451` statuses with dead-mirror `503`/`530`.
+- **Multi-platform HLS & download invariants:**
+  - **Never serve raw `.m3u8` text playlists as video downloads:** Always detect HLS entries via the shared helper `HandlesSignedMediaTokens::isHlsMediaPayload()` (covering `is_hls`, `source_type` in `['xhamster_hls', 'hls_playlist', 'terabox_hls']`, `format === 'm3u8'`, `mpegurl` MIME, or `.m3u8` URLs) across `/api/media/resolve`, `/api/youtube/*`, `/api/facebook/*`, and `/api/xhamster/*` so downloads always stream/merge full segments instead of saving a ~15 KB playlist file.
+  - **Never hardcode IPv4-only (`force_ip_resolve => 'v4'` / `CURL_IPRESOLVE_V4`):** Modern CDNs (e.g., `googlevideo.com`, `xhmediacdn.com`) expose IPv6-only edges that fail with `cURL error 6: Could not resolve host` when IPv4 is forced. Always leave HTTP clients dual-stack or use `CURL_IPRESOLVE_WHATEVER`.
+  - **Shared controller token parity:** Every token minted in `MediaController` and dedicated platform controllers (`YouTubeController`, `FacebookController`, `XhamsterController`) must preserve `is_hls`, `user_agent`, and `force_relay` consistently (and reuse `HandlesSignedMediaTokens` instead of copy-pasting token proxy logic).
 - **Large / 5h+ media:**
   - Server FFmpeg streams `mp3`, `opus`, `wav`, and `mkv` live via stdout (`pipe:1`) with `-reconnect 1 -reconnect_streamed 1` and `@set_time_limit(0)` — avoid buffering multi-GB files to `/tmp`.
   - Prefer native audio-only streams (`m4a`/`opus`) for MP3 conversions.
