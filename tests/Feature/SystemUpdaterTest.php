@@ -274,6 +274,31 @@ XML;
             ->assertSee('Last Installed Commit')
             ->assertSee('Latest Remote Commit')
             ->assertSee('Commit Status');
+
+        // Fast-forward reflog text should not leak as a bogus commit message
+        file_put_contents(
+            $gitDir.DIRECTORY_SEPARATOR.'logs'.DIRECTORY_SEPARATOR.'HEAD',
+            "0000000000000000000000000000000000000000 {$localSha} Rajib Adhikary <contact@helpofai.com> 1798347005 +0530\tpull: Fast-forward\n"
+        );
+        $ffCommit = $svc->currentCommit();
+        $this->assertNotNull($ffCommit);
+        $this->assertSame('', $ffCommit['message']);
+
+        // Newer updater_state commit supersedes stale .git/HEAD
+        $svc->saveSettings([
+            'installed_commit' => [
+                'sha' => '69bd173',
+                'full_sha' => '69bd173000000000000000000000000000000000',
+                'message' => 'Polish Admin, Portal & Welcome UI',
+                'date' => '2026-12-27T05:24:00Z',
+                'author' => 'helpofai',
+                'applied_at' => '2026-12-27T05:28:00Z',
+            ],
+        ]);
+        $stateCommit = $svc->currentCommit();
+        $this->assertNotNull($stateCommit);
+        $this->assertSame('69bd173', $stateCommit['sha']);
+        $this->assertSame('updater_state', $stateCommit['source']);
     }
 
     private function authenticateAdmin(): void

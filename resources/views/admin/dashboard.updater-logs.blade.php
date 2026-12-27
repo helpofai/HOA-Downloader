@@ -127,6 +127,9 @@
                                         @if (!empty($__cc['author']))
                                             <div class="sub" style="margin-top:2px;font-size:0.74rem;">by {{ $__cc['author'] }}</div>
                                         @endif
+                                        @if (($__cc['source'] ?? '') === 'git_head' && $__hasNew)
+                                            <div class="sub" style="margin-top:5px;font-size:0.72rem;color:#fcd34d;">Tip: ZIP upgrades skip <code>.git/</code>. Click <strong>Safe Upgrade Now</strong> once to sync this commit badge.</div>
+                                        @endif
                                     @else
                                         <div class="sub">Commit info unavailable on this host until first GitHub update.</div>
                                     @endif

@@ -133,14 +133,83 @@ class UpdaterCommitResolver
         }
 
         $logEntry = $this->readReflogEntry($gitDir.DIRECTORY_SEPARATOR.'logs'.DIRECTORY_SEPARATOR.'HEAD', $fullSha);
+        $objEntry = $this->readLooseCommitObject($gitDir, $fullSha);
+
+        $message = $objEntry['message'] ?? ($logEntry['message'] ?? '');
+        if (strcasecmp(trim($message), 'Fast-forward') === 0) {
+            $message = '';
+        }
 
         return [
             'sha' => substr($fullSha, 0, 7),
             'full_sha' => $fullSha,
-            'message' => $logEntry['message'] ?? '',
-            'date' => $logEntry['date'] ?? $dateFallback,
-            'author' => $logEntry['author'] ?? '',
+            'message' => $message,
+            'date' => $objEntry['date'] ?? ($logEntry['date'] ?? $dateFallback),
+            'author' => $objEntry['author'] ?? ($logEntry['author'] ?? ''),
             'source' => 'git_head',
+        ];
+    }
+
+    /**
+     * Read commit message, author, and date straight from a loose `.git/objects/` commit file.
+     *
+     * Avoids misleading reflog entries like `pull: Fast-forward` while staying 100% pure PHP.
+     *
+     * @return array{message: string, date: string, author: string}|null
+     */
+    private function readLooseCommitObject(string $gitDir, string $fullSha): ?array
+    {
+        if (! function_exists('zlib_decode') || strlen($fullSha) !== 40) {
+            return null;
+        }
+
+        $objPath = $gitDir.DIRECTORY_SEPARATOR.'objects'
+            .DIRECTORY_SEPARATOR.substr($fullSha, 0, 2)
+            .DIRECTORY_SEPARATOR.substr($fullSha, 2);
+        if (! is_file($objPath) || ! is_readable($objPath)) {
+            return null;
+        }
+
+        $compressed = @file_get_contents($objPath);
+        if (! is_string($compressed) || $compressed === '') {
+            return null;
+        }
+
+        $raw = @zlib_decode($compressed);
+        if (! is_string($raw) || ! str_starts_with($raw, 'commit ')) {
+            return null;
+        }
+
+        $nulPos = strpos($raw, "\0");
+        if ($nulPos === false) {
+            return null;
+        }
+
+        $body = substr($raw, $nulPos + 1);
+        $parts = explode("\n\n", $body, 2);
+        $headerLines = explode("\n", $parts[0]);
+        $message = strtok(trim($parts[1] ?? ''), "\r\n") ?: '';
+
+        $author = '';
+        $dateIso = '';
+        foreach ($headerLines as $line) {
+            if (str_starts_with($line, 'committer ') && preg_match('/^committer\s+(.+?)\s+<[^>]*>\s+(\d+)\s+[+-]\d{4}$/', $line, $m)) {
+                $ts = (int) $m[2];
+                if ($ts > 0) {
+                    $dateIso = gmdate('c', $ts);
+                }
+            } elseif (str_starts_with($line, 'author ') && preg_match('/^author\s+(.+?)\s+<[^>]*>\s+(\d+)\s+[+-]\d{4}$/', $line, $m)) {
+                $author = trim($m[1]);
+                if ($dateIso === '' && (int) $m[2] > 0) {
+                    $dateIso = gmdate('c', (int) $m[2]);
+                }
+            }
+        }
+
+        return [
+            'message' => $message,
+            'date' => $dateIso,
+            'author' => $author,
         ];
     }
 
@@ -200,11 +269,15 @@ class UpdaterCommitResolver
             }
 
             $message = preg_replace('/^(?:commit(?:\s+\([^)]*\))?|pull[^:]*|merge[^:]*|reset:\s*moving to|checkout:\s*moving from):\s*/i', '', $rawMsg) ?? $rawMsg;
+            $message = trim($message);
+            if (strcasecmp($message, 'Fast-forward') === 0) {
+                $message = '';
+            }
             $ts = (int) $m[3];
             $dateIso = $ts > 0 ? gmdate('c', $ts) : '';
 
             return [
-                'message' => trim($message),
+                'message' => $message,
                 'date' => $dateIso,
                 'author' => trim($m[2]),
             ];

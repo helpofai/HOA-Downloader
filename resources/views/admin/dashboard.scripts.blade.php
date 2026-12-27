@@ -284,7 +284,8 @@
         const curHtml = current?.sha
             ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;"><code style="font-weight:700;color:#93c5fd;">${termEscape(current.sha)}</code>${current.date ? `<span class="sub">${termEscape(fmtCommitDate(current.date))}</span>` : ''}</div>` +
               (current.message ? `<div class="sub" style="margin-top:4px;color:var(--text);font-size:0.8rem;">${termEscape(current.message)}</div>` : '') +
-              (current.author ? `<div class="sub" style="margin-top:2px;font-size:0.74rem;">by ${termEscape(current.author)}</div>` : '')
+              (current.author ? `<div class="sub" style="margin-top:2px;font-size:0.74rem;">by ${termEscape(current.author)}</div>` : '') +
+              (current.source === 'git_head' && hasNew ? '<div class="sub" style="margin-top:5px;font-size:0.72rem;color:#fcd34d;">Tip: ZIP upgrades skip <code>.git/</code>. Click <strong>Safe Upgrade Now</strong> once to sync this commit badge.</div>' : '')
             : '<div class="sub">Commit info unavailable on this host until first GitHub update.</div>';
         const remHtml = latest?.sha
             ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;"><code style="font-weight:700;color:${hasNew ? '#fcd34d' : '#6ee7b7'};">${termEscape(latest.sha)}</code>${latest.date ? `<span class="sub">${termEscape(fmtCommitDate(latest.date))}</span>` : ''}</div>` +
@@ -376,16 +377,57 @@
         return fd;
     }
 
+    // Clean temporary hard-refresh cache-buster param (`?_upd=...`) from address bar after reload
+    try {
+        const cleanUrl = new URL(window.location.href);
+        if (cleanUrl.searchParams.has('_upd')) {
+            cleanUrl.searchParams.delete('_upd');
+            history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + (cleanUrl.hash || '#updater'));
+        }
+    } catch {}
+
+    let hardRefreshTimer = null;
+    function scheduleHardRefresh(seconds = 3) {
+        if (hardRefreshTimer) {
+            clearInterval(hardRefreshTimer);
+            hardRefreshTimer = null;
+        }
+        let left = Math.max(1, Number(seconds) || 3);
+        const announce = () => {
+            setTermProgress(100, `hoa-updater@shared-host ~ reloading in ${left}s`);
+            appendTermLine('ok', `Update applied successfully. Hard refreshing in ${left}s...`);
+        };
+        announce();
+        hardRefreshTimer = setInterval(() => {
+            left -= 1;
+            if (left <= 0) {
+                clearInterval(hardRefreshTimer);
+                hardRefreshTimer = null;
+                try {
+                    const target = new URL(window.location.href);
+                    target.searchParams.set('_upd', String(Date.now()));
+                    target.hash = '#updater';
+                    window.location.replace(target.toString());
+                } catch {
+                    window.location.reload();
+                }
+                return;
+            }
+            announce();
+        }, 1000);
+    }
+
     function bindVaultActions() {
         document.querySelectorAll('[data-upd-rollback]').forEach((btn) => {
-            btn.onclick = () => {
+            btn.onclick = async () => {
                 const id = btn.dataset.updRollback;
                 const hasDb = btn.dataset.hasDb === '1';
                 if (!confirm(`Safely downgrade/rollback to ${id}? A safety copy of your current state will be saved first.`)) return;
                 const restoreDb = hasDb && confirm('Also restore the DATABASE from this snapshot? (Cancel = restore code files only)');
                 const fd = new FormData();
                 if (restoreDb) fd.append('restore_db', '1');
-                runUpdaterStream(`rollback ${id}${restoreDb ? ' --with-db' : ''}`, `${updRoutes.rollbackBase}/${encodeURIComponent(id)}`, { body: fd });
+                const result = await runUpdaterStream(`rollback ${id}${restoreDb ? ' --with-db' : ''}`, `${updRoutes.rollbackBase}/${encodeURIComponent(id)}`, { body: fd });
+                if (result?.ok) scheduleHardRefresh(3);
             };
         });
         document.querySelectorAll('[data-upd-delete]').forEach((btn) => {
@@ -464,12 +506,13 @@
         }
     });
 
-    document.getElementById('updApplyGithubBtn')?.addEventListener('click', () => {
+    document.getElementById('updApplyGithubBtn')?.addEventListener('click', async () => {
         if (!confirm('Start Safe Upgrade from GitHub? A safety backup will be created automatically first.')) return;
-        runUpdaterStream('upgrade --source=github --safe', updRoutes.applyGithub, { body: readGithubOptsForm() });
+        const result = await runUpdaterStream('upgrade --source=github --safe', updRoutes.applyGithub, { body: readGithubOptsForm() });
+        if (result?.ok) scheduleHardRefresh(3);
     });
 
-    document.getElementById('updApplyUploadBtn')?.addEventListener('click', () => {
+    document.getElementById('updApplyUploadBtn')?.addEventListener('click', async () => {
         const input = document.getElementById('updZipFile');
         const file = input?.files?.[0];
         if (!file) {
@@ -478,10 +521,11 @@
         }
         const fd = readGithubOptsForm();
         fd.append('package', file);
-        runUpdaterStream(`upgrade --source=upload ${file.name}`, updRoutes.applyUpload, { body: fd });
+        const result = await runUpdaterStream(`upgrade --source=upload ${file.name}`, updRoutes.applyUpload, { body: fd });
+        if (result?.ok) scheduleHardRefresh(3);
     });
 
-    document.getElementById('updApplyUrlBtn')?.addEventListener('click', () => {
+    document.getElementById('updApplyUrlBtn')?.addEventListener('click', async () => {
         const url = document.getElementById('updPackageUrl')?.value?.trim();
         if (!url) {
             appendTermLine('warn', 'Please enter an HTTPS .zip update URL.');
@@ -489,7 +533,8 @@
         }
         const fd = readGithubOptsForm();
         fd.append('package_url', url);
-        runUpdaterStream(`upgrade --source=url`, updRoutes.applyUrl, { body: fd });
+        const result = await runUpdaterStream(`upgrade --source=url`, updRoutes.applyUrl, { body: fd });
+        if (result?.ok) scheduleHardRefresh(3);
     });
 
     document.getElementById('updRunMigBtn')?.addEventListener('click', () => {

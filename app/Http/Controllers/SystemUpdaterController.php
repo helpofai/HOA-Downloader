@@ -156,10 +156,20 @@ class SystemUpdaterController extends Controller
             try {
                 $result = $this->updater->applyZipUpdate($zipPath, $options, $emit);
                 if (! empty($check['latest_commit']) && is_array($check['latest_commit'])) {
+                    $installedCommit = array_merge($check['latest_commit'], [
+                        'source' => 'updater_state',
+                        'applied_at' => now()->toIso8601String(),
+                    ]);
+                    $updatedCheck = array_merge($check, [
+                        'current_version' => (string) $result['version'],
+                        'current_commit' => $installedCommit,
+                        'has_new_commit' => false,
+                        'has_new_release' => false,
+                        'update_available' => false,
+                    ]);
                     $this->updater->saveSettings([
-                        'installed_commit' => array_merge($check['latest_commit'], [
-                            'applied_at' => now()->toIso8601String(),
-                        ]),
+                        'installed_commit' => $installedCommit,
+                        'last_check_result' => $updatedCheck,
                     ]);
                 }
                 AuthAuditLog::record('updater_upgraded_github', $actorId, $actorId, $request, [
