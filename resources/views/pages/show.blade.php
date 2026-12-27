@@ -5,7 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $page['title'] }} — {{ $siteConfig['site_name'] ?? config('app.name', 'HOA Downloader') }}</title>
     <meta name="description" content="{{ $page['meta_description'] ?: $page['title'] }}">
-    {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'))->render() !!}
+    {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'), [
+        'schemaContext' => [
+            'page_url' => url()->current(),
+            'page_title' => $page['title'].' — '.($siteConfig['site_name'] ?? config('app.name', 'HOA Downloader')),
+            'page_description' => $page['meta_description'] ?: $page['title'],
+            'date_modified' => $page['updated_at'] ?? null,
+            'breadcrumbs' => [
+                ['name' => 'Home', 'url' => route('home')],
+                ['name' => $page['title'], 'url' => url()->current()],
+            ],
+        ],
+    ])->render() !!}
     <style>
 {!! view()->file(resource_path('views/pages/styles.blade.php'), $__data)->render() !!}
     </style>

@@ -28,6 +28,8 @@
         activeAt: 0,
         activeLabel: 'Idle',
         lastProbeBps: 0,
+        tickTimer: null,
+        livePingTimer: null,
         samples: [],
         testing: false,
         reachable: navigator.onLine,
@@ -179,20 +181,11 @@
             return { bps: 0, mode: 'offline', label: navigator.onLine ? 'No Internet' : 'Offline' };
         }
         const now = Date.now();
-        if (state.activeBps > 0 && now - state.activeAt <= ACTIVE_TTL_MS) {
+        // Real-time status-bar behavior: show live active transfer speed, otherwise 0 B/s
+        if (state.activeBps > 0 && now - state.activeAt <= 1800) {
             return { bps: state.activeBps, mode: 'active', label: state.activeLabel || 'Live DL' };
         }
-        if (state.lastProbeBps > 0) {
-            return { bps: state.lastProbeBps, mode: 'probe', label: 'Measured' };
-        }
-        const link = readLinkInfo();
-        if (link && link.bps > 0) {
-            return { bps: link.bps, mode: 'link', label: link.type ? `${link.type} Link` : 'Link Est.' };
-        }
-        if (state.pageLoadBps > 0) {
-            return { bps: state.pageLoadBps, mode: 'load', label: 'Page Load' };
-        }
-        return { bps: 0, mode: 'idle', label: 'Click to test' };
+        return { bps: 0, mode: 'idle', label: 'Live (Idle)' };
     }
 
     function buildSparklineSvg(samples) {
@@ -220,10 +213,10 @@
         const link = readLinkInfo();
         const effectivePing = state.pingMs ?? link?.rtt ?? null;
         const q = qualityOf(eff.bps, effectivePing);
-        const parts = fmtMbpsParts(eff.bps);
+        const parts = fmtMbpsParts(eff.bps > 0 ? eff.bps : state.lastProbeBps);
         const compactVal = !isConnected()
             ? (navigator.onLine ? 'No Internet' : 'Offline')
-            : (eff.bps > 0 ? fmtBytesPerSec(eff.bps) : 'Test');
+            : (eff.bps > 0 ? fmtBytesPerSec(eff.bps) : '0.0 KB/s');
         const compactMeta = !isConnected() ? '' : (effectivePing !== null ? `${effectivePing}ms` : (link?.type || ''));
 
         document.querySelectorAll('.hoa-nm-wrap').forEach((wrap) => {
@@ -249,21 +242,30 @@
             const autoChk = pop?.querySelector('[data-nm="auto"]');
 
             if (badge) { badge.textContent = q.label; badge.className = 'hoa-nm-badge ' + q.cls; }
-            if (big) big.innerHTML = `${parts.val}<small>${parts.unit}</small>`;
-            if (modeEl) modeEl.textContent = state.testing ? 'Measuring server...' : `${eff.label} • ${fmtBytesPerSec(eff.bps)}`;
+            if (big) {
+                const bigSpeed = eff.bps > 0 ? eff.bps : state.lastProbeBps;
+                const bp = fmtMbpsParts(bigSpeed);
+                big.innerHTML = `${bp.val}<small>${bp.unit}</small>`;
+            }
+            if (modeEl) {
+                modeEl.textContent = state.testing
+                    ? 'Measuring server...'
+                    : (eff.bps > 0
+                        ? `${eff.label} • ${fmtBytesPerSec(eff.bps)}`
+                        : (state.lastProbeBps > 0 ? `Idle • Test: ${fmtBytesPerSec(state.lastProbeBps)}` : `Live: 0.0 KB/s`));
+            }
             if (spark) spark.innerHTML = buildSparklineSvg(state.samples);
             if (pageEl) pageEl.textContent = state.pageLoadMs ? `${state.pageLoadMs}ms` : '—';
             if (pingEl) pingEl.textContent = effectivePing !== null ? `${effectivePing} ms` : '—';
             if (dlEl) {
-                const isAct = state.activeBps > 0 && Date.now() - state.activeAt <= ACTIVE_TTL_MS;
-                dlEl.textContent = isAct ? fmtBytesPerSec(state.activeBps) : 'Idle';
+                dlEl.textContent = eff.bps > 0 ? fmtBytesPerSec(eff.bps) : '0.0 KB/s';
             }
             if (infoEl) {
                 const bits = [];
                 bits.push(isConnected() ? 'Online' : (navigator.onLine ? 'No Internet (retrying...)' : 'Offline'));
-                if (state.pageLoadBytes > 0) bits.push(`Page: ${(state.pageLoadBytes / 1024).toFixed(0)} KB`);
-                if (link?.type) bits.push(`Network: ${link.type}`);
-                if (!link && isConnected()) bits.push('Use Live Test for exact Mbps');
+                if (state.pageLoadBps > 0) bits.push(`Load: ${fmtBytesPerSec(state.pageLoadBps)}`);
+                if (link?.type) bits.push(`Link: ${link.type}`);
+                if (isConnected() && state.lastProbeBps === 0) bits.push('Tap pill for speed test');
                 infoEl.textContent = bits.join(' • ');
             }
             if (btn) {
@@ -589,12 +591,32 @@
         if (!navigator.onLine) {
             markOffline('You are offline — waiting to reconnect...');
         }
-        setInterval(() => {
-            if (state.activeBps > 0 && Date.now() - state.activeAt > ACTIVE_TTL_MS) {
-                state.activeBps = 0;
+        // Real-time 500ms smooth meter decay (mimics OS status-bar speed meter: spikes on traffic, drops to 0.0 KB/s when idle)
+        state.tickTimer = setInterval(() => {
+            if (!isConnected()) return;
+            const age = Date.now() - state.activeAt;
+            if (state.activeBps > 0) {
+                if (age > 900) {
+                    state.activeBps = state.activeBps < 512 ? 0 : state.activeBps * 0.45;
+                }
+                pushSample(state.activeBps);
                 renderAll();
+            } else if (document.querySelector('.hoa-nm-pop.open')) {
+                // Keep live sparkline advancing while popover is open
+                if (state.samples.length === 0 || state.samples[state.samples.length - 1] !== 0) {
+                    state.samples.push(0);
+                    if (state.samples.length > MAX_SAMPLES) state.samples.shift();
+                    renderAll();
+                }
             }
-        }, 1200);
+        }, 500);
+
+        // Live lightweight ping (~25 bytes) every 2.5s while the popover is open (zero waste when closed)
+        state.livePingTimer = setInterval(() => {
+            if (!document.hidden && !state.testing && document.querySelector('.hoa-nm-pop.open')) {
+                checkPing(3000);
+            }
+        }, 2500);
     };
 
     if (document.readyState === 'complete') {

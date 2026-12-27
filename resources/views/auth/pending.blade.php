@@ -30,6 +30,9 @@
 </head>
 <body>
 <div class="card">
+    <a href="{{ route('home') }}" style="display:flex;justify-content:center;margin:0 0 16px;" aria-label="{{ config('app.name') }}">
+        {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'full', 'height' => 46, 'maxWidth' => '230px'])->render() !!}
+    </a>
     <span class="pill {{ $user->isSuspended() ? 'err' : '' }}">
         {{ $user->isSuspended() ? 'Account Suspended' : 'Pending Admin Approval' }}
     </span>

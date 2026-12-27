@@ -26,26 +26,14 @@
     <meta name="twitter:title" content="{{ $__seoTitle }}">
     <meta name="twitter:description" content="{{ $__seoDesc }}">
     <title>{{ $__seoTitle }}</title>
-    {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'))->render() !!}
-    @php
-        $ldJson = [
-            '@context' => 'https://schema.org',
-            '@type' => 'WebApplication',
-            'name' => config('app.name', 'HOA Downloader'),
-            'url' => route('home'),
-            'applicationCategory' => 'MultimediaApplication',
-            'operatingSystem' => 'All',
-            'description' => config('app.description'),
-            'author' => [
-                '@type' => 'Organization',
-                'name' => config('app.author', 'Rajib Adhikary and the HelpOfAi team'),
-                'url' => config('app.author_uri', 'https://helpofai.com'),
-            ],
-        ];
-    @endphp
-    <script type="application/ld+json">
-    {!! json_encode($ldJson, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
-    </script>
+    {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'), [
+        'schemaContext' => [
+            'page_url' => route('home'),
+            'page_title' => $__seoTitle,
+            'page_description' => $__seoDesc,
+            'include_webapp' => true,
+        ],
+    ])->render() !!}
     <style>
 {!! view()->file(resource_path('views/downloader/downloader.styles-layout.blade.php'), $__data)->render() !!}
 {!! view()->file(resource_path('views/downloader/downloader.styles-components.blade.php'), $__data)->render() !!}

@@ -34,14 +34,25 @@
             padding: 10px 12px; border-radius: 9px; margin-bottom: 14px; font-size: 0.88rem;
             background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.4); color: #fecaca;
         }
+        .alert.ok { background: rgba(16,185,129,.12); border-color: rgba(16,185,129,.42); color: #a7f3d0; }
+        .label-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+        .label-row label { margin-bottom: 0; }
+        .label-row a { font-size: 0.78rem; }
         .links { display: flex; justify-content: space-between; margin-top: 14px; font-size: 0.85rem; }
         a { color: #93c5fd; text-decoration: none; }
     </style>
 </head>
 <body>
 <div class="card">
+    <a href="{{ route('home') }}" style="display:flex;justify-content:center;margin:0 0 18px;" aria-label="{{ config('app.name') }}">
+        {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'full', 'height' => 48, 'maxWidth' => '240px'])->render() !!}
+    </a>
     <h1>Sign In</h1>
     <p>Access your Developer Portal to create apps and manage API keys.</p>
+
+    @if (session('status'))
+        <div class="alert ok">{{ session('status') }}</div>
+    @endif
 
     @if ($errors->any())
         <div class="alert">{{ $errors->first() }}</div>
@@ -52,7 +63,10 @@
         <label for="email">Email Address</label>
         <input type="email" id="email" name="email" value="{{ old('email') }}" required autofocus>
 
-        <label for="password">Password</label>
+        <div class="label-row">
+            <label for="password">Password</label>
+            <a href="{{ route('password.request') }}">Forgot password?</a>
+        </div>
         <input type="password" id="password" name="password" required>
 
         <label class="check">

@@ -4,10 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\AuthAuditLog;
 use App\Models\User;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Password as PasswordBroker;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 
@@ -104,6 +108,94 @@ class AuthController extends Controller
         }
 
         return view('auth.pending', ['user' => $user]);
+    }
+
+    public function showForgotPassword(): View|RedirectResponse
+    {
+        if (Auth::check()) {
+            return $this->redirectAuthenticatedUser(Auth::user());
+        }
+
+        return view('auth.forgot-password');
+    }
+
+    public function sendResetLink(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:191'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+
+        try {
+            $status = PasswordBroker::sendResetLink(['email' => $email]);
+        } catch (\Throwable $e) {
+            Log::warning('Password reset email failed to send', ['error' => $e->getMessage()]);
+
+            return back()
+                ->withInput($request->only('email'))
+                ->withErrors(['email' => 'Email delivery is not configured on this server yet. Please contact the administrator to configure SMTP or reset your password.']);
+        }
+
+        AuthAuditLog::record('password_reset_requested', null, null, $request, ['email' => $email]);
+
+        if ($status === PasswordBroker::RESET_THROTTLED) {
+            return back()
+                ->withInput($request->only('email'))
+                ->withErrors(['email' => 'Please wait a minute before requesting another reset link.']);
+        }
+
+        // Always return a generic success message to prevent email enumeration.
+        return back()->with('status', 'If an account exists for that email address, we have sent a password reset link. Please check your inbox and spam folder.');
+    }
+
+    public function showResetPassword(Request $request, string $token): View|RedirectResponse
+    {
+        if (Auth::check()) {
+            return $this->redirectAuthenticatedUser(Auth::user());
+        }
+
+        return view('auth.reset-password', [
+            'token' => $token,
+            'email' => (string) $request->query('email', ''),
+        ]);
+    }
+
+    public function resetPassword(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'token' => ['required', 'string'],
+            'email' => ['required', 'email', 'max:191'],
+            'password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+
+        $status = PasswordBroker::reset(
+            [
+                'email' => $email,
+                'password' => $validated['password'],
+                'password_confirmation' => $request->input('password_confirmation'),
+                'token' => $validated['token'],
+            ],
+            function (User $user, string $password) use ($request): void {
+                $user->forceFill([
+                    'password' => Hash::make($password),
+                    'remember_token' => Str::random(60),
+                ])->save();
+
+                event(new PasswordReset($user));
+                AuthAuditLog::record('password_reset_completed', $user->id, $user->id, $request);
+            }
+        );
+
+        if ($status !== PasswordBroker::PASSWORD_RESET) {
+            return back()
+                ->withInput($request->only('email'))
+                ->withErrors(['email' => __($status)]);
+        }
+
+        return redirect()->route('auth.login')->with('status', 'Your password has been reset successfully. You can now sign in with your new password.');
     }
 
     public function logout(Request $request): RedirectResponse

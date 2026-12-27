@@ -1,11 +1,11 @@
 @php
     /**
-     * Shared `<head>` branding & SEO injection partial.
+     * Shared `<head>` branding, SEO & unified Schema.org `@graph` partial.
      *
-     * Outputs uploaded favicon / Apple touch icon (falling back to the built-in
-     * animated SVG favicon), dynamic theme-color, optional PWA manifest link,
-     * Search Console verification meta tags, optional GA4 snippet, OG/Twitter
-     * image & handle, and Organization JSON-LD.
+     * Optional flags/context passed via `$__data`:
+     *   - `$brandingIncludeOgImage` (bool, default true)
+     *   - `$brandingIncludeSchema`  (bool, default true)
+     *   - `$schemaContext`          (array passed to `SiteSchemaService::buildGraph()`)
      */
     $__brandSvc = app(\App\Services\SiteBrandingService::class);
     $__brand = $__brandSvc->get();
@@ -18,8 +18,6 @@
     $__includeSchema = $brandingIncludeSchema ?? true;
     $__gaId = trim((string) ($__brand['ga_measurement_id'] ?? ''));
     $__twHandle = trim((string) ($__brand['twitter_handle'] ?? ''));
-    $__socials = $__brandSvc->socialUrls();
-    $__orgLogo = $__brandSvc->assetAbsoluteUrl('logo') ?? $__brandSvc->assetAbsoluteUrl('favicon');
 @endphp
 <meta name="theme-color" content="{{ $__themeColor }}">
 @if ($__favUrl)
@@ -51,22 +49,14 @@
 @if ($__twHandle !== '')
     <meta name="twitter:site" content="{{ $__twHandle }}">
 @endif
-@if ($__includeSchema && ! empty($__brand['organization_jsonld']))
+@if ($__includeSchema)
     @php
-        $__orgSchema = [
-            '@context' => 'https://schema.org',
-            '@type' => 'Organization',
-            'name' => (string) ($__brand['brand_name'] ?? config('app.name', 'HOA Downloader')),
-            'url' => ! empty($__brand['seo_canonical_base']) ? $__brand['seo_canonical_base'] : url('/'),
-        ];
-        if ($__orgLogo) {
-            $__orgSchema['logo'] = $__orgLogo;
-        }
-        if ($__socials !== []) {
-            $__orgSchema['sameAs'] = $__socials;
-        }
+        $__schemaSvc = app(\App\Services\SiteSchemaService::class);
+        $__graph = $__schemaSvc->buildGraph(is_array($schemaContext ?? null) ? $schemaContext : []);
     @endphp
-    <script type="application/ld+json">{!! json_encode($__orgSchema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>
+    @if ($__graph !== null)
+        <script type="application/ld+json">{!! $__schemaSvc->encode($__graph) !!}</script>
+    @endif
 @endif
 @if ($__gaId !== '' && preg_match('/^G-[A-Z0-9]+$/i', $__gaId) === 1)
     <script async src="https://www.googletagmanager.com/gtag/js?id={{ $__gaId }}"></script>

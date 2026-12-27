@@ -27,57 +27,32 @@
     <meta name="twitter:card" content="{{ $__b['twitter_card'] ?? 'summary_large_image' }}">
     <meta name="twitter:title" content="{{ $__seoTitle }}">
     <meta name="twitter:description" content="{{ $__seoDesc }}">
-    {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'))->render() !!}
-
-    {{-- Structured Data for Search Engines --}}
-    <script type="application/ld+json">
-    {!! json_encode([
-        '@context' => 'https://schema.org',
-        '@type' => 'WebApplication',
-        'name' => config('app.name', 'HOA Downloader'),
-        'url' => route('home'),
-        'applicationCategory' => 'MultimediaApplication',
-        'operatingSystem' => 'All',
-        'description' => 'Simple and fast online tool to watch and download videos, audio tracks, and shared files in HD, 4K, MP4, and MP3.',
-        'author' => [
-            '@type' => 'Organization',
-            'name' => config('app.author', 'Rajib Adhikary and the HelpOfAi team'),
-            'url' => config('app.author_uri', 'https://helpofai.com'),
-        ],
-    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
-    </script>
-    <script type="application/ld+json">
-    {!! json_encode([
-        '@context' => 'https://schema.org',
-        '@type' => 'FAQPage',
-        'mainEntity' => [
-            [
-                '@type' => 'Question',
-                'name' => 'How do I download a video using HOA Downloader?',
-                'acceptedAnswer' => [
-                    '@type' => 'Answer',
-                    'text' => 'Copy your video or share link, paste it into the box on the home page, tap Get Video, choose your quality or MP3 format, and tap Download.',
-                ],
+    {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'), [
+        'schemaContext' => [
+            'page_url' => route('welcome'),
+            'page_title' => $__seoTitle,
+            'page_description' => $__seoDesc,
+            'include_webapp' => true,
+            'breadcrumbs' => [
+                ['name' => 'Home', 'url' => route('home')],
+                ['name' => 'Guide', 'url' => route('welcome')],
             ],
-            [
-                '@type' => 'Question',
-                'name' => 'Which websites are supported?',
-                'acceptedAnswer' => [
-                    '@type' => 'Answer',
-                    'text' => 'You can save videos and files from TeraBox, YouTube, Facebook, Instagram, TikTok, and X (Twitter).',
+            'faqs' => [
+                [
+                    'q' => 'How do I download a video using HOA Downloader?',
+                    'a' => 'Copy your video or share link, paste it into the box on the home page, tap Get Video, choose your quality or MP3 format, and tap Download.',
                 ],
-            ],
-            [
-                '@type' => 'Question',
-                'name' => 'Does it work on mobile phones?',
-                'acceptedAnswer' => [
-                    '@type' => 'Answer',
-                    'text' => 'Yes. HOA Downloader is built for Android, iPhone, tablets, and desktop browsers with fast loading and live download speed tracking.',
+                [
+                    'q' => 'Which websites are supported?',
+                    'a' => 'You can save videos and files from TeraBox, YouTube, Facebook, Instagram, TikTok, and X (Twitter).',
+                ],
+                [
+                    'q' => 'Does it work on mobile phones?',
+                    'a' => 'Yes. HOA Downloader is built for Android, iPhone, tablets, and desktop browsers with fast loading and live download speed tracking.',
                 ],
             ],
         ],
-    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
-    </script>
+    ])->render() !!}
 
     <style>
         :root {

@@ -43,6 +43,9 @@
 </head>
 <body>
 <div class="card">
+    <a href="{{ route('home') }}" style="display:flex;justify-content:center;margin:0 0 18px;" aria-label="{{ config('app.name') }}">
+        {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'full', 'height' => 48, 'maxWidth' => '240px'])->render() !!}
+    </a>
     <h1>Developer Registration</h1>
     <p>Create an account to build your own apps and generate scoped API keys.</p>
 

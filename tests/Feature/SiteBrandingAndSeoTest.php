@@ -178,12 +178,72 @@ class SiteBrandingAndSeoTest extends TestCase
             ->assertSee('brand/hoa-downloader-favicon.svg', false)
             ->assertSee('brand/hoa-downloader-logo.svg', false);
 
+        config()->set('terabox.admin_password', 'admin-test-pass');
+        foreach (['/login', '/register', '/admin/login'] as $authUri) {
+            $this->get($authUri)
+                ->assertStatus(200)
+                ->assertSee('brand/hoa-downloader-favicon.svg', false)
+                ->assertSee('brand/hoa-downloader-logo.svg', false);
+        }
+
         $manifestResp = $this->get('/manifest.webmanifest')->assertStatus(200);
         $icons = $manifestResp->json('icons');
         $this->assertIsArray($icons);
         $this->assertCount(2, $icons);
         $this->assertStringContainsString('brand/hoa-downloader-favicon.svg', (string) ($icons[0]['src'] ?? ''));
         $this->assertStringContainsString('brand/hoa-downloader-logo.svg', (string) ($icons[1]['src'] ?? ''));
+    }
+
+    public function test_advanced_schema_graph_renders_and_respects_admin_toggles(): void
+    {
+        $this->authenticateAdmin();
+
+        // Admin Branding & SEO tab shows live JSON-LD @graph preview & validator link
+        $this->get('/admin')
+            ->assertStatus(200)
+            ->assertSee('Advanced Schema.org JSON-LD (@graph)')
+            ->assertSee('Validate in Google Rich Results');
+
+        // Home outputs unified @graph with Organization, WebSite+SearchAction, WebPage & WebApplication+Offer
+        $home = $this->get('/')->assertStatus(200)->getContent();
+        $this->assertMatchesRegularExpression('#<script type="application/ld\+json">(.*?)</script>#s', $home);
+        preg_match('#<script type="application/ld\+json">(.*?)</script>#s', $home, $m);
+        $graph = json_decode($m[1] ?? '{}', true);
+        $this->assertSame('https://schema.org', $graph['@context'] ?? null);
+        $types = array_column($graph['@graph'] ?? [], '@type');
+        $this->assertContains('Organization', $types);
+        $this->assertContains('WebSite', $types);
+        $this->assertContains('WebPage', $types);
+        $this->assertContains('WebApplication', $types);
+
+        // Welcome outputs BreadcrumbList & FAQPage inside the same unified @graph
+        $welcome = $this->get('/welcome')->assertStatus(200)->getContent();
+        preg_match('#<script type="application/ld\+json">(.*?)</script>#s', $welcome, $mw);
+        $wGraph = json_decode($mw[1] ?? '{}', true);
+        $wTypes = array_column($wGraph['@graph'] ?? [], '@type');
+        $this->assertContains('BreadcrumbList', $wTypes);
+        $this->assertContains('FAQPage', $wTypes);
+
+        // Disabling WebApplication & FAQPage removes them immediately from @graph
+        $this->post('/admin/branding/seo', [
+            'seo_title' => 'HOA Downloader — Free Video Tool',
+            'seo_meta_description' => 'Fast video downloader for everyone.',
+            'seo_robots' => 'index, follow',
+            'og_type' => 'website',
+            'twitter_card' => 'summary_large_image',
+            'organization_jsonld' => '1',
+            'schema_website' => '1',
+            'schema_breadcrumbs' => '1',
+            // schema_webapp and schema_faq intentionally unchecked
+        ])->assertRedirect(route('admin.dashboard').'#branding');
+
+        $welcomeAfter = $this->get('/welcome')->assertStatus(200)->getContent();
+        preg_match('#<script type="application/ld\+json">(.*?)</script>#s', $welcomeAfter, $ma);
+        $aTypes = array_column((json_decode($ma[1] ?? '{}', true)['@graph'] ?? []), '@type');
+        $this->assertNotContains('WebApplication', $aTypes);
+        $this->assertNotContains('FAQPage', $aTypes);
+        $this->assertContains('Organization', $aTypes);
+        $this->assertContains('BreadcrumbList', $aTypes);
     }
 
     private function authenticateAdmin(): void

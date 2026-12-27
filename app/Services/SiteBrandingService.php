@@ -146,6 +146,10 @@ class SiteBrandingService
             'twitter_card' => 'summary_large_image',
             'twitter_handle' => '',
             'organization_jsonld' => true,
+            'schema_website' => true,
+            'schema_webapp' => true,
+            'schema_breadcrumbs' => true,
+            'schema_faq' => true,
 
             // Search Console verification & Analytics
             'verify_google' => '',

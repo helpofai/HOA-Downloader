@@ -50,6 +50,16 @@
     .brd-counter.ok { color: #6ee7b7; }
     .brd-counter.warn { color: #fcd34d; }
     .brd-counter.err { color: #fca5a5; }
+    .brd-help { display: block; margin-top: 4px; font-size: 0.72rem; line-height: 1.4; color: #8fa1c7; }
+    .brd-doc-box {
+        margin-top: 16px; padding: 13px 15px; border-radius: 11px;
+        background: rgba(15, 23, 42, 0.68); border: 1px solid rgba(56, 189, 248, 0.24);
+        font-size: 0.8rem; line-height: 1.6; color: #cbd5e1;
+    }
+    .brd-doc-box strong { color: #f8fafc; }
+    .brd-doc-box h4 { margin: 0 0 6px; font-size: 0.84rem; color: #7dd3fc; }
+    .brd-doc-box ul { margin: 4px 0 0; padding-left: 18px; }
+    .brd-doc-box li { margin-bottom: 4px; }
 </style>
 
 <section class="section-panel" data-section-panel="branding" data-title="Site Branding, Favicon, Logo &amp; Global SEO">
@@ -207,14 +217,17 @@
                     <div class="brd-field">
                         <label>Brand / Site Name</label>
                         <input type="text" name="brand_name" value="{{ $__b['brand_name'] }}" required maxlength="80">
+                        <span class="brd-help">Shown in page titles, footer, Organization schema, and PWA app name.</span>
                     </div>
                     <div class="brd-field">
                         <label>Short Name / Monogram</label>
                         <input type="text" name="brand_short_name" value="{{ $__b['brand_short_name'] }}" maxlength="12" placeholder="HOA">
+                        <span class="brd-help">Compact 2–4 letter fallback label (e.g., <code>HOA</code>) used on tight layouts.</span>
                     </div>
                     <div class="brd-field">
                         <label>Logo Height (px)</label>
                         <input type="number" name="logo_height" min="20" max="80" value="{{ $__b['logo_height'] }}" required>
+                        <span class="brd-help">Controls navbar/header logo height in pixels (recommended: <code>36–46</code> px).</span>
                     </div>
                     <div class="brd-field">
                         <label>Browser Theme Color</label>
@@ -222,6 +235,7 @@
                             <input type="color" id="brdThemePick" value="{{ $__b['theme_color'] }}">
                             <input type="text" name="theme_color" id="brdThemeHex" value="{{ $__b['theme_color'] }}" pattern="^#[0-9A-Fa-f]{6}$" required>
                         </div>
+                        <span class="brd-help">Tints the mobile Chrome/Safari address bar &amp; task switcher (e.g., <code>#070b14</code>).</span>
                     </div>
                     <div class="brd-field">
                         <label>Accent Color</label>
@@ -229,10 +243,12 @@
                             <input type="color" id="brdAccentPick" value="{{ $__b['accent_color'] }}">
                             <input type="text" name="accent_color" id="brdAccentHex" value="{{ $__b['accent_color'] }}" pattern="^#[0-9A-Fa-f]{6}$" required>
                         </div>
+                        <span class="brd-help">Primary brand highlight color in hex format (e.g., <code>#2563eb</code>).</span>
                     </div>
                     <div class="brd-field" style="grid-column:span 2;">
                         <label>Brand Tagline</label>
                         <input type="text" name="brand_tagline" value="{{ $__b['brand_tagline'] }}" maxlength="200">
+                        <span class="brd-help">Short one-line description of your site (max 200 chars).</span>
                     </div>
                 </div>
                 {{-- Preserve PWA + Social values submitted alongside branding form --}}
@@ -245,9 +261,18 @@
                 @endforeach
                 <div style="margin:12px 0;">
                     <label class="brd-check"><input type="checkbox" name="show_logo_text" value="1" {{ !empty($__b['show_logo_text']) ? 'checked' : '' }}> Show site name text beside the logo image</label>
+                    <span class="brd-help">Turn this <strong>OFF</strong> if your uploaded logo already contains your site name text (avoids duplicate text).</span>
                 </div>
                 <button type="submit" class="btn-sm btn-ok">Save Brand Identity</button>
             </form>
+            <div class="brd-doc-box">
+                <h4>Quick Asset Notes</h4>
+                <ul>
+                    <li>If no custom logo or favicon is uploaded, the site automatically uses the built-in animated SVGs (<code>public/brand/</code>).</li>
+                    <li>Clicking <strong>Remove</strong> deletes your uploaded file from <code>public/uploads/branding/</code> and restores the built-in SVG immediately.</li>
+                    <li>All uploaded SVGs are auto-sanitized (strips scripts, event handlers &amp; external entities) before saving.</li>
+                </ul>
+            </div>
         </div>
 
         {{-- TAB 2: WEBSITE SEO & SOCIAL CARDS --}}
@@ -258,22 +283,27 @@
                     <div class="brd-field">
                         <label>Homepage SEO Title <span id="brdTitleCount" class="brd-counter ok">0/60</span></label>
                         <input type="text" name="seo_title" id="brdSeoTitle" value="{{ $__b['seo_title'] }}" required maxlength="120">
+                        <span class="brd-help">Main clickable headline on Google &amp; browser tabs. Keep <strong>50–60 chars</strong> so it doesn&rsquo;t get cut off (e.g., <code>MyApp — Free Video &amp; MP3 Downloader</code>).</span>
                     </div>
                     <div class="brd-field">
                         <label>Inner Page Title Suffix</label>
                         <input type="text" name="seo_title_suffix" value="{{ $__b['seo_title_suffix'] }}" maxlength="60" placeholder="— HOA Downloader">
+                        <span class="brd-help">Appended after page titles like Privacy Policy or About (e.g., <code>Privacy Policy — HOA Downloader</code>).</span>
                     </div>
                     <div class="brd-field" style="grid-column:1 / -1;">
                         <label>Meta Description <span id="brdDescCount" class="brd-counter ok">0/160</span></label>
                         <textarea name="seo_meta_description" id="brdSeoDesc" rows="3" required maxlength="320">{{ $__b['seo_meta_description'] }}</textarea>
+                        <span class="brd-help">Short summary shown under your Google title and in WhatsApp/Telegram link previews. Best length: <strong>120–155 characters</strong> with clear action words.</span>
                     </div>
                     <div class="brd-field" style="grid-column:1 / -1;">
                         <label>Meta Keywords (comma-separated)</label>
                         <input type="text" name="seo_meta_keywords" value="{{ $__b['seo_meta_keywords'] }}" maxlength="400">
+                        <span class="brd-help">Optional topic keywords separated by commas (e.g., <code>video downloader, mp3 converter, hd saver</code>). Google ignores this tag, though some minor engines read it.</span>
                     </div>
                     <div class="brd-field">
                         <label>Author / Publisher</label>
                         <input type="text" name="seo_author" value="{{ $__b['seo_author'] }}" maxlength="120">
+                        <span class="brd-help">Outputs <code>&lt;meta name="author"&gt;</code>. Example: <code>Your Name / Your Brand Team</code>.</span>
                     </div>
                     <div class="brd-field">
                         <label>Robots Indexing Directive</label>
@@ -282,10 +312,12 @@
                                 <option value="{{ $val }}" {{ $__b['seo_robots'] === $val ? 'selected' : '' }}>{{ $lbl }}</option>
                             @endforeach
                         </select>
+                        <span class="brd-help"><strong>index, follow</strong> lets Google list your site. Use <strong>noindex, nofollow</strong> only for private/staging sites.</span>
                     </div>
                     <div class="brd-field">
                         <label>Canonical Base URL (optional)</label>
                         <input type="url" name="seo_canonical_base" value="{{ $__b['seo_canonical_base'] }}" placeholder="{{ url('/') }}">
+                        <span class="brd-help">Prevents duplicate URL issues between <code>http</code>/<code>https</code> or <code>www</code>/non-<code>www</code>. Leave blank to auto-use your current domain.</span>
                     </div>
                     <div class="brd-field">
                         <label>Open Graph Type</label>
@@ -293,6 +325,7 @@
                             <option value="website" {{ $__b['og_type'] === 'website' ? 'selected' : '' }}>website</option>
                             <option value="webapp" {{ $__b['og_type'] === 'webapp' ? 'selected' : '' }}>webapp</option>
                         </select>
+                        <span class="brd-help">Sets <code>og:type</code> for Facebook, WhatsApp, Telegram &amp; LinkedIn previews. <code>website</code> works best for almost all sites.</span>
                     </div>
                     <div class="brd-field">
                         <label>Twitter / X Card Layout</label>
@@ -300,10 +333,12 @@
                             <option value="summary_large_image" {{ $__b['twitter_card'] === 'summary_large_image' ? 'selected' : '' }}>Large Image Card (1200&times;630)</option>
                             <option value="summary" {{ $__b['twitter_card'] === 'summary' ? 'selected' : '' }}>Compact Summary Card</option>
                         </select>
+                        <span class="brd-help">Use <strong>Large Image Card</strong> when you upload a 1200&times;630 OG Image in Tab 1 for bigger social thumbnails.</span>
                     </div>
                     <div class="brd-field">
                         <label>Twitter / X Handle</label>
                         <input type="text" name="twitter_handle" value="{{ $__b['twitter_handle'] }}" placeholder="@yourhandle" maxlength="60">
+                        <span class="brd-help">Adds <code>twitter:site</code> attribution (the <code>@</code> is added automatically if omitted). Example: <code>@example</code>.</span>
                     </div>
                 </div>
                 <input type="hidden" name="verify_google" value="{{ $__b['verify_google'] }}">
@@ -311,11 +346,50 @@
                 <input type="hidden" name="verify_yandex" value="{{ $__b['verify_yandex'] }}">
                 <input type="hidden" name="verify_pinterest" value="{{ $__b['verify_pinterest'] }}">
                 <input type="hidden" name="ga_measurement_id" value="{{ $__b['ga_measurement_id'] }}">
-                <div style="margin:12px 0;">
-                    <label class="brd-check"><input type="checkbox" name="organization_jsonld" value="1" {{ !empty($__b['organization_jsonld']) ? 'checked' : '' }}> Output Schema.org <code>Organization</code> JSON-LD (links logo &amp; social profiles for Google)</label>
+                <div style="margin:14px 0;padding:12px 14px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid var(--border);display:grid;gap:8px;">
+                    <div style="font-size:0.78rem;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:#7dd3fc;">Advanced Schema.org JSON-LD (@graph)</div>
+                    <label class="brd-check"><input type="checkbox" name="organization_jsonld" value="1" {{ !empty($__b['organization_jsonld']) ? 'checked' : '' }}> <strong>Organization</strong> &mdash; Logo <code>ImageObject</code>, <code>ContactPoint</code> email &amp; social <code>sameAs</code></label>
+                    <label class="brd-check"><input type="checkbox" name="schema_website" value="1" {{ !empty($__b['schema_website']) ? 'checked' : '' }}> <strong>WebSite</strong> &mdash; Site identity &amp; <code>SearchAction</code> sitelinks box</label>
+                    <label class="brd-check"><input type="checkbox" name="schema_webapp" value="1" {{ !empty($__b['schema_webapp']) ? 'checked' : '' }}> <strong>WebApplication</strong> &mdash; Free <code>Offer</code> ($0), OS compatibility &amp; feature list</label>
+                    <label class="brd-check"><input type="checkbox" name="schema_breadcrumbs" value="1" {{ !empty($__b['schema_breadcrumbs']) ? 'checked' : '' }}> <strong>BreadcrumbList</strong> &mdash; Structured navigation trail on inner pages</label>
+                    <label class="brd-check"><input type="checkbox" name="schema_faq" value="1" {{ !empty($__b['schema_faq']) ? 'checked' : '' }}> <strong>FAQPage</strong> &mdash; Rich Q&amp;A snippets on Guide / Welcome page</label>
+                    <span class="brd-help">All enabled entities link together in a single unified <code>@graph</code> with stable <code>@id</code> references (recommended by Google).</span>
                 </div>
-                <button type="submit" class="btn-sm btn-ok">Save SEO Settings</button>
+                <button type="submit" class="btn-sm btn-ok">Save SEO &amp; Schema Settings</button>
             </form>
+            @php
+                $__prevSchemaSvc = app(\App\Services\SiteSchemaService::class);
+                $__prevGraph = $__prevSchemaSvc->buildGraph([
+                    'page_url' => url('/'),
+                    'page_title' => $__b['seo_title'],
+                    'page_description' => $__b['seo_meta_description'],
+                    'include_webapp' => true,
+                    'breadcrumbs' => [
+                        ['name' => 'Home', 'url' => url('/')],
+                        ['name' => 'Guide', 'url' => route('welcome')],
+                    ],
+                ]);
+                $__prevGraphJson = $__prevGraph ? $__prevSchemaSvc->encode($__prevGraph, true) : '{}';
+            @endphp
+            <details style="margin-top:14px;background:rgba(9,14,26,0.7);border:1px solid var(--border);border-radius:10px;padding:10px 14px;">
+                <summary style="cursor:pointer;font-size:0.82rem;font-weight:700;color:#bae6fd;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                    <span>Live JSON-LD <code>@graph</code> Preview</span>
+                    <span class="sub" style="font-size:0.72rem;font-weight:600;">Click to expand</span>
+                </summary>
+                <div class="row-actions" style="margin:10px 0 8px;">
+                    <button type="button" class="btn-sm btn-sec" id="brdCopySchemaBtn">Copy JSON-LD</button>
+                    <a href="https://search.google.com/test/rich-results?url={{ urlencode(url('/')) }}" target="_blank" rel="noopener" class="btn-sm btn-sec" style="text-decoration:none;">Validate in Google Rich Results</a>
+                </div>
+                <pre id="brdSchemaPre" style="margin:0;max-height:280px;overflow:auto;font-size:0.74rem;line-height:1.45;background:#050811;padding:10px;border-radius:8px;border:1px solid var(--border);color:#a7f3d0;">{{ $__prevGraphJson }}</pre>
+            </details>
+            <div class="brd-doc-box">
+                <h4>SEO &amp; Social Preview Guide</h4>
+                <ul>
+                    <li><strong>Test link previews:</strong> After saving &amp; uploading a 1200&times;630 OG image, check your URL in Facebook Sharing Debugger, X Card Validator, or send it to Telegram&rsquo;s <code>@WebpageBot</code> to refresh cached previews.</li>
+                    <li><strong>Sitemap &amp; Robots:</strong> Automatically served at <code>/sitemap.xml</code> and <code>/robots.txt</code> — submit <code>{{ url('/sitemap.xml') }}</code> inside Google Search Console.</li>
+                    <li><strong>Troubleshooting:</strong> If Google still shows an old title/description, request re-indexing in Search Console (updates usually take 1–7 days).</li>
+                </ul>
+            </div>
         </div>
 
         {{-- TAB 3: VERIFICATION, ANALYTICS, SOCIAL & PWA --}}
@@ -326,23 +400,28 @@
                 <div class="brd-field-grid">
                     <div class="brd-field">
                         <label>Google Search Console Code</label>
-                        <input type="text" name="verify_google" value="{{ $__b['verify_google'] }}" placeholder="Paste content=... token only">
+                        <input type="text" name="verify_google" value="{{ $__b['verify_google'] }}" placeholder="EXAMPLE_GOOGLE_TOKEN">
+                        <span class="brd-help">Paste <strong>only the token</strong> inside <code>content="..."</code> from Google&rsquo;s HTML tag method (do not paste the full <code>&lt;meta&gt;</code> tag).</span>
                     </div>
                     <div class="brd-field">
                         <label>Bing Webmaster Code</label>
-                        <input type="text" name="verify_bing" value="{{ $__b['verify_bing'] }}" placeholder="msvalidate.01 token">
+                        <input type="text" name="verify_bing" value="{{ $__b['verify_bing'] }}" placeholder="EXAMPLE_BING_TOKEN">
+                        <span class="brd-help">From Bing Webmaster Tools &rarr; <em>HTML Meta Tag</em>. Outputs <code>msvalidate.01</code>.</span>
                     </div>
                     <div class="brd-field">
                         <label>Yandex Verification Code</label>
-                        <input type="text" name="verify_yandex" value="{{ $__b['verify_yandex'] }}" placeholder="yandex-verification token">
+                        <input type="text" name="verify_yandex" value="{{ $__b['verify_yandex'] }}" placeholder="EXAMPLE_YANDEX_TOKEN">
+                        <span class="brd-help">From Yandex Webmaster &rarr; <em>Meta tag</em>. Outputs <code>yandex-verification</code>.</span>
                     </div>
                     <div class="brd-field">
                         <label>Pinterest Verification Code</label>
-                        <input type="text" name="verify_pinterest" value="{{ $__b['verify_pinterest'] }}" placeholder="p:domain_verify token">
+                        <input type="text" name="verify_pinterest" value="{{ $__b['verify_pinterest'] }}" placeholder="EXAMPLE_PINTEREST_TOKEN">
+                        <span class="brd-help">From Pinterest Settings &rarr; <em>Claimed accounts</em>. Outputs <code>p:domain_verify</code>.</span>
                     </div>
                     <div class="brd-field">
                         <label>Google Analytics 4 ID</label>
                         <input type="text" name="ga_measurement_id" value="{{ $__b['ga_measurement_id'] }}" placeholder="G-EXAMPLE123">
+                        <span class="brd-help">Format: <code>G-XXXXXXXXXX</code> (Admin &rarr; Data Streams in GA4). Leave blank to load zero analytics scripts.</span>
                     </div>
                 </div>
                 {{-- Preserve SEO tab values --}}
@@ -357,6 +436,10 @@
                 <input type="hidden" name="twitter_card" value="{{ $__b['twitter_card'] }}">
                 <input type="hidden" name="twitter_handle" value="{{ $__b['twitter_handle'] }}">
                 <input type="hidden" name="organization_jsonld" value="{{ !empty($__b['organization_jsonld']) ? '1' : '0' }}">
+                <input type="hidden" name="schema_website" value="{{ !empty($__b['schema_website']) ? '1' : '0' }}">
+                <input type="hidden" name="schema_webapp" value="{{ !empty($__b['schema_webapp']) ? '1' : '0' }}">
+                <input type="hidden" name="schema_breadcrumbs" value="{{ !empty($__b['schema_breadcrumbs']) ? '1' : '0' }}">
+                <input type="hidden" name="schema_faq" value="{{ !empty($__b['schema_faq']) ? '1' : '0' }}">
                 <div style="margin-top:12px;">
                     <button type="submit" class="btn-sm btn-ok">Save Verification &amp; GA4</button>
                 </div>
@@ -366,15 +449,51 @@
                 @csrf
                 <h3 style="margin:0 0 10px;">Social Profiles &amp; PWA Web App Manifest</h3>
                 <div class="brd-field-grid">
-                    <div class="brd-field"><label>Facebook URL</label><input type="url" name="social_facebook" value="{{ $__b['social_facebook'] }}" placeholder="https://facebook.com/yourpage"></div>
-                    <div class="brd-field"><label>X / Twitter URL</label><input type="url" name="social_twitter" value="{{ $__b['social_twitter'] }}" placeholder="https://x.com/yourhandle"></div>
-                    <div class="brd-field"><label>Instagram URL</label><input type="url" name="social_instagram" value="{{ $__b['social_instagram'] }}" placeholder="https://instagram.com/yourhandle"></div>
-                    <div class="brd-field"><label>YouTube URL</label><input type="url" name="social_youtube" value="{{ $__b['social_youtube'] }}" placeholder="https://youtube.com/@yourchannel"></div>
-                    <div class="brd-field"><label>Telegram URL</label><input type="url" name="social_telegram" value="{{ $__b['social_telegram'] }}" placeholder="https://t.me/yourchannel"></div>
-                    <div class="brd-field"><label>GitHub URL</label><input type="url" name="social_github" value="{{ $__b['social_github'] }}" placeholder="https://github.com/yourorg"></div>
-                    <div class="brd-field"><label>PWA Short Name</label><input type="text" name="pwa_short_name" value="{{ $__b['pwa_short_name'] }}" maxlength="30"></div>
-                    <div class="brd-field"><label>PWA Splash Background</label><input type="text" name="pwa_bg_color" value="{{ $__b['pwa_bg_color'] }}" pattern="^#[0-9A-Fa-f]{6}$"></div>
-                    <div class="brd-field" style="grid-column:1 / -1;"><label>PWA Description</label><input type="text" name="pwa_description" value="{{ $__b['pwa_description'] }}" maxlength="200"></div>
+                    <div class="brd-field">
+                        <label>Facebook URL</label>
+                        <input type="url" name="social_facebook" value="{{ $__b['social_facebook'] }}" placeholder="https://facebook.com/yourpage">
+                        <span class="brd-help">Full <code>https://</code> link — added to Organization JSON-LD <code>sameAs</code>.</span>
+                    </div>
+                    <div class="brd-field">
+                        <label>X / Twitter URL</label>
+                        <input type="url" name="social_twitter" value="{{ $__b['social_twitter'] }}" placeholder="https://x.com/yourhandle">
+                        <span class="brd-help">Your official X profile URL (optional).</span>
+                    </div>
+                    <div class="brd-field">
+                        <label>Instagram URL</label>
+                        <input type="url" name="social_instagram" value="{{ $__b['social_instagram'] }}" placeholder="https://instagram.com/yourhandle">
+                        <span class="brd-help">Your official Instagram page URL (optional).</span>
+                    </div>
+                    <div class="brd-field">
+                        <label>YouTube URL</label>
+                        <input type="url" name="social_youtube" value="{{ $__b['social_youtube'] }}" placeholder="https://youtube.com/@yourchannel">
+                        <span class="brd-help">Your official YouTube channel URL (optional).</span>
+                    </div>
+                    <div class="brd-field">
+                        <label>Telegram URL</label>
+                        <input type="url" name="social_telegram" value="{{ $__b['social_telegram'] }}" placeholder="https://t.me/yourchannel">
+                        <span class="brd-help">Public Telegram channel or group link (optional).</span>
+                    </div>
+                    <div class="brd-field">
+                        <label>GitHub URL</label>
+                        <input type="url" name="social_github" value="{{ $__b['social_github'] }}" placeholder="https://github.com/yourorg">
+                        <span class="brd-help">Public GitHub profile or repository URL (optional).</span>
+                    </div>
+                    <div class="brd-field">
+                        <label>PWA Short Name</label>
+                        <input type="text" name="pwa_short_name" value="{{ $__b['pwa_short_name'] }}" maxlength="30" placeholder="HOA DL">
+                        <span class="brd-help">Short label shown under the home-screen app icon (max 12 chars looks best on phones).</span>
+                    </div>
+                    <div class="brd-field">
+                        <label>PWA Splash Background</label>
+                        <input type="text" name="pwa_bg_color" value="{{ $__b['pwa_bg_color'] }}" pattern="^#[0-9A-Fa-f]{6}$" placeholder="#070b14">
+                        <span class="brd-help">Background color shown briefly while launching the installed app (hex format).</span>
+                    </div>
+                    <div class="brd-field" style="grid-column:1 / -1;">
+                        <label>PWA Description</label>
+                        <input type="text" name="pwa_description" value="{{ $__b['pwa_description'] }}" maxlength="200">
+                        <span class="brd-help">Brief description included inside <code>/manifest.webmanifest</code> for app install prompts.</span>
+                    </div>
                 </div>
                 <input type="hidden" name="brand_name" value="{{ $__b['brand_name'] }}">
                 <input type="hidden" name="brand_short_name" value="{{ $__b['brand_short_name'] }}">
@@ -385,9 +504,18 @@
                 <input type="hidden" name="accent_color" value="{{ $__b['accent_color'] }}">
                 <div style="margin:12px 0;">
                     <label class="brd-check"><input type="checkbox" name="pwa_enabled" value="1" {{ !empty($__b['pwa_enabled']) ? 'checked' : '' }}> Enable dynamic Web App Manifest (<code>/manifest.webmanifest</code>) so visitors can "Add to Home Screen"</label>
+                    <span class="brd-help">When enabled, Android &amp; desktop browsers can install your site like an app. Open <a href="{{ route('manifest') }}" target="_blank" rel="noopener" style="color:#93c5fd;">/manifest.webmanifest</a> to preview the live JSON.</span>
                 </div>
                 <button type="submit" class="btn-sm btn-ok">Save Social &amp; PWA Settings</button>
             </form>
+            <div class="brd-doc-box">
+                <h4>Step-by-Step Verification &amp; Privacy Notes</h4>
+                <ul>
+                    <li><strong>1. Verify on Google Search Console:</strong> Open Search Console &rarr; <em>Add Property</em> &rarr; <em>URL Prefix</em> &rarr; <em>HTML Tag</em> &rarr; copy only the code inside <code>content="..."</code> &rarr; paste above &rarr; click <strong>Save Verification &amp; GA4</strong> &rarr; click <strong>Verify</strong> in Google.</li>
+                    <li><strong>2. GA4 not showing visits?</strong> Ad-blockers hide GA4, and newly added Measurement IDs take 24–48 hours for full reports (check <em>Realtime</em> in GA4 first).</li>
+                    <li><strong>3. Privacy Policy sync:</strong> If you enable GA4, mention Google Analytics cookies inside <code>/admin#pages</code> &rarr; <strong>Privacy Policy</strong> &amp; <strong>Cookie Policy</strong>.</li>
+                </ul>
+            </div>
         </div>
 
         {{-- TAB 4: BEGINNER SETUP GUIDE --}}
@@ -460,5 +588,17 @@
     titleIn?.addEventListener('input', updateCounts);
     descIn?.addEventListener('input', updateCounts);
     updateCounts();
+
+    const copySchemaBtn = document.getElementById('brdCopySchemaBtn');
+    const schemaPre = document.getElementById('brdSchemaPre');
+    copySchemaBtn?.addEventListener('click', async () => {
+        if (!schemaPre) return;
+        try {
+            await navigator.clipboard.writeText(schemaPre.textContent || '');
+            const prev = copySchemaBtn.textContent;
+            copySchemaBtn.textContent = 'Copied!';
+            setTimeout(() => { copySchemaBtn.textContent = prev; }, 1600);
+        } catch {}
+    });
 })();
 </script>
