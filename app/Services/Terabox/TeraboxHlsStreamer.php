@@ -102,6 +102,10 @@ class TeraboxHlsStreamer
                                 }
                             }
                         } finally {
+                            $status = @proc_get_status($proc);
+                            if (is_array($status) && ! empty($status['running'])) {
+                                @proc_terminate($proc);
+                            }
                             fclose($pipes[1]);
                             fclose($pipes[2]);
                             @proc_close($proc);

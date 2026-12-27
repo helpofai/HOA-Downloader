@@ -134,6 +134,13 @@
         activateSection(initial);
     }
 
+    window.addEventListener('hashchange', () => {
+        const next = window.location.hash.replace('#', '');
+        if (next && document.querySelector(`.section-panel[data-section-panel="${next}"]`)) {
+            activateSection(next);
+        }
+    });
+
     // =========================================================================
     // System Updater: Live NDJSON Terminal, Check, Upgrade, Migrate & Rollback
     // =========================================================================
