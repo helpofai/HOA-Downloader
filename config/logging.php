@@ -1,5 +1,10 @@
 <?php
 
+/**
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+ */
+
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;

@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
 @php
     $__pagesSvc = app(\App\Services\SitePagesService::class);
     $__siteCfg = $__pagesSvc->getConfig();

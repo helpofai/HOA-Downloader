@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
             <section class="section-panel" data-section-panel="history" data-title="Download &amp; Play History">
                 <div class="card">
                     <div class="card-head">

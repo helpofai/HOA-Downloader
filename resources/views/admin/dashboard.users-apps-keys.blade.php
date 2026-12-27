@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
             <section class="section-panel" data-section-panel="users" data-title="User Accounts & Approvals">
                 <div class="card">
                     <div class="card-head">

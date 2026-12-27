@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
             {{-- SECTION: YOUTUBE API --}}
             <section class="section-panel" data-section-panel="youtube" data-title="YouTube Video, Shorts &amp; Music API">
                 <div class="stats">

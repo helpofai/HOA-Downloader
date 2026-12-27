@@ -1,5 +1,10 @@
 <?php
 
+/**
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+ */
+
 use App\Http\Controllers\Admin\ProxyAdminController;
 use App\Http\Controllers\Admin\SiteBrandingAdminController;
 use App\Http\Controllers\Admin\SitePagesAdminController;

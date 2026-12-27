@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
             {{-- ROW 2: Resolved Player, Metadata & List-Wise 3-Column Download Section --}}
             <div class="studio-section" id="studioSection">
                 {{-- Top 2-Column: Pro Video Player + Metadata & Embed Inspector --}}

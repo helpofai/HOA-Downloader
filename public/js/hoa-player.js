@@ -1,3 +1,8 @@
+/**
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+ */
+
 (() => {
     const HLS_SCRIPT_SRC = '/vendor/hls/hls.min.js';
     let hlsLoadPromise = null;

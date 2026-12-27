@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
             <section class="section-panel" data-section-panel="xnxx" data-title="XNXX Multi-Domain Video &amp; HLS API Control">
                 <div class="stats">
                     <div class="stat-card">

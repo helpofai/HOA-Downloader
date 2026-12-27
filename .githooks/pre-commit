@@ -1,0 +1,19 @@
+#!/bin/sh
+# Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+# Developed by HelpOfAi (HOA) — https://helpofai.com
+#
+# Git pre-commit hook: ensures every newly added or modified source file keeps
+# the canonical HelpOfAi copyright header from LICENSE.md.
+
+if command -v php >/dev/null 2>&1; then
+    STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACMR)
+    if [ -n "$STAGED_FILES" ]; then
+        php scripts/ensure-copyright.php --apply --staged || exit 1
+        # Re-stage only files that already existed in the staged list and may have received a header
+        echo "$STAGED_FILES" | while IFS= read -r file; do
+            if [ -n "$file" ] && [ -f "$file" ]; then
+                git add -- "$file"
+            fi
+        done
+    fi
+fi

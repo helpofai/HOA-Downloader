@@ -3,6 +3,11 @@
 declare(strict_types=1);
 
 /**
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+ */
+
+/**
  * HOA Downloader — Zero-Dependency Single-File PHP 8+ Multi-Region Relay
  * Upload to any shared hosting account in another region (e.g. US, SG, IN, DE).
  * Mirrors the exact JSON contract & SSRF protections of cloudflare-worker/relay.js.

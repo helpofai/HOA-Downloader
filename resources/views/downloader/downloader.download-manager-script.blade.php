@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
     async function startManagedDownload(opts) {
         const url = opts?.url;
         if (!url || url === '#') {

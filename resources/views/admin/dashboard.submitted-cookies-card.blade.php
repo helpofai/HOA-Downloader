@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
 @php
     $queuePlatform = strtolower((string) ($queuePlatform ?? 'terabox'));
     $queueLabel = \App\Services\SubmittedCookieService::platformLabel($queuePlatform);

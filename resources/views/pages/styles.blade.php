@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
 :root {
     --bg: #050a16;
     --panel: rgba(13, 21, 39, 0.86);

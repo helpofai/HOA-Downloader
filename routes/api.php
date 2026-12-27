@@ -1,5 +1,10 @@
 <?php
 
+/**
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+ */
+
 use App\Http\Controllers\Api\FacebookController;
 use App\Http\Controllers\Api\MediaController;
 use App\Http\Controllers\Api\NetworkMeterController;

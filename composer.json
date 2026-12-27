@@ -5,7 +5,7 @@
     "description": "Self-hosted multi-platform video downloader, high-speed streaming proxy, and developer API gateway by HelpOfAi.",
     "homepage": "https://helpofai.com",
     "keywords": ["hoa-downloader", "helpofai", "video-downloader", "terabox", "laravel"],
-    "license": "MIT",
+    "license": "proprietary",
     "authors": [
         {
             "name": "Rajib Adhikary and the HelpOfAi team",
@@ -57,6 +57,9 @@
             "@php artisan config:clear --ansi @no_additional_args",
             "@php artisan test"
         ],
+        "copyright:check": "@php scripts/ensure-copyright.php --check",
+        "copyright:fix": "@php scripts/ensure-copyright.php --apply",
+        "copyright:hook": "git config core.hooksPath .githooks",
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
             "@php artisan package:discover --ansi"

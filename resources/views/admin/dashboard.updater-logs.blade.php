@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
             <section class="section-panel" data-section-panel="updater" data-title="System Updater, Safe Downgrade & DB Migrations">
                 <div class="stats">
                     <div class="stat">

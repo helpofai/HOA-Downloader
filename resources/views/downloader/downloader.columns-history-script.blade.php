@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
     function createMetaChip(label, kind = '') {
         const span = document.createElement('span');
         span.className = 'dl-chip' + (kind ? ` ${kind}` : '');

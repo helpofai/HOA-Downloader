@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
 <div class="sidebar-backdrop" id="sbBackdrop"></div>
 
 <div class="layout">

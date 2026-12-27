@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
             <section class="card" id="terabox-endpoints">
                 <h2>5. TeraBox Direct, Batch &amp; Streaming Proxy Endpoints</h2>
                 <p class="sub">High-level endpoints for folder browsing, bulk bots, and byte-range video playback.</p>

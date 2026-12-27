@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
 <div class="dl-manager-modal" id="downloadManagerModal" role="dialog" aria-label="Download Manager" aria-live="polite">
     <div class="dlm-header" id="downloadManagerHeader" title="Drag to move download popup">
         <div class="dlm-title-wrap">

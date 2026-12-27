@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
     function playStream(title, streamUrl, downloadUrl, poster, quality = 'original', format = 'mp4', sizeBytes = 0, sizeFormatted = '') {
         playerTitle.textContent = title;
         const resolvedUrl = downloadUrl || streamUrl;

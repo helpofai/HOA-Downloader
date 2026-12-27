@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
                 {{-- Complete Multi-Region Relay & Proxy Pool Documentation --}}
                 <div class="card" style="margin-top:16px;">
                     <div class="card-head">

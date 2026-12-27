@@ -1,5 +1,10 @@
 #!/usr/bin/env node
 /**
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+ */
+
+/**
  * HOA Downloader — Zero-Dependency Multi-Region Node.js Relay Server (Node 18+)
  * Mirrors the exact JSON contract & SSRF protections of cloudflare-worker/relay.js.
  *

@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
 {{-- ==================== SECTION: PAGES, MENUS & LEGAL INBOX ==================== --}}
 <section class="section-panel" data-section-panel="pages" data-title="Pages, Menus, Legal Policies &amp; Inbox">
     @php

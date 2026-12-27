@@ -1,4 +1,9 @@
 /**
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+ */
+
+/**
  * HOA Downloader — Built-in Real-Time Header Net Speed Meter
  *
  * Measures & displays network speed for every visitor (even on devices without

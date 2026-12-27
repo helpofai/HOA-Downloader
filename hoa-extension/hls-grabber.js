@@ -1,4 +1,9 @@
 /**
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+ */
+
+/**
  * ============================================================================
  * HOA Downloader Extension — Built-in HLS (.m3u8) → Playable Video Merger
  * ============================================================================

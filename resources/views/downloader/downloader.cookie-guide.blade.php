@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
 {{-- Platform-specific beginner cookie guide rendered inside API Key & Custom Cookie Options --}}
 <details id="cookieGuideDetails" style="border:1px solid rgba(148,163,184,0.22); border-radius:10px; background:rgba(15,23,42,0.5); padding:8px 10px; font-size:0.78rem; line-height:1.55;">
     <summary style="cursor:pointer; font-weight:600; color:#cbd5e1; list-style:none; display:flex; align-items:center; justify-content:space-between; gap:8px;">

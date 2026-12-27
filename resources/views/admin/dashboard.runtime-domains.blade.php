@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
             <section class="section-panel" data-section-panel="runtime" data-title="Rotation, Auth Policies & Runtime Controls">
                 <div class="card">
                     <div class="card-head">

@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
             {{-- SECTION: SELF-HOSTED YT-DLP ENGINE --}}
             <section class="section-panel" data-section-panel="ytdlp" data-title="Self-Hosted yt-dlp Engine &amp; Docs">
                 <div class="stats">

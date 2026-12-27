@@ -1,4 +1,9 @@
 /**
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+ */
+
+/**
  * ============================================================================
  * HOA Downloader Extension — MAIN-World Page Media Extractor (page-bridge.js)
  * ============================================================================

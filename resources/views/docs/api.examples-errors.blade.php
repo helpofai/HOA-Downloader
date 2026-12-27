@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
             <section class="card" id="code-examples">
                 <h2>9. Multi-Language Code Examples</h2>
                 <p class="sub">Copy and paste any snippet below into your project and swap in your API key.</p>

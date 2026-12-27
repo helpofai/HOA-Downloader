@@ -1,3 +1,7 @@
+{{--
+ * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
+ * Developed by HelpOfAi (HOA) — https://helpofai.com
+--}}
             <section class="section-panel" data-section-panel="profile" data-title="Edit Profile &amp; Account Settings">
                 <div class="grid-2">
                     <div class="card">
