@@ -188,16 +188,7 @@ GET {{ url('/api/openapi.json') }}</pre>
                 </div>
             </div>
 
-            <footer class="card" style="padding:14px 18px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; font-size:0.8rem; color:var(--muted);">
-                <div>
-                    <strong style="color:var(--text);">{{ config('app.name', 'HOA Downloader') }}</strong>
-                    &mdash; {{ config('app.description') }}
-                </div>
-                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px;">
-                    <span>Author: <a href="{{ config('app.author_uri', 'https://helpofai.com') }}" target="_blank" rel="noopener" style="color:#93c5fd; text-decoration:none; font-weight:600;">{{ config('app.author', 'Rajib Adhikary and the HelpOfAi team') }}</a></span>
-                    <span class="pill off">Text Domain: {{ config('app.text_domain', 'helpofai') }}</span>
-                </div>
-            </footer>
+            {!! view()->file(resource_path('views/partials/site-footer.blade.php'), $__data)->render() !!}
         </div>
     </div>
 </div>

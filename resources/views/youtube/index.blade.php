@@ -116,8 +116,9 @@
         <nav class="nav">
             <a href="{{ route('home') }}" class="btn btn-sm">All Platforms</a>
             <a href="{{ route('facebook.index') }}" class="btn btn-sm">Facebook</a>
-            <a href="{{ route('xhamster.index') }}" class="btn btn-sm">xHamster</a>
             <a href="{{ route('docs') }}#youtube-api" class="btn btn-sm">API Docs</a>
+            <a href="{{ route('pages.privacy') }}" class="btn btn-sm">Privacy</a>
+            <a href="{{ route('pages.report') }}" class="btn btn-sm">Report</a>
         </nav>
     </header>
 

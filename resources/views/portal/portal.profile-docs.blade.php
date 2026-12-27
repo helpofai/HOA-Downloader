@@ -265,13 +265,4 @@ r = requests.post('{{ url('/api/resolve') }}',
                 </div>
             </section>
 
-            <footer class="card" style="padding:13px 18px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; font-size:0.8rem; color:var(--muted);">
-                <div>
-                    <strong style="color:var(--text);">{{ config('app.name', 'HOA Downloader') }}</strong>
-                    &mdash; {{ config('app.description') }}
-                </div>
-                <div>
-                    By <a href="{{ config('app.author_uri', 'https://helpofai.com') }}" target="_blank" rel="noopener" style="color:#93c5fd; text-decoration:none; font-weight:600;">{{ config('app.author', 'Rajib Adhikary and the HelpOfAi team') }}</a>
-                    &bull; Text Domain: {{ config('app.text_domain', 'helpofai') }}
-                </div>
-            </footer>
+            {!! view()->file(resource_path('views/partials/site-footer.blade.php'), $__data)->render() !!}

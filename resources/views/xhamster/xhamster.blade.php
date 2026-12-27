@@ -165,8 +165,9 @@
         </a>
         <nav class="nav-bar" aria-label="xHamster Navigation">
             <a href="{{ route('home') }}" class="btn btn-sm">All Platforms</a>
-            <a href="{{ route('facebook.index') }}" class="btn btn-sm">FB Reels</a>
             <a href="{{ route('docs') }}" class="btn btn-sm">API Docs</a>
+            <a href="{{ route('pages.privacy') }}" class="btn btn-sm">Privacy</a>
+            <a href="{{ route('pages.report') }}" class="btn btn-sm">Report</a>
             @auth
                 @if (auth()->user()->isActive())
                     <a href="{{ route('portal.index') }}" class="btn btn-primary btn-sm">My Account</a>

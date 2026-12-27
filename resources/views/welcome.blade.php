@@ -220,7 +220,14 @@
             <span>{{ config('app.name', 'HOA Downloader') }}</span>
         </a>
         <nav class="nav-links" aria-label="Main navigation">
+            @php
+                $__pagesSvc = app(\App\Services\SitePagesService::class);
+                $__headerPages = $__pagesSvc->getHeaderPages();
+            @endphp
             <a href="{{ route('home') }}" class="btn">Open Downloader</a>
+            @foreach ($__headerPages as $__hp)
+                <a href="{{ $__pagesSvc->urlForSlug($__hp['slug']) }}" class="btn btn-outline">{{ $__hp['nav_label'] }}</a>
+            @endforeach
             @auth
                 <span class="user-pill">
                     <span class="user-avatar" aria-hidden="true">{{ strtoupper(substr((string) auth()->user()->name, 0, 1)) }}</span>
@@ -228,7 +235,6 @@
                 </span>
                 @if (auth()->user()->isActive())
                     <a href="{{ route('portal.index') }}" class="btn btn-outline">My Account</a>
-                    <a href="{{ route('portal.index') }}#history" class="btn btn-outline">History</a>
                 @else
                     <a href="{{ route('auth.pending') }}" class="btn btn-outline">Account Pending</a>
                 @endif
@@ -373,15 +379,7 @@
         </section>
     </main>
 
-    <footer>
-        <div>
-            <strong>{{ config('app.name', 'HOA Downloader') }}</strong> &mdash; Simple video &amp; file downloader.
-        </div>
-        <div>
-            By <a href="{{ config('app.author_uri', 'https://helpofai.com') }}" target="_blank" rel="noopener">{{ config('app.author', 'Rajib Adhikary and the HelpOfAi team') }}</a>
-            &bull; Text Domain: {{ config('app.text_domain', 'helpofai') }}
-        </div>
-    </footer>
+    {!! view()->file(resource_path('views/partials/site-footer.blade.php'), $__data)->render() !!}
 </div>
 </body>
 </html>

@@ -359,14 +359,9 @@
     </section>
 </main>
 
-<footer>
-    <div class="wrap">
-        Built by <strong>Rajib Adhikary &amp; HelpOfAi Team</strong> &bull;
-        <a href="{{ route('home') }}">Web Downloader</a> &bull;
-        <a href="{{ route('docs') }}">API Docs</a> &bull;
-        <a href="{{ route('welcome') }}">Guide</a>
-    </div>
-</footer>
+<div class="wrap" style="padding-bottom:28px;">
+    {!! view()->file(resource_path('views/partials/site-footer.blade.php'), $__data)->render() !!}
+</div>
 
 <script>
 (() => {

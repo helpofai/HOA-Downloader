@@ -111,6 +111,15 @@
                             {{ count($diagnosticsLog['entries']) }}
                         </span>
                     </button>
+                    <button type="button" class="sb-link" data-section="pages">
+                        <span class="sb-link-left">
+                            <span class="sb-icon">&#128196;</span>
+                            <span class="sb-label">Pages &amp; Menus</span>
+                        </span>
+                        <span class="sb-badge {{ ($siteInboxOpenCount ?? 0) > 0 ? 'warn' : 'ok' }}">
+                            {{ ($siteInboxOpenCount ?? 0) > 0 ? $siteInboxOpenCount.' new' : count($sitePages ?? []) }}
+                        </span>
+                    </button>
                     <button type="button" class="sb-link" data-section="updater">
                         <span class="sb-link-left">
                             <span class="sb-icon">&#128640;</span>

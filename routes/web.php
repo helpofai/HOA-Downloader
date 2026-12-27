@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\ProxyAdminController;
+use App\Http\Controllers\Admin\SitePagesAdminController;
 use App\Http\Controllers\Admin\SubmittedCookieAdminController;
 use App\Http\Controllers\Admin\YouTubeAdminController;
 use App\Http\Controllers\Admin\YtDlpAdminController;
@@ -9,6 +10,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DeveloperPortalController;
 use App\Http\Controllers\ExtensionController;
 use App\Http\Controllers\PlayerController;
+use App\Http\Controllers\SitePageController;
 use App\Http\Controllers\SystemUpdaterController;
 use App\Models\MediaActivity;
 use App\Services\CookiePoolService;
@@ -123,6 +125,24 @@ Route::get('/docs', function () {
     ]);
 })->name('docs');
 Route::get('/api-docs', fn () => redirect()->route('docs'))->name('api.docs');
+
+// Managed Legal & Info Pages (controlled via /admin#pages)
+Route::get('/privacy-policy', [SitePageController::class, 'privacy'])->name('pages.privacy');
+Route::get('/terms', [SitePageController::class, 'terms'])->name('pages.terms');
+Route::get('/about', [SitePageController::class, 'about'])->name('pages.about');
+Route::get('/contact', [SitePageController::class, 'contact'])->name('pages.contact');
+Route::post('/contact', [SitePageController::class, 'submitContact'])->middleware('throttle:10,1')->name('pages.contact.submit');
+Route::get('/report', [SitePageController::class, 'report'])->name('pages.report');
+Route::post('/report', [SitePageController::class, 'submitReport'])->middleware('throttle:10,1')->name('pages.report.submit');
+Route::get('/disclaimer', [SitePageController::class, 'disclaimer'])->name('pages.disclaimer');
+Route::get('/cookie-policy', [SitePageController::class, 'cookies'])->name('pages.cookies');
+Route::get('/faq', [SitePageController::class, 'faq'])->name('pages.faq');
+Route::get('/disclosure', [SitePageController::class, 'disclosure'])->name('pages.disclosure');
+Route::get('/acceptable-use', [SitePageController::class, 'acceptableUse'])->name('pages.acceptable_use');
+Route::get('/refund-policy', [SitePageController::class, 'refundPolicy'])->name('pages.refund');
+Route::get('/page/{slug}', [SitePageController::class, 'showCustom'])->where('slug', '[a-z0-9-]+')->name('pages.custom');
+Route::get('/sitemap.xml', [SitePageController::class, 'sitemap'])->name('sitemap');
+Route::get('/robots.txt', [SitePageController::class, 'robots'])->name('robots');
 
 // User Authentication Routes
 Route::get('/login', [AuthController::class, 'showLogin'])->name('auth.login');
@@ -262,5 +282,17 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::post('/ytdlp/install', [YtDlpAdminController::class, 'installBinary'])->name('ytdlp.install');
         Route::post('/ytdlp/update', [YtDlpAdminController::class, 'updateBinary'])->name('ytdlp.update');
         Route::post('/ytdlp/logs/clear', [YtDlpAdminController::class, 'clearLogs'])->name('ytdlp.logs.clear');
+
+        // Managed Site Pages, Header/Footer Menus & Contact/Report Inbox
+        Route::prefix('pages')->name('pages.')->group(function (): void {
+            Route::post('/config', [SitePagesAdminController::class, 'saveConfig'])->name('config');
+            Route::post('/create', [SitePagesAdminController::class, 'createPage'])->name('create');
+            Route::post('/inbox/clear-resolved', [SitePagesAdminController::class, 'clearResolvedInbox'])->name('inbox.clear_resolved');
+            Route::post('/inbox/{id}/toggle', [SitePagesAdminController::class, 'toggleInboxMessage'])->name('inbox.toggle');
+            Route::delete('/inbox/{id}', [SitePagesAdminController::class, 'deleteInboxMessage'])->name('inbox.delete');
+            Route::post('/{slug}/reset', [SitePagesAdminController::class, 'resetPage'])->where('slug', '[a-z0-9-]+')->name('reset');
+            Route::post('/{slug}', [SitePagesAdminController::class, 'savePage'])->where('slug', '[a-z0-9-]+')->name('save');
+            Route::delete('/{slug}', [SitePagesAdminController::class, 'deletePage'])->where('slug', '[a-z0-9-]+')->name('delete');
+        });
     });
 });

@@ -88,12 +88,24 @@
                 </div>
             </div>
             <div class="topbar-right">
-                <nav class="header-auth-bar" aria-label="Account and Header Actions">
-                    <a href="{{ route('facebook.index') }}" class="header-btn">FB Reels</a>
-                    <a href="{{ route('xhamster.index') }}" class="header-btn">xHamster</a>
-                    <a href="{{ route('welcome') }}" class="header-btn">Guide</a>
-                    <a href="{{ route('extension.index') }}" class="header-btn">Extension</a>
-                    <a href="{{ route('docs') }}" class="header-btn">API Docs</a>
+                @php
+                    $__pagesSvc = app(\App\Services\SitePagesService::class);
+                    $__siteCfg = $__pagesSvc->getConfig();
+                    $__headerPages = $__pagesSvc->getHeaderPages();
+                @endphp
+                <nav class="header-auth-bar" aria-label="Main Header Navigation">
+                    @if (! empty($__siteCfg['show_header_guide']))
+                        <a href="{{ route('welcome') }}" class="header-btn">Guide</a>
+                    @endif
+                    @if (! empty($__siteCfg['show_header_extension']))
+                        <a href="{{ route('extension.index') }}" class="header-btn">Extension</a>
+                    @endif
+                    @if (! empty($__siteCfg['show_header_docs']))
+                        <a href="{{ route('docs') }}" class="header-btn">API Docs</a>
+                    @endif
+                    @foreach ($__headerPages as $__hp)
+                        <a href="{{ $__pagesSvc->urlForSlug($__hp['slug']) }}" class="header-btn">{{ $__hp['nav_label'] }}</a>
+                    @endforeach
                     @auth
                         <span class="user-chip" title="{{ auth()->user()->email }}">
                             <span class="user-avatar" aria-hidden="true">{{ strtoupper(substr((string) auth()->user()->name, 0, 1)) }}</span>
@@ -101,7 +113,6 @@
                         </span>
                         @if (auth()->user()->isActive())
                             <a href="{{ route('portal.index') }}" class="header-btn header-btn-primary">My Account</a>
-                            <a href="{{ route('portal.index') }}#history" class="header-btn">History</a>
                         @else
                             <a href="{{ route('auth.pending') }}" class="header-btn">Account Pending</a>
                         @endif

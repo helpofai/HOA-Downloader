@@ -541,7 +541,7 @@ class MultiPlatformMediaTest extends TestCase
             ->assertSee('Log Out')
             ->assertDontSee('Register Free');
 
-        // Active user sees My Account, History, Log Out (not Register Free)
+        // Active user sees My Account, policy links & Log Out (no redundant header History or Register Free)
         $active = User::query()->create([
             'name' => 'Active Member',
             'email' => 'activehdr@example.com',
@@ -555,7 +555,9 @@ class MultiPlatformMediaTest extends TestCase
             ->assertStatus(200)
             ->assertSee('Active Member')
             ->assertSee('My Account')
-            ->assertSee('History')
+            ->assertSee('Privacy')
+            ->assertSee('Report')
+            ->assertDontSee('>History<', false)
             ->assertSee('Log Out')
             ->assertDontSee('Register Free');
 
@@ -563,7 +565,9 @@ class MultiPlatformMediaTest extends TestCase
             ->assertStatus(200)
             ->assertSee('Active Member')
             ->assertSee('My Account')
-            ->assertSee('History')
+            ->assertSee('Privacy')
+            ->assertSee('Report')
+            ->assertDontSee('>History<', false)
             ->assertSee('Log Out')
             ->assertDontSee('Register Free');
 

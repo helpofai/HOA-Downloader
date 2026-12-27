@@ -14,6 +14,7 @@ use App\Services\MediaExtractorService;
 use App\Services\Proxy\ProxyPoolService;
 use App\Services\RelaySyncService;
 use App\Services\SettingsService;
+use App\Services\SitePagesService;
 use App\Services\SubmittedCookieService;
 use App\Services\SystemUpdaterService;
 use App\Services\TeraboxService;
@@ -243,6 +244,11 @@ class AdminController extends Controller
             'ytdlpModes' => YtDlpService::SUPPORTED_MODES,
             'ytdlpLogs' => app(YtDlpLogService::class)->read(120),
             'diagnosticsLog' => app(DiagnosticsLogService::class)->read(),
+            'sitePagesService' => app(SitePagesService::class),
+            'sitePagesConfig' => app(SitePagesService::class)->getConfig(),
+            'sitePages' => app(SitePagesService::class)->getAllPages(),
+            'siteInbox' => app(SitePagesService::class)->getInboxMessages(),
+            'siteInboxOpenCount' => app(SitePagesService::class)->getOpenInboxCount(),
             'updater' => (static function (): array {
                 $svc = app(SystemUpdaterService::class);
 
