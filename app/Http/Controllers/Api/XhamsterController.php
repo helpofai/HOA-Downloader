@@ -85,13 +85,14 @@ class XhamsterController extends Controller
 
         $result['files'] = array_map(function (array $file) use ($apiKey, $result, $userId): array {
             if (! empty($file['direct_url'])) {
-                $isHls = ($file['source_type'] ?? '') === 'xhamster_hls' || str_ends_with((string) ($file['filename'] ?? ''), '.m3u8');
+                $isHls = $this->isHlsMediaPayload($file);
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
                     'url' => (string) $file['direct_url'],
                     'is_hls' => $isHls,
                     'filename' => (string) ($file['filename'] ?? 'xhamster-video.mp4'),
                     'mime_type' => (string) ($file['mime_type'] ?? ($isHls ? 'application/vnd.apple.mpegurl' : 'video/mp4')),
                     'referer' => $result['url'],
+                    'user_agent' => $file['user_agent'] ?? null,
                     'user_id' => $userId,
                     'platform' => 'xhamster',
                     'platform_label' => 'xHamster',
@@ -119,13 +120,14 @@ class XhamsterController extends Controller
 
         $result['video_qualities'] = array_map(function (array $q) use ($apiKey, $safeBase, $result, $userId): array {
             if (! empty($q['url'])) {
-                $isHls = ($q['source_type'] ?? '') === 'xhamster_hls' || ($q['format'] ?? '') === 'm3u8';
+                $isHls = $this->isHlsMediaPayload($q);
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
                     'url' => (string) $q['url'],
                     'is_hls' => $isHls,
                     'filename' => "{$safeBase}_{$q['quality']}.{$q['format']}",
                     'mime_type' => (string) ($q['mime_type'] ?? ($isHls ? 'application/vnd.apple.mpegurl' : 'video/mp4')),
                     'referer' => $result['url'],
+                    'user_agent' => $q['user_agent'] ?? null,
                     'user_id' => $userId,
                     'platform' => 'xhamster',
                     'platform_label' => 'xHamster',
@@ -321,6 +323,8 @@ class XhamsterController extends Controller
                     asAttachment: $asAttachment,
                     headOnly: $request->isMethod('HEAD'),
                     ffmpeg: $this->ffmpeg,
+                    userAgent: isset($payload['user_agent']) ? (string) $payload['user_agent'] : null,
+                    platform: 'xhamster',
                 );
             } catch (TeraboxException $e) {
                 return response()->json([

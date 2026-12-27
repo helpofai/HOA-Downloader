@@ -152,6 +152,13 @@ class YtDlpFormatMapper
                 ? (int) round((float) $fmt['tbr'])
                 : (isset($fmt['abr']) && is_numeric($fmt['abr']) ? (int) round((float) $fmt['abr']) : null);
 
+            $fmtUa = null;
+            if (is_array($fmt['http_headers'] ?? null) && ! empty($fmt['http_headers']['User-Agent'])) {
+                $fmtUa = (string) $fmt['http_headers']['User-Agent'];
+            } elseif (is_array($json['http_headers'] ?? null) && ! empty($json['http_headers']['User-Agent'])) {
+                $fmtUa = (string) $json['http_headers']['User-Agent'];
+            }
+
             // Audio-only stream
             if (($vcodec === 'none' || $vcodec === '') && $acodec !== 'none' && $acodec !== '' && ! $isHls) {
                 $audioExt = in_array($ext, ['m4a', 'mp3', 'opus', 'webm', 'ogg', 'wav', 'aac'], true) ? ($ext === 'webm' ? 'opus' : $ext) : 'm4a';
@@ -170,6 +177,7 @@ class YtDlpFormatMapper
                     'published_at' => $publishedAt,
                     'native' => true,
                     'requires_ffmpeg' => false,
+                    'user_agent' => $fmtUa,
                     'url' => $streamUrl,
                 ];
 
@@ -205,6 +213,7 @@ class YtDlpFormatMapper
                 'published_at' => $publishedAt,
                 'has_audio' => $hasAudio || $isHls,
                 'source_type' => $isHls ? $hlsSourceType : 'direct_url',
+                'user_agent' => $fmtUa,
                 'url' => $streamUrl,
             ];
         }

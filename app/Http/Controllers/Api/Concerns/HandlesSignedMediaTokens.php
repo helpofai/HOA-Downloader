@@ -99,6 +99,8 @@ trait HandlesSignedMediaTokens
                     asAttachment: true,
                     headOnly: $request->isMethod('HEAD'),
                     ffmpeg: $ffmpeg ?? app(FfmpegService::class),
+                    userAgent: isset($payload['user_agent']) ? (string) $payload['user_agent'] : null,
+                    platform: isset($payload['platform']) ? (string) $payload['platform'] : null,
                 );
             } catch (TeraboxException $e) {
                 return response()->json([

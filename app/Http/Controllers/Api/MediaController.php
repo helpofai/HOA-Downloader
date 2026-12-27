@@ -205,7 +205,7 @@ class MediaController extends Controller
                         'filename' => (string) ($file['filename'] ?? 'video.mp4'),
                         'mime_type' => (string) ($file['mime_type'] ?? 'video/mp4'),
                         'referer' => $result['url'],
-                        'user_agent' => $streamUserAgent,
+                        'user_agent' => $file['user_agent'] ?? $streamUserAgent,
                         'force_relay' => $forceRelay,
                         'user_id' => $userId,
                         'platform' => $result['platform'],
@@ -269,6 +269,7 @@ class MediaController extends Controller
                     'filename' => "{$safeBase}_{$q['quality']}.{$q['format']}",
                     'mime_type' => 'application/vnd.apple.mpegurl',
                     'referer' => $result['url'],
+                    'user_agent' => $q['user_agent'] ?? null,
                     'user_id' => $userId,
                     'platform' => 'xhamster',
                     'platform_label' => 'xHamster',
@@ -295,7 +296,7 @@ class MediaController extends Controller
                     'filename' => "{$safeBase}_{$q['quality']}.{$q['format']}",
                     'mime_type' => (string) ($q['mime_type'] ?? 'video/mp4'),
                     'referer' => $result['url'],
-                    'user_agent' => $streamUserAgent,
+                    'user_agent' => $q['user_agent'] ?? $streamUserAgent,
                     'force_relay' => $forceRelay,
                     'user_id' => $userId,
                     'platform' => $result['platform'],
@@ -337,13 +338,15 @@ class MediaController extends Controller
             }
         }
 
-        $result['audio_formats'] = array_map(function (array $a) use ($apiKey, $safeBase, $result, $userId, $primaryAudioSourceUrl, $primaryFsId, $validated, $pwd): array {
+        $result['audio_formats'] = array_map(function (array $a) use ($apiKey, $safeBase, $result, $userId, $primaryAudioSourceUrl, $primaryFsId, $validated, $pwd, $forceRelay, $streamUserAgent): array {
             if (! empty($a['url']) && empty($a['requires_ffmpeg'])) {
                 $token = $this->mintMediaToken([
                     'url' => (string) $a['url'],
                     'filename' => "{$safeBase}_{$a['bitrate']}.{$a['format']}",
                     'mime_type' => (string) ($a['mime_type'] ?? 'audio/mp4'),
                     'referer' => $result['url'],
+                    'user_agent' => $a['user_agent'] ?? $streamUserAgent,
+                    'force_relay' => $forceRelay,
                     'user_id' => $userId,
                     'platform' => $result['platform'],
                     'platform_label' => $result['platform_label'] ?? ucfirst((string) $result['platform']),

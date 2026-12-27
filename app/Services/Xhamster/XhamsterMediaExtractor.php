@@ -396,89 +396,115 @@ class XhamsterMediaExtractor
         bool $asAttachment = true,
         bool $headOnly = false,
         ?FfmpegService $ffmpeg = null,
+        ?string $userAgent = null,
+        ?string $platform = null,
     ): StreamedResponse {
+        $baseName = pathinfo(str_replace(['"', "\r", "\n", '\\', '/'], '_', $filename), PATHINFO_FILENAME) ?: 'video';
+        $disposition = $asAttachment ? 'attachment' : 'inline';
+        $effectiveUa = (is_string($userAgent) && trim($userAgent) !== '')
+            ? trim($userAgent)
+            : $this->httpClient->pickUserAgent();
+        $isXhamster = $platform === null || strtolower($platform) === 'xhamster';
+        $xhCookie = $isXhamster ? config('terabox.xhamster.cookie') : null;
+        $cookieHeader = (is_string($xhCookie) && trim($xhCookie) !== '') ? trim($xhCookie) : null;
+
+        // Live-stream FFmpeg HLS->MP4 straight to stdout (`pipe:1`) — instant first byte,
+        // zero /tmp buffering, no 120s synchronous timeout, works cleanly for 5h+ videos.
+        $binary = (! $headOnly && $ffmpeg !== null && $ffmpeg->isServerReady())
+            ? $ffmpeg->resolveBinaryPath()
+            : null;
+
+        if ($binary !== null && is_file($binary)) {
+            $headerLines = "Referer: {$referer}\r\n";
+            if ($cookieHeader !== null) {
+                $headerLines .= "Cookie: {$cookieHeader}\r\n";
+            }
+
+            $cmd = [
+                $binary, '-y', '-hide_banner', '-loglevel', 'error',
+                '-user_agent', $effectiveUa,
+                '-headers', $headerLines,
+                '-reconnect', '1',
+                '-reconnect_streamed', '1',
+                '-reconnect_delay_max', '5',
+                '-i', $m3u8Url,
+                '-c', 'copy',
+                '-bsf:a', 'aac_adtstoasc',
+                '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
+                '-f', 'mp4',
+                'pipe:1',
+            ];
+
+            $proxy = config('terabox.http_proxy');
+            if (is_string($proxy) && trim($proxy) !== '') {
+                array_splice($cmd, 4, 0, ['-http_proxy', trim($proxy)]);
+            }
+
+            return new StreamedResponse(function () use ($cmd, $m3u8Url, $referer, $effectiveUa, $cookieHeader): void {
+                if (function_exists('set_time_limit')) {
+                    @set_time_limit(0);
+                }
+                while (ob_get_level() > 0) {
+                    @ob_end_flush();
+                }
+
+                $proc = @proc_open(
+                    $cmd,
+                    [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                    $pipes
+                );
+
+                $emittedBytes = 0;
+                if (is_resource($proc)) {
+                    fclose($pipes[0]);
+                    stream_set_blocking($pipes[2], false);
+                    try {
+                        while (! feof($pipes[1])) {
+                            if (function_exists('connection_aborted') && connection_aborted()) {
+                                break;
+                            }
+                            $chunk = fread($pipes[1], 65536);
+                            if ($chunk === false) {
+                                break;
+                            }
+                            if ($chunk !== '') {
+                                $emittedBytes += strlen($chunk);
+                                echo $chunk;
+                                if (function_exists('flush')) {
+                                    flush();
+                                }
+                            }
+                        }
+                    } finally {
+                        fclose($pipes[1]);
+                        fclose($pipes[2]);
+                        @proc_close($proc);
+                    }
+                }
+
+                // Seamless fallback if FFmpeg could not emit any bytes (e.g. unusual codec or host restriction)
+                if ($emittedBytes === 0 && ! (function_exists('connection_aborted') && connection_aborted())) {
+                    $resolved = $this->resolveHlsSegments($m3u8Url, $referer);
+                    $this->pipeSegmentsWithCurl($resolved['init_url'], $resolved['segments'], $referer, static function (string $chunk): void {
+                        echo $chunk;
+                        if (function_exists('flush')) {
+                            flush();
+                        }
+                    }, $effectiveUa, $cookieHeader);
+                }
+            }, 200, [
+                'Content-Type' => 'video/mp4',
+                'Content-Disposition' => "{$disposition}; filename=\"{$baseName}.mp4\"",
+                'Cache-Control' => 'private, no-store',
+                'X-Accel-Buffering' => 'no',
+            ]);
+        }
+
+        // Pure-PHP Keep-Alive Segment Streaming (full video TS stream; browser WASM remuxes to MP4)
         $resolved = $this->resolveHlsSegments($m3u8Url, $referer);
         $segments = $resolved['segments'];
         $initUrl = $resolved['init_url'];
         $estimatedBytes = $resolved['estimated_bytes'];
-        $baseName = pathinfo(str_replace(['"', "\r", "\n", '\\', '/'], '_', $filename), PATHINFO_FILENAME) ?: 'xhamster_video';
-
-        // Server FFmpeg mode: download all segments cleanly to temp TS and losslessly mux into a faststart MP4
-        if (! $headOnly && $ffmpeg !== null && $ffmpeg->isServerReady()) {
-            $binary = $ffmpeg->resolveBinaryPath();
-            $tempTs = tempnam(sys_get_temp_dir(), 'hoa_xh_ts_');
-            $tempMp4Base = tempnam(sys_get_temp_dir(), 'hoa_xh_mp4_');
-            if ($binary !== null && $tempTs !== false && $tempMp4Base !== false) {
-                @unlink($tempMp4Base);
-                $tempMp4 = "{$tempMp4Base}.mp4";
-                try {
-                    $fh = fopen($tempTs, 'wb');
-                    if ($fh === false) {
-                        throw new TeraboxException('Unable to write temporary segment buffer.', 500);
-                    }
-                    $this->pipeSegmentsWithCurl($initUrl, $segments, $referer, static function (string $chunk) use ($fh): void {
-                        fwrite($fh, $chunk);
-                    });
-                    fclose($fh);
-
-                    $cmd = [
-                        $binary, '-y', '-hide_banner', '-loglevel', 'error',
-                        '-i', $tempTs,
-                        '-c', 'copy',
-                        '-bsf:a', 'aac_adtstoasc',
-                        '-movflags', '+faststart',
-                        $tempMp4,
-                    ];
-                    $proc = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-                    if (is_resource($proc)) {
-                        fclose($pipes[0]);
-                        stream_get_contents($pipes[1]);
-                        fclose($pipes[1]);
-                        stream_get_contents($pipes[2]);
-                        fclose($pipes[2]);
-                        $code = proc_close($proc);
-                        if ($code === 0 && is_file($tempMp4) && filesize($tempMp4) > 0) {
-                            $size = (int) filesize($tempMp4);
-                            @unlink($tempTs);
-                            $disposition = $asAttachment ? 'attachment' : 'inline';
-
-                            return new StreamedResponse(function () use ($tempMp4): void {
-                                try {
-                                    $out = fopen($tempMp4, 'rb');
-                                    if ($out !== false) {
-                                        while (! feof($out)) {
-                                            echo fread($out, 65536);
-                                            if (function_exists('flush')) {
-                                                flush();
-                                            }
-                                        }
-                                        fclose($out);
-                                    }
-                                } finally {
-                                    @unlink($tempMp4);
-                                }
-                            }, 200, [
-                                'Content-Type' => 'video/mp4',
-                                'Content-Length' => (string) $size,
-                                'X-Total-Bytes' => (string) $size,
-                                'Access-Control-Expose-Headers' => 'Content-Length, X-Total-Bytes',
-                                'Content-Disposition' => "{$disposition}; filename=\"{$baseName}.mp4\"",
-                                'Cache-Control' => 'private, no-store',
-                                'X-Accel-Buffering' => 'no',
-                            ]);
-                        }
-                    }
-                    @unlink($tempTs);
-                    @unlink($tempMp4);
-                } catch (\Throwable) {
-                    @unlink($tempTs);
-                    @unlink($tempMp4);
-                }
-            }
-        }
-
-        // Pure-PHP Keep-Alive Segment Streaming (full video TS stream; browser WASM remuxes to MP4)
-        $disposition = $asAttachment ? 'attachment' : 'inline';
         $headers = [
             'Content-Type' => 'video/mp2t',
             'Content-Disposition' => "{$disposition}; filename=\"{$baseName}.ts\"",
@@ -491,7 +517,7 @@ class XhamsterMediaExtractor
             $headers['Access-Control-Expose-Headers'] = 'Content-Length, X-Total-Bytes, X-HLS-Segment-Count';
         }
 
-        return new StreamedResponse(function () use ($initUrl, $segments, $referer, $headOnly): void {
+        return new StreamedResponse(function () use ($initUrl, $segments, $referer, $headOnly, $effectiveUa, $cookieHeader): void {
             if ($headOnly) {
                 return;
             }
@@ -507,7 +533,7 @@ class XhamsterMediaExtractor
                 if (function_exists('flush')) {
                     flush();
                 }
-            });
+            }, $effectiveUa, $cookieHeader);
         }, 200, $headers);
     }
 
@@ -602,7 +628,7 @@ class XhamsterMediaExtractor
      * @param  list<string>  $segments
      * @param  callable(string): void  $sink
      */
-    private function pipeSegmentsWithCurl(?string $initUrl, array $segments, string $referer, callable $sink): void
+    private function pipeSegmentsWithCurl(?string $initUrl, array $segments, string $referer, callable $sink, ?string $userAgent = null, ?string $cookieHeader = null): void
     {
         $queue = $segments;
         if ($initUrl !== null && $initUrl !== '') {
@@ -612,14 +638,13 @@ class XhamsterMediaExtractor
         $verifySsl = (bool) config('terabox.verify_ssl', true);
         $caPath = CaBundle::getSystemCaRootBundlePath();
         $reqHeaders = [
-            'User-Agent: '.$this->httpClient->pickUserAgent(),
+            'User-Agent: '.(($userAgent !== null && trim($userAgent) !== '') ? trim($userAgent) : $this->httpClient->pickUserAgent()),
             'Referer: '.$referer,
             'Accept: */*',
             'Connection: keep-alive',
         ];
-        $xhCookie = config('terabox.xhamster.cookie');
-        if (is_string($xhCookie) && trim($xhCookie) !== '') {
-            $reqHeaders[] = 'Cookie: '.trim($xhCookie);
+        if ($cookieHeader !== null && trim($cookieHeader) !== '') {
+            $reqHeaders[] = 'Cookie: '.trim($cookieHeader);
         }
 
         $ch = curl_init();
