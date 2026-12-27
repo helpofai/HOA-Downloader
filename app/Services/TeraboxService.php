@@ -4,12 +4,14 @@ namespace App\Services;
 
 use App\Exceptions\TeraboxException;
 use App\Services\Terabox\TeraboxDlinkResolver;
+use App\Services\Terabox\TeraboxHlsStreamer;
 use App\Services\Terabox\TeraboxHtmlParser;
 use App\Services\Terabox\TeraboxHttpClient;
 use App\Services\Terabox\TeraboxShareClient;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TeraboxService
 {
@@ -383,6 +385,39 @@ class TeraboxService
         ?string $segmentBaseUrl = null,
         ?string $apiKey = null,
     ): string {
+        $source = $this->resolveHlsManifest(
+            url: $url,
+            fsId: $fsId,
+            quality: $quality,
+            pwd: $pwd,
+            cookie: $cookie,
+            dir: $dir,
+        );
+
+        $segmentEndpoint = $segmentBaseUrl ?? url('/api/segment');
+
+        return $this->rewriteM3u8Playlist(
+            $source['body'],
+            $source['manifest_url'],
+            $source['headers'],
+            $segmentEndpoint,
+            $apiKey
+        );
+    }
+
+    /**
+     * Resolve upstream TeraBox HLS manifest body, URL, headers, and filename.
+     *
+     * @return array{body: string, manifest_url: string, origin: string, headers: array<string, string>, filename: string}
+     */
+    public function resolveHlsManifest(
+        string $url,
+        ?string $fsId = null,
+        string $quality = '720',
+        ?string $pwd = null,
+        ?string $cookie = null,
+        string $dir = '/',
+    ): array {
         $resolved = $this->resolve($url, [
             'dir' => $dir,
             'pwd' => $pwd,
@@ -474,10 +509,26 @@ class TeraboxService
             );
         }
 
-        $segmentEndpoint = $segmentBaseUrl ?? url('/api/segment');
-        $headers = $this->buildStreamHeaders($activeCookie, $succeededOrigin);
+        $baseName = pathinfo((string) ($target['filename'] ?? 'terabox_video'), PATHINFO_FILENAME) ?: 'terabox_video';
 
-        return $this->rewriteM3u8Playlist($body, "{$succeededOrigin}/share/streaming", $headers, $segmentEndpoint, $apiKey);
+        return [
+            'body' => $body,
+            'manifest_url' => "{$succeededOrigin}/share/streaming",
+            'origin' => $succeededOrigin,
+            'headers' => $this->buildStreamHeaders($activeCookie, $succeededOrigin),
+            'filename' => "{$baseName}_{$quality}p.mp4",
+        ];
+    }
+
+    /**
+     * Stream a full playable MP4 download from a resolved TeraBox HLS manifest via FFmpeg `pipe:1`
+     * (zero /tmp buffering, `@set_time_limit(0)`), with pure-PHP fallback to MPEG-TS.
+     *
+     * @param  array{body: string, manifest_url: string, origin: string, headers: array<string, string>, filename: string}  $source
+     */
+    public function streamHlsDownloadResponse(array $source, ?FfmpegService $ffmpeg = null, bool $headOnly = false): StreamedResponse
+    {
+        return (new TeraboxHlsStreamer($this->parser))->streamDownloadResponse($source, $ffmpeg, $headOnly);
     }
 
     /**

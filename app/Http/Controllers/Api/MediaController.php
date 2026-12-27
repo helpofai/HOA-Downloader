@@ -244,16 +244,16 @@ class MediaController extends Controller
             }
 
             if (($q['source_type'] ?? '') === 'terabox_hls') {
-                $params = http_build_query(array_filter([
+                $baseParams = array_filter([
                     'url' => $validated['url'],
                     'fs_id' => $q['fs_id'] ?? null,
                     'dir' => $result['dir'] !== '/' ? $result['dir'] : null,
                     'pwd' => $pwd,
                     'quality' => $q['hls_quality'] ?? '720',
                     'api_key' => $apiKey,
-                ], static fn (mixed $v): bool => $v !== null && $v !== ''));
-                $q['stream_url'] = url('/api/hls').'?'.$params;
-                $q['download_url'] = url('/api/hls').'?'.$params;
+                ], static fn (mixed $v): bool => $v !== null && $v !== '');
+                $q['stream_url'] = url('/api/hls').'?'.http_build_query($baseParams);
+                $q['download_url'] = url('/api/hls').'?'.http_build_query([...$baseParams, 'download' => '1']);
                 unset($q['url']);
 
                 return $q;

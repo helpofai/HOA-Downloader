@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Exceptions\TeraboxException;
 use App\Http\Controllers\Controller;
 use App\Services\CookiePoolService;
+use App\Services\FfmpegService;
 use App\Services\PlayerEmbedService;
 use App\Services\StreamProxyService;
 use App\Services\SubmittedCookieService;
@@ -308,6 +309,23 @@ class TeraboxController extends Controller
         $customCookie = $validated['cookie'] ?? $request->header('X-Terabox-Cookie');
 
         try {
+            if ($request->boolean('download')) {
+                $source = $this->terabox->resolveHlsManifest(
+                    url: $validated['url'],
+                    fsId: $validated['fs_id'] ?? null,
+                    quality: (string) ($validated['quality'] ?? '720'),
+                    pwd: is_string($pwd) ? $pwd : null,
+                    cookie: is_string($customCookie) ? $customCookie : null,
+                    dir: $validated['dir'] ?? '/',
+                );
+
+                return $this->terabox->streamHlsDownloadResponse(
+                    source: $source,
+                    ffmpeg: app(FfmpegService::class),
+                    headOnly: $request->isMethod('HEAD'),
+                );
+            }
+
             $playlist = $this->terabox->fetchHlsPlaylist(
                 url: $validated['url'],
                 fsId: $validated['fs_id'] ?? null,
