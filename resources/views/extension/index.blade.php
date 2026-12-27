@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>HOA Downloader Extension (v{{ $version }}) — Chrome, Edge, Brave, Opera &amp; Firefox</title>
     <meta name="description" content="Install the free HOA Downloader browser-first hybrid extension (Manifest V3). Download videos, audio &amp; HLS streams from YouTube, xHamster, TeraBox, Facebook, Instagram, TikTok &amp; X right inside your own browser.">
+    {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'))->render() !!}
     <style>
 {!! view()->file(resource_path('views/extension/styles.blade.php'), $__data)->render() !!}
     </style>
@@ -15,10 +16,11 @@
 <header class="nav">
     <div class="wrap nav-inner">
         <a href="{{ route('home') }}" class="brand">
-            <span class="brand-mark" aria-hidden="true">
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-            </span>
-            <span>HOA Downloader</span>
+            @php $__exBrandSvc = app(\App\Services\SiteBrandingService::class); $__exBrand = $__exBrandSvc->get(); $__exCustom = $__exBrandSvc->assetUrl('logo') !== null; @endphp
+            {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'full', 'height' => 40])->render() !!}
+            @if ($__exCustom && ! empty($__exBrand['show_logo_text']))
+                <span>{{ $__exBrand['brand_name'] ?? 'HOA Downloader' }}</span>
+            @endif
         </a>
         <nav class="nav-links" aria-label="Extension navigation">
             <a href="#features" class="nav-link hide-sm">Features</a>
@@ -26,6 +28,7 @@
             <a href="#install" class="nav-link">Install</a>
             <a href="#faq" class="nav-link hide-sm">FAQ</a>
             <a href="{{ route('home') }}" class="nav-link hide-sm">Web App</a>
+            {!! view()->file(resource_path('views/partials/net-speed-meter.blade.php'))->render() !!}
             <a href="{{ $chromiumUrl }}" class="nav-cta">Download v{{ $version }}</a>
         </nav>
     </div>

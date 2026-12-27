@@ -212,7 +212,9 @@
         quickChips.forEach((c) => c.classList.toggle('active', c.dataset.chipPlatform === key));
         if (targetBtn) {
             urlInput.placeholder = targetBtn.dataset.placeholder || '';
-            activePlatformBadge.textContent = 'Platform: ' + targetBtn.querySelector('.sb-label').textContent;
+            if (activePlatformBadge) {
+                activePlatformBadge.textContent = 'Platform: ' + targetBtn.querySelector('.sb-label').textContent;
+            }
         }
         pwdInput.style.display = (key === 'auto' || key === 'terabox') ? '' : 'none';
         updateCookieCardForPlatform(key);
@@ -699,6 +701,9 @@
             }
         }
         const totalJobs = downloadJobs.size;
+        if (totalSpeed > 0 && window.hoaNetMeter) {
+            window.hoaNetMeter.reportSpeed(totalSpeed, activeCount > 1 ? `${activeCount} Downloads` : 'Live DL');
+        }
         const avgPct = activeCount > 0 ? Math.round(pctSum / activeCount) : (doneCount > 0 ? 100 : 0);
 
         if (dlmPauseAllBtn) {
@@ -812,4 +817,25 @@
         }
         refreshDownloadManagerSummary();
     });
+
+    // Header user-chip dropdown toggle
+    const hoaUserMenu = document.getElementById('hoaUserMenu');
+    const hoaUserChipBtn = document.getElementById('hoaUserChipBtn');
+    if (hoaUserMenu && hoaUserChipBtn) {
+        const closeUserMenu = () => {
+            hoaUserMenu.classList.remove('open');
+            hoaUserChipBtn.setAttribute('aria-expanded', 'false');
+        };
+        hoaUserChipBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isOpen = hoaUserMenu.classList.toggle('open');
+            hoaUserChipBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        });
+        document.addEventListener('click', (e) => {
+            if (!hoaUserMenu.contains(e.target)) closeUserMenu();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeUserMenu();
+        });
+    }
 

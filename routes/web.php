@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\ProxyAdminController;
+use App\Http\Controllers\Admin\SiteBrandingAdminController;
 use App\Http\Controllers\Admin\SitePagesAdminController;
 use App\Http\Controllers\Admin\SubmittedCookieAdminController;
 use App\Http\Controllers\Admin\YouTubeAdminController;
@@ -16,6 +17,7 @@ use App\Models\MediaActivity;
 use App\Services\CookiePoolService;
 use App\Services\HumanVerificationService;
 use App\Services\MediaExtractorService;
+use App\Services\SiteBrandingService;
 use App\Services\WebUiAccessService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -45,6 +47,18 @@ Route::get('/', function (
 })->name('home');
 
 Route::view('/welcome', 'welcome')->name('welcome');
+
+Route::get('/manifest.webmanifest', function (SiteBrandingService $branding) {
+    $data = $branding->get();
+    if (empty($data['pwa_enabled'])) {
+        abort(404);
+    }
+
+    return response()
+        ->json($branding->buildManifest())
+        ->header('Content-Type', 'application/manifest+json; charset=UTF-8')
+        ->header('Cache-Control', 'public, max-age=300');
+})->name('manifest');
 
 Route::get('/extension', [ExtensionController::class, 'index'])->name('extension.index');
 Route::get('/extension/download', [ExtensionController::class, 'download'])->name('extension.download');
@@ -282,6 +296,14 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::post('/ytdlp/install', [YtDlpAdminController::class, 'installBinary'])->name('ytdlp.install');
         Route::post('/ytdlp/update', [YtDlpAdminController::class, 'updateBinary'])->name('ytdlp.update');
         Route::post('/ytdlp/logs/clear', [YtDlpAdminController::class, 'clearLogs'])->name('ytdlp.logs.clear');
+
+        // Site Branding, Favicon, Logo & Global SEO
+        Route::prefix('branding')->name('branding.')->group(function (): void {
+            Route::post('/settings', [SiteBrandingAdminController::class, 'saveBranding'])->name('settings');
+            Route::post('/seo', [SiteBrandingAdminController::class, 'saveSeo'])->name('seo');
+            Route::post('/upload/{slot}', [SiteBrandingAdminController::class, 'uploadAsset'])->where('slot', '[a-z_]+')->name('upload');
+            Route::delete('/asset/{slot}', [SiteBrandingAdminController::class, 'deleteAsset'])->where('slot', '[a-z_]+')->name('delete');
+        });
 
         // Managed Site Pages, Header/Footer Menus & Contact/Report Inbox
         Route::prefix('pages')->name('pages.')->group(function (): void {

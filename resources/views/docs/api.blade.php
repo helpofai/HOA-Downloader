@@ -10,6 +10,7 @@
     <meta name="description" content="Complete REST API documentation, live API playground, beginner guide, and SDK examples in cURL, JavaScript, PHP, and Python for HOA Downloader.">
     <meta name="author" content="{{ config('app.author', 'Rajib Adhikary and the HelpOfAi team') }}">
     <link rel="canonical" href="{{ route('docs') }}">
+    {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'))->render() !!}
     <style>
 {!! view()->file(resource_path('views/docs/api.styles.blade.php'), $__data)->render() !!}
     </style>

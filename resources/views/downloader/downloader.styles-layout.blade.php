@@ -113,6 +113,9 @@
             padding: 16px 14px; border-bottom: 1px solid var(--border);
         }
         .sb-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 0.96rem; white-space: nowrap; overflow: hidden; }
+        .sb-logo-mini { display: none !important; }
+        .sidebar.collapsed .sb-logo-full { display: none !important; }
+        .sidebar.collapsed .sb-logo-mini { display: block !important; }
         .sb-logo {
             width: 34px; height: 34px; border-radius: 10px;
             background: linear-gradient(135deg, var(--accent), var(--ok));
@@ -187,7 +190,34 @@
             padding: 4px 10px 4px 5px; border-radius: 999px;
             background: var(--surface-2); border: 1px solid var(--border-strong);
             font-size: 0.78rem; font-weight: 600; color: var(--text); text-decoration: none;
+            cursor: pointer; transition: border-color .14s, background .14s;
         }
+        .user-chip:hover { background: var(--surface-3); border-color: rgba(56, 189, 248, 0.65); }
+        .user-chip-caret { font-size: 0.7rem; color: var(--muted); transition: transform .16s; }
+        .hoa-user-menu { position: relative; display: inline-flex; }
+        .hoa-user-menu.open .user-chip-caret { transform: rotate(180deg); }
+        .hoa-user-dropdown {
+            position: absolute; top: calc(100% + 8px); right: 0; min-width: 215px;
+            background: linear-gradient(170deg, rgba(16, 26, 48, 0.98), rgba(8, 14, 28, 0.98));
+            backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 13px;
+            padding: 7px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+            display: none; flex-direction: column; gap: 2px; z-index: 800;
+        }
+        .hoa-user-menu.open .hoa-user-dropdown { display: flex; }
+        .hoa-ud-head { padding: 7px 10px 8px; display: flex; flex-direction: column; line-height: 1.25; }
+        .hoa-ud-head strong { font-size: 0.84rem; color: #f8fafc; }
+        .hoa-ud-head span { font-size: 0.71rem; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .hoa-ud-sep { height: 1px; background: rgba(148, 163, 184, 0.14); margin: 4px 6px; }
+        .hoa-ud-item {
+            width: 100%; display: flex; align-items: center; gap: 8px;
+            padding: 8px 10px; border-radius: 8px; border: none; background: transparent;
+            color: #cbd5e1; font-size: 0.82rem; font-weight: 600; text-decoration: none;
+            text-align: left; cursor: pointer; transition: background .12s, color .12s;
+        }
+        .hoa-ud-item:hover { background: rgba(56, 189, 248, 0.14); color: #f8fafc; }
+        .hoa-ud-logout { color: #fca5a5; }
+        .hoa-ud-logout:hover { background: rgba(239, 68, 68, 0.16); color: #fecaca; }
         .user-avatar {
             width: 24px; height: 24px; border-radius: 50%;
             background: linear-gradient(135deg, var(--accent), var(--ok));

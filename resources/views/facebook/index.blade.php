@@ -10,6 +10,7 @@
     <meta name="description" content="Download public Facebook Videos, Watch clips, Facebook Reels, and fb.watch links in 1080p HD MP4, SD MP4, or MP3 audio with live speed progress.">
     <meta name="author" content="{{ config('app.author', 'Rajib Adhikary and the HelpOfAi team') }}">
     <link rel="canonical" href="{{ route('facebook.index') }}">
+    {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'))->render() !!}
     <style>
         :root {
             --bg: #070b14;
@@ -165,10 +166,11 @@
 <div class="wrap">
     <header class="topbar">
         <a href="{{ route('facebook.index') }}" class="brand">
-            <span class="logo">FB</span>
+            {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'icon', 'height' => 36])->render() !!}
             <span>Facebook Video &amp; Reels Downloader</span>
         </a>
         <nav class="nav-bar" aria-label="Facebook Navigation">
+            {!! view()->file(resource_path('views/partials/net-speed-meter.blade.php'))->render() !!}
             <a href="{{ route('home') }}" class="btn btn-sm">All Platforms</a>
             <a href="{{ route('docs') }}" class="btn btn-sm">API Docs</a>
             @auth

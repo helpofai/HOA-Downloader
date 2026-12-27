@@ -253,7 +253,9 @@
             const data = json.data;
             currentData = data;
             currentDir = data.dir || '/';
-            activePlatformBadge.textContent = 'Platform: ' + (data.platform_label || data.platform);
+            if (activePlatformBadge) {
+                activePlatformBadge.textContent = 'Platform: ' + (data.platform_label || data.platform);
+            }
 
             if (data.note) {
                 showAlert(data.note, 'info');

@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>YouTube Video, Shorts &amp; Music Downloader - {{ config('app.name', 'HOA Downloader') }}</title>
+    {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'))->render() !!}
     <style>
         :root {
             --bg: #050914;
@@ -110,10 +111,11 @@
 <div class="wrap">
     <header class="topbar">
         <a href="{{ route('home') }}" class="brand">
-            <span class="logo">YT</span>
+            {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'icon', 'height' => 36])->render() !!}
             <span>{{ config('app.name', 'HOA Downloader') }} &mdash; YouTube</span>
         </a>
         <nav class="nav">
+            {!! view()->file(resource_path('views/partials/net-speed-meter.blade.php'))->render() !!}
             <a href="{{ route('home') }}" class="btn btn-sm">All Platforms</a>
             <a href="{{ route('facebook.index') }}" class="btn btn-sm">Facebook</a>
             <a href="{{ route('docs') }}#youtube-api" class="btn btn-sm">API Docs</a>

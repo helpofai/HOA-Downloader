@@ -5,8 +5,8 @@
     <aside class="sidebar" id="landingSidebar">
         <div class="sb-head">
             <div class="sb-brand">
-                <span class="sb-logo">HOA</span>
-                <span class="sb-brand-text">HOA Downloader</span>
+                {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'full', 'height' => 42, 'maxWidth' => '188px', 'class' => 'sb-logo-full'])->render() !!}
+                {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'icon', 'height' => 34, 'class' => 'sb-logo-mini'])->render() !!}
             </div>
             <button type="button" class="sb-toggle" id="sbCollapseBtn" title="Collapse sidebar">&#171;</button>
         </div>
@@ -72,19 +72,11 @@
             <div class="topbar-left" style="flex-wrap:wrap; flex:1; min-width:0;">
                 <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu" aria-expanded="false">&#9776;</button>
                 <div class="topbar-status-group">
-                    <span class="status-chip" id="activePlatformBadge">Platform: Auto Detect</span>
-                    <span class="status-chip" id="cookieBadge">
-                        <span class="dot {{ ($cookieStatus['healthy'] ?? 0) > 0 ? '' : 'warn' }}"></span>
-                        Cookies: {{ $cookieStatus['healthy'] ?? 0 }}/{{ $cookieStatus['total'] ?? 0 }}
-                    </span>
-                    <span class="status-chip">
-                        <span class="dot {{ $apiKeyRequired ? 'warn' : '' }}"></span>
-                        API Auth: {{ $apiKeyRequired ? 'Required' : 'Open' }}
-                    </span>
                     <button type="button" class="status-chip" id="openDownloadManagerBtn" style="cursor:pointer; display:none;" title="Open Download Manager">
                         <span class="dot"></span>
                         Downloads: <strong id="topbarDlCount">0</strong>
                     </button>
+                    {!! view()->file(resource_path('views/partials/net-speed-meter.blade.php'))->render() !!}
                 </div>
             </div>
             <div class="topbar-right">
@@ -94,36 +86,57 @@
                     $__headerPages = $__pagesSvc->getHeaderPages();
                 @endphp
                 <nav class="header-auth-bar" aria-label="Main Header Navigation">
-                    @if (! empty($__siteCfg['show_header_guide']))
-                        <a href="{{ route('welcome') }}" class="header-btn">Guide</a>
-                    @endif
-                    @if (! empty($__siteCfg['show_header_extension']))
-                        <a href="{{ route('extension.index') }}" class="header-btn">Extension</a>
-                    @endif
-                    @if (! empty($__siteCfg['show_header_docs']))
-                        <a href="{{ route('docs') }}" class="header-btn">API Docs</a>
-                    @endif
                     @foreach ($__headerPages as $__hp)
                         <a href="{{ $__pagesSvc->urlForSlug($__hp['slug']) }}" class="header-btn">{{ $__hp['nav_label'] }}</a>
                     @endforeach
                     @auth
-                        <span class="user-chip" title="{{ auth()->user()->email }}">
-                            <span class="user-avatar" aria-hidden="true">{{ strtoupper(substr((string) auth()->user()->name, 0, 1)) }}</span>
-                            <span>{{ auth()->user()->name }}</span>
-                        </span>
-                        @if (auth()->user()->isActive())
-                            <a href="{{ route('portal.index') }}" class="header-btn header-btn-primary">My Account</a>
-                        @else
-                            <a href="{{ route('auth.pending') }}" class="header-btn">Account Pending</a>
-                        @endif
-                        @if (auth()->user()->isAdmin())
-                            <a href="{{ route('admin.dashboard') }}" class="header-btn">Admin</a>
-                        @endif
-                        <form method="POST" action="{{ route('auth.logout') }}" style="display:inline-flex; margin:0;">
-                            @csrf
-                            <button type="submit" class="header-btn">Log Out</button>
-                        </form>
+                        <div class="hoa-user-menu" id="hoaUserMenu">
+                            <button type="button" class="user-chip" id="hoaUserChipBtn" aria-expanded="false" aria-haspopup="menu" title="{{ auth()->user()->email }}">
+                                <span class="user-avatar" aria-hidden="true">{{ strtoupper(substr((string) auth()->user()->name, 0, 1)) }}</span>
+                                <span class="user-chip-name">{{ auth()->user()->name }}</span>
+                                <span class="user-chip-caret" aria-hidden="true">&#9662;</span>
+                            </button>
+                            <div class="hoa-user-dropdown" id="hoaUserDropdown" role="menu">
+                                <div class="hoa-ud-head">
+                                    <strong>{{ auth()->user()->name }}</strong>
+                                    <span>{{ auth()->user()->email }}</span>
+                                </div>
+                                <div class="hoa-ud-sep"></div>
+                                @if (auth()->user()->isActive())
+                                    <a href="{{ route('portal.index') }}" class="hoa-ud-item" role="menuitem">My Account</a>
+                                @else
+                                    <a href="{{ route('auth.pending') }}" class="hoa-ud-item" role="menuitem">Account Pending</a>
+                                @endif
+                                @if (auth()->user()->isAdmin())
+                                    <a href="{{ route('admin.dashboard') }}" class="hoa-ud-item" role="menuitem">Admin Dashboard</a>
+                                @endif
+                                <div class="hoa-ud-sep"></div>
+                                @if (! empty($__siteCfg['show_header_guide']))
+                                    <a href="{{ route('welcome') }}" class="hoa-ud-item" role="menuitem">Guide</a>
+                                @endif
+                                @if (! empty($__siteCfg['show_header_extension']))
+                                    <a href="{{ route('extension.index') }}" class="hoa-ud-item" role="menuitem">Extension</a>
+                                @endif
+                                @if (! empty($__siteCfg['show_header_docs']))
+                                    <a href="{{ route('docs') }}" class="hoa-ud-item" role="menuitem">API Docs</a>
+                                @endif
+                                <div class="hoa-ud-sep"></div>
+                                <form method="POST" action="{{ route('auth.logout') }}" style="margin:0;">
+                                    @csrf
+                                    <button type="submit" class="hoa-ud-item hoa-ud-logout" role="menuitem">Log Out</button>
+                                </form>
+                            </div>
+                        </div>
                     @else
+                        @if (! empty($__siteCfg['show_header_guide']))
+                            <a href="{{ route('welcome') }}" class="header-btn">Guide</a>
+                        @endif
+                        @if (! empty($__siteCfg['show_header_extension']))
+                            <a href="{{ route('extension.index') }}" class="header-btn">Extension</a>
+                        @endif
+                        @if (! empty($__siteCfg['show_header_docs']))
+                            <a href="{{ route('docs') }}" class="header-btn">API Docs</a>
+                        @endif
                         <a href="{{ route('auth.login') }}" class="header-btn">Sign In</a>
                         <a href="{{ route('auth.register') }}" class="header-btn header-btn-primary">Register Free</a>
                     @endauth

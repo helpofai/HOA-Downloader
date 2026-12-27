@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\FacebookController;
 use App\Http\Controllers\Api\MediaController;
+use App\Http\Controllers\Api\NetworkMeterController;
 use App\Http\Controllers\Api\SubmittedCookieController;
 use App\Http\Controllers\Api\TeraboxController;
 use App\Http\Controllers\Api\XhamsterController;
@@ -15,6 +16,12 @@ use Illuminate\Support\Facades\Route;
 Route::get('/health', [TeraboxController::class, 'health'])->name('api.health');
 Route::get('/openapi.json', [TeraboxController::class, 'openapi'])->name('api.openapi');
 Route::match(['get', 'head'], '/segment', [TeraboxController::class, 'segment'])->name('api.segment');
+
+// Built-in real-time Net Speed Meter endpoints (no API key, strictly rate-limited & bounded)
+Route::prefix('network')->name('api.network.')->group(function (): void {
+    Route::get('/ping', [NetworkMeterController::class, 'ping'])->middleware('throttle:60,1')->name('ping');
+    Route::get('/probe', [NetworkMeterController::class, 'probe'])->middleware('throttle:20,1')->name('probe');
+});
 
 $sessionAwareApi = [
     EncryptCookies::class,

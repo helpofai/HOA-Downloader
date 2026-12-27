@@ -6,6 +6,7 @@
     <meta name="theme-color" content="#070b14">
     <meta name="color-scheme" content="dark">
     <title>My Account &amp; Developer Portal - {{ config('app.name', 'HOA Downloader') }}</title>
+    {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'), ['brandingIncludeOgImage' => false, 'brandingIncludeSchema' => false])->render() !!}
     <style>
 {!! view()->file(resource_path('views/portal/portal.styles.blade.php'), $__data)->render() !!}
     </style>

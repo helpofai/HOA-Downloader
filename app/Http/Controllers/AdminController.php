@@ -14,6 +14,7 @@ use App\Services\MediaExtractorService;
 use App\Services\Proxy\ProxyPoolService;
 use App\Services\RelaySyncService;
 use App\Services\SettingsService;
+use App\Services\SiteBrandingService;
 use App\Services\SitePagesService;
 use App\Services\SubmittedCookieService;
 use App\Services\SystemUpdaterService;
@@ -246,6 +247,8 @@ class AdminController extends Controller
             'diagnosticsLog' => app(DiagnosticsLogService::class)->read(),
             'sitePagesService' => app(SitePagesService::class),
             'sitePagesConfig' => app(SitePagesService::class)->getConfig(),
+            'siteBrandingService' => app(SiteBrandingService::class),
+            'siteBranding' => app(SiteBrandingService::class)->get(),
             'sitePages' => app(SitePagesService::class)->getAllPages(),
             'siteInbox' => app(SitePagesService::class)->getInboxMessages(),
             'siteInboxOpenCount' => app(SitePagesService::class)->getOpenInboxCount(),

@@ -6,13 +6,8 @@
         {{-- Brand Header --}}
         <div class="sb-head">
             <div class="sb-brand">
-                <span class="sb-logo" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-                </span>
-                <div class="sb-brand-meta">
-                    <span class="sb-brand-text">HOA Admin</span>
-                    <span class="sb-brand-sub">Control Center</span>
-                </div>
+                {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'full', 'height' => 42, 'maxWidth' => '194px', 'class' => 'sb-logo-full'])->render() !!}
+                {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'icon', 'height' => 34, 'class' => 'sb-logo-mini'])->render() !!}
             </div>
             <button type="button" class="sb-toggle" id="sbCollapseBtn" title="Collapse sidebar" aria-label="Collapse sidebar">&#171;</button>
         </div>
@@ -167,6 +162,14 @@
                             {{ ($siteInboxOpenCount ?? 0) > 0 ? $siteInboxOpenCount.' new' : count($sitePages ?? []) }}
                         </span>
                     </button>
+                    <button type="button" class="sb-link" data-section="branding" title="Branding, Favicon & SEO">
+                        <span class="sb-link-left">
+                            <span class="sb-icon" aria-hidden="true">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+                            </span>
+                            <span class="sb-label">Branding &amp; SEO</span>
+                        </span>
+                    </button>
                 </div>
             </div>
 
@@ -295,6 +298,7 @@
                 </div>
             </div>
             <div class="row-actions">
+                {!! view()->file(resource_path('views/partials/net-speed-meter.blade.php'))->render() !!}
                 <span class="pill {{ $general['require_api_key'] ? 'warn' : 'ok' }}">
                     API Auth: {{ $general['require_api_key'] ? 'Protected' : 'Open' }}
                 </span>

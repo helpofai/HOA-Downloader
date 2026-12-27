@@ -3,20 +3,30 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#070b14">
     <meta name="color-scheme" content="dark">
-    <meta name="robots" content="index, follow">
-    <meta name="description" content="{{ config('app.description') }}">
-    <meta name="keywords" content="HOA Downloader, TeraBox video downloader, online video downloader, save video MP4, download MP3 audio, HelpOfAi">
-    <meta name="author" content="{{ config('app.author') }}">
-    <link rel="canonical" href="{{ route('home') }}">
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="{{ config('app.name', 'HOA Downloader') }}">
-    <meta property="og:title" content="{{ config('app.name', 'HOA Downloader') }} &mdash; Fast Online Video &amp; File Downloader">
-    <meta property="og:description" content="{{ config('app.description') }}">
+    @php
+        $__brandSvc = app(\App\Services\SiteBrandingService::class);
+        $__b = $__brandSvc->get();
+        $__canonicalBase = ! empty($__b['seo_canonical_base']) ? $__b['seo_canonical_base'] : route('home');
+        $__siteName = (string) ($__b['brand_name'] ?? config('app.name', 'HOA Downloader'));
+        $__seoTitle = (string) ($__b['seo_title'] ?? "{$__siteName} — Multi-Platform Video Downloader & API");
+        $__seoDesc = (string) ($__b['seo_meta_description'] ?? config('app.description'));
+    @endphp
+    <meta name="robots" content="{{ $__b['seo_robots'] ?? 'index, follow' }}">
+    <meta name="description" content="{{ $__seoDesc }}">
+    <meta name="keywords" content="{{ $__b['seo_meta_keywords'] ?? 'HOA Downloader, TeraBox video downloader, online video downloader' }}">
+    <meta name="author" content="{{ $__b['seo_author'] ?? config('app.author') }}">
+    <link rel="canonical" href="{{ $__canonicalBase }}">
+    <meta property="og:type" content="{{ $__b['og_type'] ?? 'website' }}">
+    <meta property="og:site_name" content="{{ $__siteName }}">
+    <meta property="og:title" content="{{ $__seoTitle }}">
+    <meta property="og:description" content="{{ $__seoDesc }}">
     <meta property="og:url" content="{{ url()->current() }}">
-    <meta name="twitter:card" content="summary">
-    <title>{{ config('app.name', 'HOA Downloader') }} &mdash; Multi-Platform Video Downloader &amp; API</title>
+    <meta name="twitter:card" content="{{ $__b['twitter_card'] ?? 'summary_large_image' }}">
+    <meta name="twitter:title" content="{{ $__seoTitle }}">
+    <meta name="twitter:description" content="{{ $__seoDesc }}">
+    <title>{{ $__seoTitle }}</title>
+    {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'))->render() !!}
     @php
         $ldJson = [
             '@context' => 'https://schema.org',

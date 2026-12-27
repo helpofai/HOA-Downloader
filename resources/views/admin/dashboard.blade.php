@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Control Center - {{ config('app.name') }}</title>
+    {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'), ['brandingIncludeOgImage' => false, 'brandingIncludeSchema' => false])->render() !!}
     <style>
 {!! view()->file(resource_path('views/admin/dashboard.styles.blade.php'), $__data)->render() !!}
     </style>
@@ -19,6 +20,7 @@
 {!! view()->file(resource_path('views/admin/dashboard.ytdlp.blade.php'), $__data)->render() !!}
 {!! view()->file(resource_path('views/admin/dashboard.users-apps-keys.blade.php'), $__data)->render() !!}
 {!! view()->file(resource_path('views/admin/dashboard.pages.blade.php'), $__data)->render() !!}
+{!! view()->file(resource_path('views/admin/dashboard.branding.blade.php'), $__data)->render() !!}
 {!! view()->file(resource_path('views/admin/dashboard.updater-logs.blade.php'), $__data)->render() !!}
         </div>
     </div>

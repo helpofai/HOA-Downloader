@@ -10,6 +10,7 @@
     <meta name="description" content="Self-hosted xHamster hybrid video extractor with MP4 HD/4K, adaptive HLS M3U8 rewriting, mirror failover (xhamster19.com), and live progress.">
     <meta name="author" content="{{ config('app.author', 'Rajib Adhikary and the HelpOfAi team') }}">
     <link rel="canonical" href="{{ route('xhamster.index') }}">
+    {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'))->render() !!}
     <style>
         :root {
             --bg: #070b14;
@@ -160,10 +161,11 @@
 <div class="wrap">
     <header class="topbar">
         <a href="{{ route('xhamster.index') }}" class="brand">
-            <span class="logo">XH</span>
+            {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'icon', 'height' => 36])->render() !!}
             <span>xHamster Hybrid Video Downloader</span>
         </a>
         <nav class="nav-bar" aria-label="xHamster Navigation">
+            {!! view()->file(resource_path('views/partials/net-speed-meter.blade.php'))->render() !!}
             <a href="{{ route('home') }}" class="btn btn-sm">All Platforms</a>
             <a href="{{ route('docs') }}" class="btn btn-sm">API Docs</a>
             <a href="{{ route('pages.privacy') }}" class="btn btn-sm">Privacy</a>

@@ -5,13 +5,8 @@
         {{-- Brand Header --}}
         <div class="sb-head">
             <div class="sb-brand">
-                <span class="sb-logo" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-                </span>
-                <div class="sb-brand-meta">
-                    <span class="sb-brand-text">HOA Portal</span>
-                    <span class="sb-brand-sub">Developer Console</span>
-                </div>
+                {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'full', 'height' => 42, 'maxWidth' => '190px', 'class' => 'sb-logo-full'])->render() !!}
+                {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'icon', 'height' => 34, 'class' => 'sb-logo-mini'])->render() !!}
             </div>
             <button type="button" class="sb-toggle" id="sbCollapseBtn" title="Collapse sidebar" aria-label="Collapse sidebar">&#171;</button>
         </div>
@@ -154,6 +149,7 @@
                 </div>
             </div>
             <div class="row-actions">
+                {!! view()->file(resource_path('views/partials/net-speed-meter.blade.php'))->render() !!}
                 <a href="{{ route('home') }}" class="btn btn-sec btn-sm">Open Downloader</a>
                 <a href="{{ route('docs') }}" class="btn btn-sec btn-sm">Full API Docs</a>
                 <a href="{{ url('/api/openapi.json') }}" target="_blank" rel="noopener" class="btn btn-sec btn-sm">OpenAPI Spec</a>

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $page['title'] }} — {{ $siteConfig['site_name'] ?? config('app.name', 'HOA Downloader') }}</title>
     <meta name="description" content="{{ $page['meta_description'] ?: $page['title'] }}">
+    {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'))->render() !!}
     <style>
 {!! view()->file(resource_path('views/pages/styles.blade.php'), $__data)->render() !!}
     </style>
@@ -25,8 +26,11 @@
 <div class="wrap">
     <header class="nav">
         <a href="{{ route('home') }}" class="brand">
-            <span class="logo">HOA</span>
-            <span>{{ $siteConfig['site_name'] ?? config('app.name', 'HOA Downloader') }}</span>
+            @php $__pgBrandSvc = app(\App\Services\SiteBrandingService::class); $__pgBrand = $__pgBrandSvc->get(); $__pgCustom = $__pgBrandSvc->assetUrl('logo') !== null; @endphp
+            {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'full', 'height' => 42])->render() !!}
+            @if ($__pgCustom && ! empty($__pgBrand['show_logo_text']))
+                <span>{{ $siteConfig['site_name'] ?? $__pgBrand['brand_name'] ?? config('app.name', 'HOA Downloader') }}</span>
+            @endif
         </a>
         <nav class="nav-links" aria-label="Primary navigation">
             <a href="{{ route('home') }}" class="nav-btn primary">Downloader</a>
@@ -42,6 +46,7 @@
             @foreach ($headerPages as $hp)
                 <a href="{{ $pagesService->urlForSlug($hp['slug']) }}" class="nav-btn {{ $hp['slug'] === $page['slug'] ? 'active' : '' }}">{{ $hp['nav_label'] }}</a>
             @endforeach
+            {!! view()->file(resource_path('views/partials/net-speed-meter.blade.php'))->render() !!}
         </nav>
     </header>
 

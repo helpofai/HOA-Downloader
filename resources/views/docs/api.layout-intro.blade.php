@@ -3,8 +3,7 @@
 <div class="layout">
     <aside class="sidebar" id="docsSidebar">
         <a href="{{ route('home') }}" class="sb-head">
-            <span class="sb-logo">HOA</span>
-            <span>API Reference</span>
+            {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'full', 'height' => 40, 'maxWidth' => '210px'])->render() !!}
         </a>
         <nav class="sb-nav" aria-label="Documentation Sections">
             <div class="sb-label">For Beginners</div>
@@ -39,6 +38,7 @@
                 </div>
             </div>
             <nav class="nav-bar" aria-label="Header Navigation">
+                {!! view()->file(resource_path('views/partials/net-speed-meter.blade.php'))->render() !!}
                 <a href="{{ route('home') }}" class="btn">Open Downloader</a>
                 <a href="{{ route('welcome') }}" class="btn">Guide</a>
                 <a href="{{ url('/api/openapi.json') }}" target="_blank" rel="noopener" class="btn">OpenAPI 3.1</a>

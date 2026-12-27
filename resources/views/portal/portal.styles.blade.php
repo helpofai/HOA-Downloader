@@ -94,6 +94,9 @@
             padding: 15px 14px; border-bottom: 1px solid rgba(148, 163, 184, 0.12);
         }
         .sb-brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; overflow: hidden; }
+        .sb-logo-mini { display: none !important; }
+        .sidebar.collapsed .sb-logo-full { display: none !important; }
+        .sidebar.collapsed .sb-logo-mini { display: block !important; }
         .sb-brand-meta { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
         .sb-brand-text { font-weight: 800; font-size: 0.96rem; color: #f8fafc; letter-spacing: -0.01em; }
         .sb-brand-sub { font-size: 0.68rem; font-weight: 600; color: #64748b; letter-spacing: 0.04em; text-transform: uppercase; margin-top: 2px; }

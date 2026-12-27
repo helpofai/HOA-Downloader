@@ -115,6 +115,9 @@
             white-space: nowrap;
             overflow: hidden;
         }
+        .sb-logo-mini { display: none !important; }
+        .sidebar.collapsed .sb-logo-full { display: none !important; }
+        .sidebar.collapsed .sb-logo-mini { display: block !important; }
         .sb-brand-meta {
             display: flex;
             flex-direction: column;

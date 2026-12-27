@@ -3,24 +3,31 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#070b14">
     <meta name="color-scheme" content="dark">
-    <meta name="robots" content="index, follow">
-    <title>{{ config('app.name', 'HOA Downloader') }} &mdash; Free Online Video &amp; Audio Downloader</title>
-    <meta name="description" content="Download videos, MP3 audio, and shared files from TeraBox, YouTube, Facebook, Instagram, TikTok, and X in HD or 4K. Fast, mobile-friendly, and free with HOA Downloader.">
-    <meta name="keywords" content="HOA Downloader, TeraBox video downloader, online video downloader, save video MP4, download MP3 audio, HelpOfAi">
-    <meta name="author" content="{{ config('app.author', 'Rajib Adhikary and the HelpOfAi team') }}">
-    <link rel="canonical" href="{{ route('home') }}">
+    @php
+        $__brandSvc = app(\App\Services\SiteBrandingService::class);
+        $__b = $__brandSvc->get();
+        $__siteName = (string) ($__b['brand_name'] ?? config('app.name', 'HOA Downloader'));
+        $__seoTitle = (string) ($__b['seo_title'] ?? "{$__siteName} — Free Online Video & Audio Downloader");
+        $__seoDesc = (string) ($__b['seo_meta_description'] ?? 'Download videos, MP3 audio, and shared files from TeraBox, YouTube, Facebook, Instagram, TikTok, and X in HD or 4K.');
+    @endphp
+    <meta name="robots" content="{{ $__b['seo_robots'] ?? 'index, follow' }}">
+    <title>{{ $__seoTitle }}</title>
+    <meta name="description" content="{{ $__seoDesc }}">
+    <meta name="keywords" content="{{ $__b['seo_meta_keywords'] ?? 'HOA Downloader, TeraBox video downloader, online video downloader' }}">
+    <meta name="author" content="{{ $__b['seo_author'] ?? config('app.author', 'Rajib Adhikary and the HelpOfAi team') }}">
+    <link rel="canonical" href="{{ ! empty($__b['seo_canonical_base']) ? $__b['seo_canonical_base'] : route('home') }}">
 
     {{-- Open Graph & Social Sharing --}}
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="{{ config('app.name', 'HOA Downloader') }}">
-    <meta property="og:title" content="{{ config('app.name', 'HOA Downloader') }} — Fast Video &amp; File Downloader">
-    <meta property="og:description" content="Paste any video link and save it in HD, 4K, MP4, or MP3 in seconds. Works smoothly on mobile and desktop.">
+    <meta property="og:type" content="{{ $__b['og_type'] ?? 'website' }}">
+    <meta property="og:site_name" content="{{ $__siteName }}">
+    <meta property="og:title" content="{{ $__seoTitle }}">
+    <meta property="og:description" content="{{ $__seoDesc }}">
     <meta property="og:url" content="{{ url()->current() }}">
-    <meta name="twitter:card" content="summary">
-    <meta name="twitter:title" content="{{ config('app.name', 'HOA Downloader') }} — Fast Video &amp; File Downloader">
-    <meta name="twitter:description" content="Simple, fast online downloader for TeraBox, YouTube, Facebook, Instagram, TikTok, and X.">
+    <meta name="twitter:card" content="{{ $__b['twitter_card'] ?? 'summary_large_image' }}">
+    <meta name="twitter:title" content="{{ $__seoTitle }}">
+    <meta name="twitter:description" content="{{ $__seoDesc }}">
+    {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'))->render() !!}
 
     {{-- Structured Data for Search Engines --}}
     <script type="application/ld+json">
@@ -308,13 +315,14 @@
 <div class="wrap">
     <header class="nav">
         <a href="{{ route('home') }}" class="brand">
-            <span class="logo" aria-hidden="true">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-            </span>
-            <span class="brand-meta">
-                <span class="brand-name">{{ config('app.name', 'HOA Downloader') }}</span>
-                <span class="brand-sub">Media Engine</span>
-            </span>
+            @php $__wlHasCustomLogo = $__brandSvc->assetUrl('logo') !== null; @endphp
+            {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'full', 'height' => 44, 'alt' => $__siteName])->render() !!}
+            @if ($__wlHasCustomLogo && ! empty($__b['show_logo_text']))
+                <span class="brand-meta">
+                    <span class="brand-name">{{ $__siteName }}</span>
+                    <span class="brand-sub">Media Engine</span>
+                </span>
+            @endif
         </a>
         <div class="nav-right">
             <nav class="nav-group" aria-label="Main navigation">
@@ -329,6 +337,7 @@
             </nav>
             <span class="nav-divider" aria-hidden="true"></span>
             <div class="nav-group">
+                {!! view()->file(resource_path('views/partials/net-speed-meter.blade.php'))->render() !!}
                 <a href="{{ route('home') }}" class="btn btn-sm">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
                     <span>Open Downloader</span>
