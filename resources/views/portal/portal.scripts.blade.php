@@ -6,6 +6,61 @@
     const pageTitle = document.getElementById('portalPageTitle');
     const navLinks = document.querySelectorAll('.sb-link[data-section]');
     const panels = document.querySelectorAll('.section-panel[data-section-panel]');
+    const groups = document.querySelectorAll('.sb-group');
+
+    // Collapsible sidebar groups (persisted in localStorage + aria-expanded sync)
+    groups.forEach((group) => {
+        const key = 'hoa_portal_group_' + group.dataset.group;
+        const btn = group.querySelector('.sb-group-btn');
+        if (localStorage.getItem(key) === '1') {
+            group.classList.add('is-collapsed');
+            if (btn) btn.setAttribute('aria-expanded', 'false');
+        }
+        if (btn) {
+            btn.addEventListener('click', () => {
+                group.classList.toggle('is-collapsed');
+                const collapsed = group.classList.contains('is-collapsed');
+                btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+                localStorage.setItem(key, collapsed ? '1' : '0');
+            });
+        }
+    });
+
+    // Live sidebar search filter + `/` keyboard shortcut
+    const sbSearchInput = document.getElementById('portalSbSearch');
+    const sbEmptySearch = document.getElementById('portalSbEmpty');
+    if (sbSearchInput) {
+        sbSearchInput.addEventListener('input', () => {
+            const q = sbSearchInput.value.trim().toLowerCase();
+            let visible = 0;
+            navLinks.forEach((btn) => {
+                const label = (btn.querySelector('.sb-label')?.textContent || btn.textContent || '').toLowerCase();
+                const match = !q || label.includes(q);
+                btn.style.display = match ? '' : 'none';
+                if (match) visible++;
+            });
+            groups.forEach((group) => {
+                const anyVisible = Array.from(group.querySelectorAll('.sb-link')).some((el) => el.style.display !== 'none');
+                group.style.display = anyVisible ? '' : 'none';
+                if (q && anyVisible) {
+                    group.classList.remove('is-collapsed');
+                    const gb = group.querySelector('.sb-group-btn');
+                    if (gb) gb.setAttribute('aria-expanded', 'true');
+                }
+            });
+            if (sbEmptySearch) sbEmptySearch.hidden = visible > 0;
+        });
+        window.addEventListener('keydown', (e) => {
+            if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName || '')) {
+                e.preventDefault();
+                if (sidebar.classList.contains('collapsed')) {
+                    sidebar.classList.remove('collapsed');
+                    sbCollapseBtn.innerHTML = '&#171;';
+                }
+                sbSearchInput.focus();
+            }
+        });
+    }
 
     function showSection(name) {
         let matched = null;
@@ -19,7 +74,19 @@
             matched = panels[0];
             name = matched.dataset.sectionPanel;
         }
-        navLinks.forEach((l) => l.classList.toggle('active', l.dataset.section === name));
+        navLinks.forEach((l) => {
+            const isActive = l.dataset.section === name;
+            l.classList.toggle('active', isActive);
+            if (isActive) {
+                // Auto-expand parent category so the active menu item is visible
+                const parentGroup = l.closest('.sb-group');
+                if (parentGroup && parentGroup.classList.contains('is-collapsed')) {
+                    parentGroup.classList.remove('is-collapsed');
+                    const gb = parentGroup.querySelector('.sb-group-btn');
+                    if (gb) gb.setAttribute('aria-expanded', 'true');
+                }
+            }
+        });
         if (matched && pageTitle) {
             pageTitle.textContent = matched.dataset.title || 'Developer Portal';
         }

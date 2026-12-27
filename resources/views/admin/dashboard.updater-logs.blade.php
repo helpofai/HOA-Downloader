@@ -3,7 +3,17 @@
                     <div class="stat">
                         <div class="stat-label">Installed Version</div>
                         <div class="stat-val" id="updCurrentVersion">v{{ $updater['version']['version'] ?? '2.1.0' }}</div>
-                        <div class="stat-sub">Channel: {{ strtoupper($updater['settings']['channel'] ?? 'stable') }} &bull; {{ $updater['settings']['repo'] ?? 'helpofai/HOA-Downloader' }}</div>
+                        @php
+                            $__curCommit = $updater['current_commit'] ?? null;
+                            $__curCommitDate = !empty($__curCommit['date']) ? \Illuminate\Support\Carbon::parse($__curCommit['date'])->format('M d, Y H:i') : null;
+                        @endphp
+                        <div class="stat-sub" id="updCurrentCommit">
+                            @if (!empty($__curCommit['sha']))
+                                Commit <code>{{ $__curCommit['sha'] }}</code>@if ($__curCommitDate) &bull; {{ $__curCommitDate }}@endif
+                            @else
+                                Channel: {{ strtoupper($updater['settings']['channel'] ?? 'stable') }} &bull; {{ $updater['settings']['repo'] ?? 'helpofai/HOA-Downloader' }}
+                            @endif
+                        </div>
                     </div>
                     <div class="stat">
                         <div class="stat-label">Hosting Compatibility</div>
@@ -72,18 +82,78 @@
                                 <button type="button" class="btn-sm btn-ok" id="updApplyGithubBtn">Safe Upgrade Now</button>
                             </div>
                         </div>
-                        <div class="upd-release-box idle" id="updCheckResultBox">
-                            @if (!empty($updater['settings']['last_check_result']))
-                                @php $lc = $updater['settings']['last_check_result']; @endphp
-                                Last check: <strong>{{ $lc['checked_at'] ?? '' }}</strong> —
-                                @if (!empty($lc['remote_version']))
-                                    Latest release: <code>v{{ $lc['remote_version'] }}</code>
-                                @elseif (!empty($lc['latest_commit']['sha']))
-                                    Latest commit: <code>{{ $lc['latest_commit']['sha'] }}</code> ({{ $lc['latest_commit']['message'] ?? '' }})
+                        @php
+                            $__lc = $updater['settings']['last_check_result'] ?? null;
+                            $__cc = $updater['current_commit'] ?? ($__lc['current_commit'] ?? null);
+                            $__rc = $__lc['latest_commit'] ?? null;
+                            $__hasNew = !empty($__lc['update_available']) || !empty($__lc['has_new_commit']);
+                            $__ccDate = !empty($__cc['date']) ? \Illuminate\Support\Carbon::parse($__cc['date'])->format('Y-m-d H:i') : null;
+                            $__rcDate = !empty($__rc['date']) ? \Illuminate\Support\Carbon::parse($__rc['date'])->format('Y-m-d H:i') : null;
+                            $__srcMap = ['git_head' => 'Local .git', 'updater_state' => 'Updater', 'version_json' => 'version.json'];
+                            $__ccSrc = $__srcMap[$__cc['source'] ?? ''] ?? 'Installed';
+                        @endphp
+                        <div class="upd-release-box {{ $__lc ? '' : 'idle' }}" id="updCheckResultBox">
+                            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+                                <div style="font-weight:700;font-size:0.86rem;">
+                                    Commit Status
+                                    @if ($__lc && !empty($__lc['checked_at']))
+                                        <span class="sub" style="font-weight:400;">&bull; Last checked {{ \Illuminate\Support\Carbon::parse($__lc['checked_at'])->format('Y-m-d H:i') }} UTC</span>
+                                    @endif
+                                </div>
+                                @if ($__lc)
+                                    @if ($__hasNew)
+                                        <span class="pill warn">New Update Found{{ !empty($__lc['remote_version']) ? ' (v'.$__lc['remote_version'].')' : '' }}</span>
+                                    @else
+                                        <span class="pill ok">Up to date</span>
+                                    @endif
+                                @else
+                                    <span class="pill">Not checked yet</span>
                                 @endif
-                            @else
-                                Click <strong>Check for Updates</strong> to inspect the latest GitHub release/commit before upgrading.
-                            @endif
+                            </div>
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;">
+                                <div style="background:rgba(15,23,42,0.58);border:1px solid var(--border);border-radius:9px;padding:10px 12px;">
+                                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
+                                        <span class="sub" style="font-weight:700;text-transform:uppercase;font-size:0.68rem;letter-spacing:0.05em;">Last Installed Commit</span>
+                                        <span class="pill" style="font-size:0.66rem;">{{ $__ccSrc }}</span>
+                                    </div>
+                                    @if (!empty($__cc['sha']))
+                                        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+                                            <code style="font-weight:700;color:#93c5fd;">{{ $__cc['sha'] }}</code>
+                                            @if ($__ccDate)<span class="sub">{{ $__ccDate }} UTC</span>@endif
+                                        </div>
+                                        @if (!empty($__cc['message']))
+                                            <div class="sub" style="margin-top:4px;color:var(--text);font-size:0.8rem;">{{ $__cc['message'] }}</div>
+                                        @endif
+                                        @if (!empty($__cc['author']))
+                                            <div class="sub" style="margin-top:2px;font-size:0.74rem;">by {{ $__cc['author'] }}</div>
+                                        @endif
+                                    @else
+                                        <div class="sub">Commit info unavailable on this host until first GitHub update.</div>
+                                    @endif
+                                </div>
+                                <div style="background:rgba(15,23,42,0.58);border:1px solid {{ $__hasNew ? 'rgba(245,158,11,0.45)' : 'var(--border)' }};border-radius:9px;padding:10px 12px;">
+                                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
+                                        <span class="sub" style="font-weight:700;text-transform:uppercase;font-size:0.68rem;letter-spacing:0.05em;">Latest Remote Commit</span>
+                                        @if ($__rc)
+                                            <span class="pill {{ $__hasNew ? 'warn' : 'ok' }}" style="font-size:0.66rem;">{{ $__hasNew ? 'New' : 'Matches' }}</span>
+                                        @endif
+                                    </div>
+                                    @if (!empty($__rc['sha']))
+                                        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+                                            <code style="font-weight:700;color:{{ $__hasNew ? '#fcd34d' : '#6ee7b7' }};">{{ $__rc['sha'] }}</code>
+                                            @if ($__rcDate)<span class="sub">{{ $__rcDate }} UTC</span>@endif
+                                        </div>
+                                        @if (!empty($__rc['message']))
+                                            <div class="sub" style="margin-top:4px;color:var(--text);font-size:0.8rem;">{{ $__rc['message'] }}</div>
+                                        @endif
+                                        @if (!empty($__rc['author']))
+                                            <div class="sub" style="margin-top:2px;font-size:0.74rem;">by {{ $__rc['author'] }}</div>
+                                        @endif
+                                    @else
+                                        <div class="sub">Click <strong>Check for Updates</strong> to fetch the latest GitHub commit.</div>
+                                    @endif
+                                </div>
+                            </div>
                         </div>
                         <div class="upd-opts">
                             <label class="upd-opt"><input type="checkbox" id="ghBackupFiles" checked> Auto-backup replaced files</label>

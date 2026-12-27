@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Services\Updater\UpdaterBackupManager;
+use App\Services\Updater\UpdaterCommitResolver;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -38,6 +39,8 @@ class SystemUpdaterService
 
     private UpdaterBackupManager $backupManager;
 
+    private UpdaterCommitResolver $commitResolver;
+
     public function __construct(?string $basePath = null, ?string $storageDir = null)
     {
         $this->basePath = rtrim($basePath ?? base_path(), DIRECTORY_SEPARATOR);
@@ -46,6 +49,7 @@ class SystemUpdaterService
         $this->tmpDir = $this->storageDir.DIRECTORY_SEPARATOR.'tmp';
         $this->settingsFile = $this->storageDir.DIRECTORY_SEPARATOR.'settings.json';
         $this->historyFile = $this->storageDir.DIRECTORY_SEPARATOR.'history.json';
+        $this->commitResolver = new UpdaterCommitResolver($this->basePath);
 
         $this->backupManager = new UpdaterBackupManager(
             basePath: $this->basePath,
@@ -117,6 +121,7 @@ class SystemUpdaterService
             'preserve_ffmpeg_wasm' => true,
             'keep_backups' => self::MAX_BACKUP_KEEP,
             'github_token' => '',
+            'installed_commit' => null,
             'last_checked_at' => null,
             'last_check_result' => null,
         ];
@@ -279,6 +284,16 @@ class SystemUpdaterService
     }
 
     /**
+     * Resolve currently installed Git commit metadata (pure PHP, no git/proc_open needed).
+     *
+     * @return array{sha: string, full_sha: string, message: string, date: string, author: string, source: string}|null
+     */
+    public function currentCommit(): ?array
+    {
+        return $this->commitResolver->currentCommit($this->getSettings(), $this->currentVersion());
+    }
+
+    /**
      * Check GitHub for newer release / latest commit on configured repo & branch.
      *
      * @return array<string, mixed>
@@ -376,7 +391,9 @@ class SystemUpdaterService
             throw new \RuntimeException("Could not reach GitHub API for {$repo} (HTTP {$status}). {$hint}");
         }
 
+        $currentCommit = $this->commitResolver->currentCommit($settings, $current);
         $hasNewRelease = $remoteVersion !== null && version_compare($remoteVersion, (string) $current['version'], '>');
+        $hasNewCommit = $this->commitResolver->isNewerCommit($currentCommit, $latestCommit);
         $result = [
             'ok' => true,
             'source' => $source,
@@ -385,7 +402,9 @@ class SystemUpdaterService
             'branch' => $branch,
             'current_version' => (string) $current['version'],
             'remote_version' => $remoteVersion,
-            'update_available' => $hasNewRelease || ($latestRelease === null && $latestCommit !== null),
+            'current_commit' => $currentCommit,
+            'has_new_commit' => $hasNewCommit,
+            'update_available' => $hasNewRelease || ($latestRelease === null && $hasNewCommit),
             'has_new_release' => $hasNewRelease,
             'latest_release' => $latestRelease,
             'latest_commit' => $latestCommit,

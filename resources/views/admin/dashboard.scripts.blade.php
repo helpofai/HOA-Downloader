@@ -33,20 +33,58 @@
     });
     backdrop.addEventListener('click', closeMobile);
 
-    // Collapsible sidebar groups
+    // Collapsible sidebar groups (with aria-expanded sync)
     groups.forEach((group) => {
         const key = 'terabox_admin_group_' + group.dataset.group;
+        const btn = group.querySelector('.sb-group-btn');
         if (localStorage.getItem(key) === '1') {
             group.classList.add('is-collapsed');
+            if (btn) btn.setAttribute('aria-expanded', 'false');
         }
-        const btn = group.querySelector('.sb-group-btn');
         if (btn) {
             btn.addEventListener('click', () => {
                 group.classList.toggle('is-collapsed');
-                localStorage.setItem(key, group.classList.contains('is-collapsed') ? '1' : '0');
+                const collapsed = group.classList.contains('is-collapsed');
+                btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+                localStorage.setItem(key, collapsed ? '1' : '0');
             });
         }
     });
+
+    // Live sidebar menu search filter + `/` keyboard shortcut
+    const sbSearchInput = document.getElementById('sbSearchInput');
+    const sbEmptySearch = document.getElementById('sbEmptySearch');
+    if (sbSearchInput) {
+        const filterMenu = () => {
+            const q = sbSearchInput.value.trim().toLowerCase();
+            let totalVisible = 0;
+            navButtons.forEach((btn) => {
+                const label = (btn.querySelector('.sb-label')?.textContent || btn.textContent || '').toLowerCase();
+                const match = !q || label.includes(q);
+                btn.style.display = match ? '' : 'none';
+                if (match) totalVisible++;
+            });
+            groups.forEach((group) => {
+                const anyVisible = Array.from(group.querySelectorAll('.sb-link')).some((el) => el.style.display !== 'none');
+                group.style.display = anyVisible ? '' : 'none';
+                if (q && anyVisible) {
+                    group.classList.remove('is-collapsed');
+                }
+            });
+            if (sbEmptySearch) sbEmptySearch.hidden = totalVisible > 0;
+        };
+        sbSearchInput.addEventListener('input', filterMenu);
+        window.addEventListener('keydown', (e) => {
+            if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName || '')) {
+                e.preventDefault();
+                if (sidebar.classList.contains('collapsed')) {
+                    sidebar.classList.remove('collapsed');
+                    collapseBtn.innerHTML = '&#171;';
+                }
+                sbSearchInput.focus();
+            }
+        });
+    }
 
     // Section switching
     function activateSection(name) {
@@ -63,7 +101,17 @@
             return;
         }
         navButtons.forEach((btn) => {
-            btn.classList.toggle('active', btn.dataset.section === name);
+            const isActive = btn.dataset.section === name;
+            btn.classList.toggle('active', isActive);
+            if (isActive) {
+                // Auto-expand the parent category so the active item is always visible
+                const parentGroup = btn.closest('.sb-group');
+                if (parentGroup && parentGroup.classList.contains('is-collapsed')) {
+                    parentGroup.classList.remove('is-collapsed');
+                    const gb = parentGroup.querySelector('.sb-group-btn');
+                    if (gb) gb.setAttribute('aria-expanded', 'true');
+                }
+            }
         });
         localStorage.setItem('terabox_admin_active_section', name);
         if (window.location.hash !== '#' + name) {
@@ -207,6 +255,62 @@
         }
     }
 
+    function fmtCommitDate(iso) {
+        if (!iso) return '';
+        const dt = new Date(iso);
+        if (Number.isNaN(dt.getTime())) return String(iso);
+        return dt.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+    }
+    function commitSourceLabel(src) {
+        if (src === 'git_head') return 'Local .git';
+        if (src === 'updater_state') return 'Updater';
+        if (src === 'version_json') return 'version.json';
+        return 'Installed';
+    }
+    function renderCommitCompareBox(current, latest, meta = {}) {
+        const box = document.getElementById('updCheckResultBox');
+        if (!box) return;
+        const hasChecked = Boolean(meta.checked_at || latest);
+        const hasNew = Boolean(meta.update_available || meta.has_new_commit);
+        box.className = hasChecked ? 'upd-release-box' : 'upd-release-box idle';
+        const statusPill = hasChecked
+            ? (hasNew
+                ? `<span class="pill warn">New Update Found${meta.remote_version ? ' (v' + termEscape(meta.remote_version) + ')' : ''}</span>`
+                : '<span class="pill ok">Up to date</span>')
+            : '<span class="pill">Not checked yet</span>';
+        const checkedNote = meta.checked_at
+            ? ` <span class="sub" style="font-weight:400;">&bull; Last checked ${termEscape(fmtCommitDate(meta.checked_at))}</span>`
+            : '';
+        const curHtml = current?.sha
+            ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;"><code style="font-weight:700;color:#93c5fd;">${termEscape(current.sha)}</code>${current.date ? `<span class="sub">${termEscape(fmtCommitDate(current.date))}</span>` : ''}</div>` +
+              (current.message ? `<div class="sub" style="margin-top:4px;color:var(--text);font-size:0.8rem;">${termEscape(current.message)}</div>` : '') +
+              (current.author ? `<div class="sub" style="margin-top:2px;font-size:0.74rem;">by ${termEscape(current.author)}</div>` : '')
+            : '<div class="sub">Commit info unavailable on this host until first GitHub update.</div>';
+        const remHtml = latest?.sha
+            ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;"><code style="font-weight:700;color:${hasNew ? '#fcd34d' : '#6ee7b7'};">${termEscape(latest.sha)}</code>${latest.date ? `<span class="sub">${termEscape(fmtCommitDate(latest.date))}</span>` : ''}</div>` +
+              (latest.message ? `<div class="sub" style="margin-top:4px;color:var(--text);font-size:0.8rem;">${termEscape(latest.message)}</div>` : '') +
+              (latest.author ? `<div class="sub" style="margin-top:2px;font-size:0.74rem;">by ${termEscape(latest.author)}</div>` : '')
+            : '<div class="sub">Click <strong>Check for Updates</strong> to fetch the latest GitHub commit.</div>';
+        box.innerHTML =
+            `<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">` +
+                `<div style="font-weight:700;font-size:0.86rem;">Commit Status${checkedNote}</div>${statusPill}` +
+            `</div>` +
+            `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;">` +
+                `<div style="background:rgba(15,23,42,0.58);border:1px solid var(--border);border-radius:9px;padding:10px 12px;">` +
+                    `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">` +
+                        `<span class="sub" style="font-weight:700;text-transform:uppercase;font-size:0.68rem;letter-spacing:0.05em;">Last Installed Commit</span>` +
+                        `<span class="pill" style="font-size:0.66rem;">${termEscape(commitSourceLabel(current?.source))}</span>` +
+                    `</div>${curHtml}` +
+                `</div>` +
+                `<div style="background:rgba(15,23,42,0.58);border:1px solid ${hasNew ? 'rgba(245,158,11,0.45)' : 'var(--border)'};border-radius:9px;padding:10px 12px;">` +
+                    `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">` +
+                        `<span class="sub" style="font-weight:700;text-transform:uppercase;font-size:0.68rem;letter-spacing:0.05em;">Latest Remote Commit</span>` +
+                        (latest?.sha ? `<span class="pill ${hasNew ? 'warn' : 'ok'}" style="font-size:0.66rem;">${hasNew ? 'New' : 'Matches'}</span>` : '') +
+                    `</div>${remHtml}` +
+                `</div>` +
+            `</div>`;
+    }
+
     async function refreshUpdaterStatus() {
         try {
             const res = await fetch(updRoutes.status, { headers: { 'Accept': 'application/json' } });
@@ -215,6 +319,13 @@
             if (!d.ok) return;
             const vEl = document.getElementById('updCurrentVersion');
             if (vEl && d.version?.version) vEl.textContent = `v${d.version.version}`;
+            const cEl = document.getElementById('updCurrentCommit');
+            if (cEl && d.current_commit?.sha) {
+                const dateStr = fmtCommitDate(d.current_commit.date);
+                cEl.innerHTML = `Commit <code>${termEscape(d.current_commit.sha)}</code>${dateStr ? ' &bull; ' + termEscape(dateStr) : ''}`;
+            }
+            const lastCheck = d.settings?.last_check_result || null;
+            renderCommitCompareBox(d.current_commit || lastCheck?.current_commit || null, lastCheck?.latest_commit || null, lastCheck || {});
             const mEl = document.getElementById('updMigStat');
             if (mEl && d.migrations) mEl.textContent = `${d.migrations.applied_count} applied • ${d.migrations.pending_count} pending`;
             const bEl = document.getElementById('updBackupCount');
@@ -337,14 +448,11 @@
             });
             const d = await res.json();
             if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`);
-            if (box) {
-                box.className = 'upd-release-box';
-                const head = d.remote_version
-                    ? `Latest Release: <strong>v${termEscape(d.remote_version)}</strong> (installed: v${termEscape(d.current_version)})`
-                    : `Latest Commit: <strong>${termEscape(d.latest_commit?.sha || '')}</strong> — ${termEscape(d.latest_commit?.message || '')}`;
-                box.innerHTML = `${head}<div class="sub" style="margin-top:4px;">${termEscape(d.notes || '')}</div>`;
-            }
-            appendTermLine('ok', d.remote_version ? `GitHub check OK: latest v${d.remote_version}` : `GitHub check OK: commit ${d.latest_commit?.sha || ''}`);
+            renderCommitCompareBox(d.current_commit || null, d.latest_commit || null, d);
+            const summary = d.has_new_commit
+                ? `New commit found: ${d.latest_commit?.sha || ''} (installed: ${d.current_commit?.sha || 'unknown'})`
+                : (d.remote_version ? `GitHub check OK: latest v${d.remote_version}` : `Up to date at commit ${d.latest_commit?.sha || d.current_commit?.sha || ''}`);
+            appendTermLine(d.has_new_commit || d.has_new_release ? 'warn' : 'ok', summary);
             setTermProgress(100, 'hoa-updater@shared-host ~ check done');
         } catch (err) {
             appendTermLine('error', err?.message || 'GitHub check failed');

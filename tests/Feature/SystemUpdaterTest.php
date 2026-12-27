@@ -208,6 +208,74 @@ XML;
         $this->deleteJson('/admin/updater/backups/bad..id')->assertStatus(404);
     }
 
+    public function test_commit_resolver_reads_git_head_reflog_and_compares_with_remote(): void
+    {
+        $gitDir = $this->tempRoot.DIRECTORY_SEPARATOR.'.git';
+        mkdir($gitDir.DIRECTORY_SEPARATOR.'refs'.DIRECTORY_SEPARATOR.'heads', 0755, true);
+        mkdir($gitDir.DIRECTORY_SEPARATOR.'logs', 0755, true);
+
+        $localSha = '1111111222222233333334444444555555566666';
+        file_put_contents($gitDir.DIRECTORY_SEPARATOR.'HEAD', "ref: refs/heads/main\n");
+        file_put_contents($gitDir.DIRECTORY_SEPARATOR.'refs'.DIRECTORY_SEPARATOR.'heads'.DIRECTORY_SEPARATOR.'main', $localSha."\n");
+        file_put_contents(
+            $gitDir.DIRECTORY_SEPARATOR.'logs'.DIRECTORY_SEPARATOR.'HEAD',
+            "0000000000000000000000000000000000000000 {$localSha} Rajib Adhikary <contact@helpofai.com> 1798347005 +0530\tcommit: Polish updater commit status\n"
+        );
+
+        $svc = new SystemUpdaterService(
+            basePath: $this->tempRoot,
+            storageDir: $this->tempRoot.DIRECTORY_SEPARATOR.'storage'.DIRECTORY_SEPARATOR.'app'.DIRECTORY_SEPARATOR.'updater',
+        );
+
+        $commit = $svc->currentCommit();
+        $this->assertNotNull($commit);
+        $this->assertSame('1111111', $commit['sha']);
+        $this->assertSame('Polish updater commit status', $commit['message']);
+        $this->assertSame('Rajib Adhikary', $commit['author']);
+        $this->assertSame('git_head', $commit['source']);
+
+        // First check: matching remote SHA -> no new commit
+        // Second check: newer remote SHA -> has_new_commit true
+        Http::fake([
+            'https://api.github.com/repos/helpofai/HOA-Downloader/releases/latest' => Http::response([], 404),
+            'https://api.github.com/repos/helpofai/HOA-Downloader/commits/main' => Http::sequence()
+                ->push([
+                    'sha' => $localSha,
+                    'commit' => [
+                        'message' => 'Polish updater commit status',
+                        'committer' => ['date' => '2026-12-27T04:50:05Z'],
+                        'author' => ['name' => 'Rajib Adhikary'],
+                    ],
+                ], 200)
+                ->push([
+                    'sha' => 'abcdef1234567890abcdef1234567890abcdef12',
+                    'commit' => [
+                        'message' => 'Add latest commit card',
+                        'committer' => ['date' => '2026-12-27T05:10:00Z'],
+                        'author' => ['name' => 'Rajib Adhikary'],
+                    ],
+                ], 200),
+        ]);
+
+        $same = $svc->checkForUpdates();
+        $this->assertFalse($same['has_new_commit']);
+        $this->assertFalse($same['update_available']);
+
+        $newer = $svc->checkForUpdates();
+        $this->assertTrue($newer['has_new_commit']);
+        $this->assertTrue($newer['update_available']);
+        $this->assertSame('1111111', $newer['current_commit']['sha']);
+        $this->assertSame('abcdef1', $newer['latest_commit']['sha']);
+
+        // Dashboard renders the commit status comparison section
+        $this->authenticateAdmin();
+        $this->get('/admin')
+            ->assertStatus(200)
+            ->assertSee('Last Installed Commit')
+            ->assertSee('Latest Remote Commit')
+            ->assertSee('Commit Status');
+    }
+
     private function authenticateAdmin(): void
     {
         config()->set('terabox.admin_password', 'admin-test-pass');

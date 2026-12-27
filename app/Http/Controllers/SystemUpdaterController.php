@@ -23,6 +23,7 @@ class SystemUpdaterController extends Controller
         return response()->json([
             'ok' => true,
             'version' => $this->updater->currentVersion(),
+            'current_commit' => $this->updater->currentCommit(),
             'settings' => $this->updater->getPublicSettings(),
             'preflight' => $this->updater->preflight(),
             'migrations' => $this->updater->migrationStatus(),
@@ -154,6 +155,13 @@ class SystemUpdaterController extends Controller
             $zipPath = $this->updater->downloadUpdateZip($downloadUrl, $token !== '' ? $token : null, $emit);
             try {
                 $result = $this->updater->applyZipUpdate($zipPath, $options, $emit);
+                if (! empty($check['latest_commit']) && is_array($check['latest_commit'])) {
+                    $this->updater->saveSettings([
+                        'installed_commit' => array_merge($check['latest_commit'], [
+                            'applied_at' => now()->toIso8601String(),
+                        ]),
+                    ]);
+                }
                 AuthAuditLog::record('updater_upgraded_github', $actorId, $actorId, $request, [
                     'version' => $result['version'],
                     'backup_id' => $result['backup_id'],

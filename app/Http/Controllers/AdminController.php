@@ -254,6 +254,7 @@ class AdminController extends Controller
 
                 return [
                     'version' => $svc->currentVersion(),
+                    'current_commit' => $svc->currentCommit(),
                     'settings' => $svc->getPublicSettings(),
                     'preflight' => $svc->preflight(),
                     'migrations' => $svc->migrationStatus(),

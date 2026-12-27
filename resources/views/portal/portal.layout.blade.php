@@ -1,57 +1,144 @@
 <div class="sidebar-backdrop" id="sbBackdrop"></div>
 
 <div class="layout">
-    <aside class="sidebar" id="portalSidebar">
+    <aside class="sidebar" id="portalSidebar" aria-label="Developer portal navigation">
+        {{-- Brand Header --}}
         <div class="sb-head">
             <div class="sb-brand">
-                <span class="sb-logo">HOA</span>
-                <span class="sb-brand-text">Account &amp; API</span>
+                <span class="sb-logo" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                </span>
+                <div class="sb-brand-meta">
+                    <span class="sb-brand-text">HOA Portal</span>
+                    <span class="sb-brand-sub">Developer Console</span>
+                </div>
             </div>
-            <button type="button" class="sb-toggle" id="sbCollapseBtn" title="Collapse sidebar">&#171;</button>
+            <button type="button" class="sb-toggle" id="sbCollapseBtn" title="Collapse sidebar" aria-label="Collapse sidebar">&#171;</button>
+        </div>
+
+        {{-- Quick Menu Search --}}
+        <div class="sb-search-wrap">
+            <svg class="sb-search-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="search" id="portalSbSearch" class="sb-search" placeholder="Search menu..." autocomplete="off" aria-label="Filter portal menu">
+            <span class="sb-search-kbd">/</span>
         </div>
 
         <nav class="sb-nav" aria-label="Portal Navigation">
-            <div class="sb-group-label">Workspace</div>
-            <button type="button" class="sb-link active" data-section="overview">
-                <span class="sb-link-left"><span class="sb-icon">OV</span><span class="sb-label">Overview</span></span>
+            {{-- Pinned Overview --}}
+            <button type="button" class="sb-link active" data-section="overview" title="Overview">
+                <span class="sb-link-left">
+                    <span class="sb-icon" aria-hidden="true">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+                    </span>
+                    <span class="sb-label">Overview</span>
+                </span>
                 <span class="sb-badge ok">{{ strtoupper($user->status) }}</span>
             </button>
-            <button type="button" class="sb-link" data-section="history">
-                <span class="sb-link-left"><span class="sb-icon">DL</span><span class="sb-label">Download History</span></span>
-                <span class="sb-badge">{{ $activities->count() }}</span>
-            </button>
-            <button type="button" class="sb-link" data-section="apps">
-                <span class="sb-link-left"><span class="sb-icon">KEY</span><span class="sb-label">My Apps &amp; Keys</span></span>
-                <span class="sb-badge">{{ $stats['total_apps'] }}</span>
-            </button>
 
-            <div class="sb-group-label">Account</div>
-            <button type="button" class="sb-link" data-section="profile">
-                <span class="sb-link-left"><span class="sb-icon">ME</span><span class="sb-label">Profile &amp; Settings</span></span>
-            </button>
+            {{-- Category 1: Workspace --}}
+            <div class="sb-group" data-group="workspace">
+                <button type="button" class="sb-group-btn" aria-expanded="true">
+                    <span class="sb-group-title">Workspace</span>
+                    <span class="sb-caret">&#9662;</span>
+                </button>
+                <div class="sb-group-items">
+                    <button type="button" class="sb-link" data-section="history" title="Download History">
+                        <span class="sb-link-left">
+                            <span class="sb-icon" aria-hidden="true">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+                            </span>
+                            <span class="sb-label">Download History</span>
+                        </span>
+                        <span class="sb-badge">{{ $activities->count() }}</span>
+                    </button>
+                    <button type="button" class="sb-link" data-section="apps" title="My Apps & Keys">
+                        <span class="sb-link-left">
+                            <span class="sb-icon" aria-hidden="true">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+                            </span>
+                            <span class="sb-label">My Apps &amp; Keys</span>
+                        </span>
+                        <span class="sb-badge {{ $stats['total_apps'] > 0 ? 'ok' : '' }}">{{ $stats['total_apps'] }}</span>
+                    </button>
+                </div>
+            </div>
 
-            <div class="sb-group-label">Documentation</div>
-            <button type="button" class="sb-link" data-section="api-docs">
-                <span class="sb-link-left"><span class="sb-icon">API</span><span class="sb-label">API Documentation</span></span>
-            </button>
-            <button type="button" class="sb-link" data-section="errors">
-                <span class="sb-link-left"><span class="sb-icon">ERR</span><span class="sb-label">Error Reference</span></span>
-            </button>
+            {{-- Category 2: Account --}}
+            <div class="sb-group" data-group="account">
+                <button type="button" class="sb-group-btn" aria-expanded="true">
+                    <span class="sb-group-title">Account</span>
+                    <span class="sb-caret">&#9662;</span>
+                </button>
+                <div class="sb-group-items">
+                    <button type="button" class="sb-link" data-section="profile" title="Profile & Settings">
+                        <span class="sb-link-left">
+                            <span class="sb-icon" aria-hidden="true">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                            </span>
+                            <span class="sb-label">Profile &amp; Settings</span>
+                        </span>
+                    </button>
+                </div>
+            </div>
+
+            {{-- Category 3: Documentation --}}
+            <div class="sb-group" data-group="docs">
+                <button type="button" class="sb-group-btn" aria-expanded="true">
+                    <span class="sb-group-title">Documentation</span>
+                    <span class="sb-caret">&#9662;</span>
+                </button>
+                <div class="sb-group-items">
+                    <button type="button" class="sb-link" data-section="api-docs" title="API Documentation">
+                        <span class="sb-link-left">
+                            <span class="sb-icon" aria-hidden="true">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+                            </span>
+                            <span class="sb-label">API Documentation</span>
+                        </span>
+                    </button>
+                    <button type="button" class="sb-link" data-section="errors" title="Error Reference">
+                        <span class="sb-link-left">
+                            <span class="sb-icon" aria-hidden="true">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                            </span>
+                            <span class="sb-label">Error Reference</span>
+                        </span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="sb-empty-search" id="portalSbEmpty" hidden>No matching menu items</div>
         </nav>
 
+        {{-- Footer Quick Actions --}}
         <div class="sb-footer">
-            <a href="{{ route('home') }}" class="sb-link">
-                <span class="sb-link-left"><span class="sb-icon">&larr;</span><span class="sb-label">Downloader Home</span></span>
+            <a href="{{ route('home') }}" class="sb-link" title="Downloader Home">
+                <span class="sb-link-left">
+                    <span class="sb-icon" aria-hidden="true">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                    </span>
+                    <span class="sb-label">Downloader Home</span>
+                </span>
             </a>
             @if ($user->isAdmin())
-                <a href="{{ route('admin.dashboard') }}" class="sb-link">
-                    <span class="sb-link-left"><span class="sb-icon">ADM</span><span class="sb-label">Admin Dashboard</span></span>
+                <a href="{{ route('admin.dashboard') }}" class="sb-link" title="Admin Dashboard">
+                    <span class="sb-link-left">
+                        <span class="sb-icon" aria-hidden="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                        </span>
+                        <span class="sb-label">Admin Dashboard</span>
+                    </span>
                 </a>
             @endif
             <form method="POST" action="{{ route('auth.logout') }}">
                 @csrf
-                <button type="submit" class="sb-link">
-                    <span class="sb-link-left"><span class="sb-icon">OUT</span><span class="sb-label">Log Out</span></span>
+                <button type="submit" class="sb-link sb-link-logout" title="Log Out">
+                    <span class="sb-link-left">
+                        <span class="sb-icon" aria-hidden="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                        </span>
+                        <span class="sb-label">Log Out</span>
+                    </span>
                 </button>
             </form>
         </div>
