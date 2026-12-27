@@ -189,7 +189,11 @@ class XnxxMediaExtractor
 
         // Hybrid HLS master playlist expansion
         if ((bool) config('terabox.xnxx.enable_hls', true) && ! empty($extracted['hls_master_url'])) {
-            $hlsVariants = $this->expandHlsMaster((string) $extracted['hls_master_url'], $extracted['canonical_url']);
+            $hlsVariants = $this->expandHlsMaster(
+                (string) $extracted['hls_master_url'],
+                $extracted['canonical_url'],
+                isset($extracted['duration_seconds']) ? (int) $extracted['duration_seconds'] : null,
+            );
             if ($hlsVariants !== []) {
                 $extracted['video_qualities'] = array_values(array_filter(
                     $extracted['video_qualities'],
@@ -644,7 +648,7 @@ class XnxxMediaExtractor
     /**
      * @return list<array<string, mixed>>
      */
-    private function expandHlsMaster(string $masterUrl, string $referer): array
+    private function expandHlsMaster(string $masterUrl, string $referer, ?int $durationSeconds = null): array
     {
         try {
             $resp = $this->httpClient->browserHttp($referer)->get($masterUrl);
@@ -652,7 +656,7 @@ class XnxxMediaExtractor
                 return [];
             }
 
-            return $this->htmlParser->parseMasterVariants($resp->body(), $masterUrl);
+            return $this->htmlParser->parseMasterVariants($resp->body(), $masterUrl, $durationSeconds);
         } catch (\Throwable) {
             return [];
         }

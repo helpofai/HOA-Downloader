@@ -293,7 +293,7 @@ class XhamsterHtmlParser
     /**
      * @return list<array<string, mixed>>
      */
-    public function parseMasterVariants(string $playlistBody, string $masterUrl): array
+    public function parseMasterVariants(string $playlistBody, string $masterUrl, ?int $durationSeconds = null): array
     {
         if (! str_contains($playlistBody, '#EXT-X-STREAM-INF')) {
             return [[
@@ -345,7 +345,10 @@ class XhamsterHtmlParser
             }
 
             $qTag = $height > 0 ? "{$height}p" : 'hls';
-            $kbps = $bandwidth > 0 ? round($bandwidth / 1000).' kbps' : 'HLS Stream';
+            $bitrateKbps = $bandwidth > 0 ? (int) round($bandwidth / 1000) : null;
+            $estimatedBytes = ($bandwidth > 0 && $durationSeconds !== null && $durationSeconds > 0)
+                ? (int) round(($bandwidth / 8) * $durationSeconds)
+                : null;
 
             $variants[] = [
                 'quality' => $qTag,
@@ -355,8 +358,9 @@ class XhamsterHtmlParser
                 'width' => $width,
                 'height' => $height ?: 720,
                 'bandwidth' => $bandwidth,
-                'size_bytes' => null,
-                'size_formatted' => $kbps,
+                'bitrate_kbps' => $bitrateKbps,
+                'size_bytes' => $estimatedBytes,
+                'size_formatted' => $estimatedBytes !== null ? '~'.$this->formatBytes($estimatedBytes) : 'HLS Stream',
                 'has_audio' => true,
                 'source_type' => 'xhamster_hls',
                 'url' => $nextUrl,
@@ -659,5 +663,21 @@ class XhamsterHtmlParser
         return $h > 0
             ? sprintf('%d:%02d:%02d', $h, $m, $s)
             : sprintf('%d:%02d', $m, $s);
+    }
+
+    private function formatBytes(int $bytes): string
+    {
+        if ($bytes <= 0) {
+            return '0 B';
+        }
+        $units = ['B', 'KB', 'MB', 'GB'];
+        $size = (float) $bytes;
+        $i = 0;
+        while ($size >= 1024 && $i < count($units) - 1) {
+            $size /= 1024;
+            $i++;
+        }
+
+        return number_format($size, $i === 0 ? 0 : 1).' '.$units[$i];
     }
 }

@@ -77,6 +77,29 @@
         .dl-chip.folder { background: rgba(251,191,36,.13); color: #fde68a; border-color: rgba(251,191,36,.26); }
         .dl-row-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
         .dl-subhead { font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-top: 6px; }
+        .dl-hls-collapse {
+            margin-top: 6px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: rgba(15,23,42,.52);
+            padding: 8px 10px;
+        }
+        .dl-hls-summary {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            cursor: pointer;
+            font-size: 0.74rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--muted);
+            list-style: none;
+        }
+        .dl-hls-summary::-webkit-details-marker { display: none; }
+        .dl-hls-summary::after { content: '▸'; font-size: 0.8rem; opacity: 0.75; transition: transform .15s ease; }
+        .dl-hls-collapse[open] .dl-hls-summary::after { transform: rotate(90deg); }
         .dl-col-meta { font-size: 0.72rem; color: var(--muted); margin-top: -6px; }
         .folder-toolbar {
             display: flex;

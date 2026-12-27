@@ -208,7 +208,11 @@ class XhamsterMediaExtractor
 
         // Hybrid HLS master playlist expansion if adaptive M3U8 is exposed
         if ((bool) config('terabox.xhamster.enable_hls', true) && ! empty($extracted['hls_master_url'])) {
-            $hlsVariants = $this->expandHlsMaster((string) $extracted['hls_master_url'], $extracted['canonical_url']);
+            $hlsVariants = $this->expandHlsMaster(
+                (string) $extracted['hls_master_url'],
+                $extracted['canonical_url'],
+                isset($extracted['duration_seconds']) ? (int) $extracted['duration_seconds'] : null,
+            );
             if ($hlsVariants !== []) {
                 $extracted['video_qualities'] = array_values(array_filter(
                     $extracted['video_qualities'],
@@ -698,7 +702,7 @@ class XhamsterMediaExtractor
      *
      * @return list<array<string, mixed>>
      */
-    private function expandHlsMaster(string $masterUrl, string $referer): array
+    private function expandHlsMaster(string $masterUrl, string $referer, ?int $durationSeconds = null): array
     {
         try {
             $resp = $this->httpClient->browserHttp($referer)->get($masterUrl);
@@ -710,7 +714,7 @@ class XhamsterMediaExtractor
             return [];
         }
 
-        return $this->htmlParser->parseMasterVariants($body, $masterUrl);
+        return $this->htmlParser->parseMasterVariants($body, $masterUrl, $durationSeconds);
     }
 
     private function signSegmentUrl(string $upstreamUrl, array $headers, string $segmentBaseUrl, ?string $apiKey): string

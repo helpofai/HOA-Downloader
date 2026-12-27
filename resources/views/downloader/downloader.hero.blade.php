@@ -202,6 +202,9 @@
                             </div>
                         </div>
 
+                        {{-- Inline Smart Resolve Status Notification (directly below progress bar) --}}
+                        <div class="hoa-resolve-notice" id="resolveNoticeBox" role="status" aria-live="polite" hidden></div>
+
                         {{-- Bot Protection: Guests verify human; logged-in users bypass automatically --}}
                         @auth
                             <div class="human-gate verified">
@@ -267,4 +270,5 @@
             </div>
 
             <div id="alertBox" class="alert"></div>
+            <div class="hoa-toast-stack" id="hoaToastStack" aria-live="polite" aria-atomic="false"></div>
 

@@ -37,6 +37,7 @@
     <style>
 {!! view()->file(resource_path('views/downloader/downloader.styles-layout.blade.php'), $__data)->render() !!}
 {!! view()->file(resource_path('views/downloader/downloader.styles-components.blade.php'), $__data)->render() !!}
+{!! view()->file(resource_path('views/downloader/downloader.notifications-styles.blade.php'), $__data)->render() !!}
     </style>
 </head>
 <body>
@@ -50,6 +51,7 @@
 {!! view()->file(resource_path('views/downloader/downloader.core-script.blade.php'), $__data)->render() !!}
 {!! view()->file(resource_path('views/downloader/downloader.download-manager-script.blade.php'), $__data)->render() !!}
 {!! view()->file(resource_path('views/downloader/downloader.player-resolver-script.blade.php'), $__data)->render() !!}
+{!! view()->file(resource_path('views/downloader/downloader.notifications-script.blade.php'), $__data)->render() !!}
 {!! view()->file(resource_path('views/downloader/downloader.columns-history-script.blade.php'), $__data)->render() !!}
 })();
 </script>

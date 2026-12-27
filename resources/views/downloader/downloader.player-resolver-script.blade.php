@@ -176,6 +176,8 @@
         resolveBtn.disabled = true;
         resolveBtn.classList.add('is-loading');
         if (resolveBtnLabel) resolveBtnLabel.textContent = 'Processing...';
+        if (typeof hideResolveNotice === 'function') hideResolveNotice();
+        const resolveStartedAt = performance.now();
         startProgress();
         let succeeded = false;
 
@@ -213,11 +215,13 @@
                 || (selectedPlatform === 'auto' && /(?:facebook\.com|fb\.watch|fb\.com)/i.test(targetUrl));
             const isXhamsterTarget = selectedPlatform === 'xhamster'
                 || (selectedPlatform === 'auto' && /(?:xhamster\d*\.(?:com|desi|name|tv|pro)|xh\.video)/i.test(targetUrl));
+            const isXnxxTarget = selectedPlatform === 'xnxx'
+                || (selectedPlatform === 'auto' && /xnxx\d*\.(?:com|tv|health|es|dev|gold|club|place|net|org|xxx)/i.test(targetUrl));
             const isYouTubeTarget = selectedPlatform === 'youtube'
                 || (selectedPlatform === 'auto' && /(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/i.test(targetUrl));
             const endpoint = isFacebookTarget
                 ? '/api/facebook/resolve'
-                : (isXhamsterTarget ? '/api/xhamster/resolve' : (isYouTubeTarget ? '/api/youtube/resolve' : '/api/media/resolve'));
+                : (isXhamsterTarget ? '/api/xhamster/resolve' : (isXnxxTarget ? '/api/xnxx/resolve' : (isYouTubeTarget ? '/api/youtube/resolve' : '/api/media/resolve')));
 
             const res = await fetch(endpoint, {
                 method: 'POST',
@@ -242,7 +246,10 @@
                 }
             }
             if (!res.ok || !json.success) {
-                throw new Error(json.error || `Request failed (${res.status})`);
+                const reqErr = new Error(json.error || `Request failed (${res.status})`);
+                reqErr.status = res.status;
+                reqErr.errorCode = json.error_code || '';
+                throw reqErr;
             }
 
             if (requireHumanVerify && payload.human_answer && !humanPass) {
@@ -257,7 +264,10 @@
                 activePlatformBadge.textContent = 'Platform: ' + (data.platform_label || data.platform);
             }
 
-            if (data.note) {
+            const elapsedSec = (performance.now() - resolveStartedAt) / 1000;
+            if (typeof dispatchSmartNotification === 'function' && typeof classifyResolveOutcome === 'function') {
+                dispatchSmartNotification(classifyResolveOutcome(data, elapsedSec));
+            } else if (data.note) {
                 showAlert(data.note, 'info');
             }
 
@@ -305,7 +315,12 @@
                 tryRunPendingAutoConvert();
             }
         } catch (err) {
-            showAlert(err.message || 'Unable to resolve URL.', 'error');
+            const elapsedSec = (performance.now() - resolveStartedAt) / 1000;
+            if (typeof dispatchSmartNotification === 'function' && typeof classifyResolveError === 'function') {
+                dispatchSmartNotification(classifyResolveError(err, elapsedSec));
+            } else {
+                showAlert(err.message || 'Unable to resolve URL.', 'error');
+            }
         } finally {
             finishProgress(succeeded);
             resolveBtn.disabled = false;

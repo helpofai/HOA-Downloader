@@ -48,15 +48,42 @@
         return null;
     }
 
+    function isHlsQuality(item) {
+        if (!item) return false;
+        if (item.is_hls) return true;
+        const st = String(item.source_type || '').toLowerCase();
+        if (['terabox_hls', 'xhamster_hls', 'xnxx_hls', 'hls_playlist'].includes(st)) return true;
+        if (String(item.format || '').toLowerCase() === 'm3u8') return true;
+        const u = String(item.hls_url || item.stream_url || item.url || '');
+        return /\.m3u8(?:$|\?|#)/i.test(u);
+    }
+
     function renderQualityList(data) {
         qualityList.innerHTML = '';
+        const hlsCollapseBox = document.getElementById('hlsCollapseBox');
+        const hlsListEl = document.getElementById('hlsList');
+        const hlsCountBadge = document.getElementById('hlsCountBadge');
+        if (hlsListEl) hlsListEl.innerHTML = '';
+
         const meta = data.metadata || {};
         const ladder = ['original', '8k', '4k', '2k', '1080p', '720p', '480p', '360p', '240p'];
         const extracted = data.video_qualities || [];
         const byTag = new Map();
+        const hlsItems = [];
+
+        // Prefer direct MP4/non-HLS over HLS for every quality tier; collect all HLS/M3U8 items separately
         for (const item of extracted) {
             const tag = String(item.quality || '').toLowerCase();
-            if (!byTag.has(tag)) byTag.set(tag, item);
+            const itemIsHls = isHlsQuality(item);
+            if (itemIsHls) {
+                hlsItems.push(item);
+            }
+            const existing = byTag.get(tag);
+            if (!existing) {
+                byTag.set(tag, item);
+            } else if (isHlsQuality(existing) && !itemIsHls) {
+                byTag.set(tag, item);
+            }
         }
 
         const hasOnlyFolders = data.platform === 'terabox'
@@ -69,6 +96,7 @@
             qualityList.appendChild(notice);
         }
 
+        // Top section: clean MP4 quality ladder (Original - 8K)
         for (const tag of ladder) {
             const match = byTag.get(tag);
             const row = document.createElement('div');
@@ -85,11 +113,21 @@
 
             const chipsWrap = row.querySelector('.dl-meta-chips');
             if (match) {
+                const matchIsHls = isHlsQuality(match);
                 const chips = [];
-                const fmtLabel = (match.format || 'mp4').toUpperCase();
-                chips.push({ label: fmtLabel, kind: 'fmt' });
-                if (match.size_formatted) {
+                // Always display MP4 in the main quality ladder (server FFmpeg / WASM muxes HLS -> playable MP4)
+                const rawFmt = String(match.format || 'mp4').toLowerCase();
+                const displayFmt = matchIsHls ? 'MP4' : (rawFmt === 'm3u8' ? 'MP4' : rawFmt.toUpperCase());
+                chips.push({ label: displayFmt, kind: 'fmt' });
+                if (match.size_formatted && !/kbps/i.test(String(match.size_formatted))) {
                     chips.push({ label: `📦 ${match.size_formatted}`, kind: 'size' });
+                } else {
+                    const dur = Number(match.duration_seconds || meta.duration_seconds || 0);
+                    const bps = Number(match.bandwidth || 0) || (Number(match.bitrate_kbps || 0) * 1000) || (parseInt(String(match.size_formatted || ''), 10) * 1000 || 0);
+                    if (dur > 0 && bps > 0) {
+                        const estMb = (bps / 8 * dur) / (1024 * 1024);
+                        chips.push({ label: `📦 ~${estMb >= 1024 ? (estMb / 1024).toFixed(2) + ' GB' : estMb.toFixed(1) + ' MB'}`, kind: 'size' });
+                    }
                 }
                 const timeChip = formatShortTime(match, meta);
                 if (timeChip) chips.push(timeChip);
@@ -102,13 +140,14 @@
                 if (match.codec) {
                     chips.push({ label: String(match.codec).toUpperCase() });
                 }
-                if (match.bitrate_kbps) {
-                    chips.push({ label: `${match.bitrate_kbps} kbps` });
+                const kbpsChip = match.bitrate_kbps || (/kbps/i.test(String(match.size_formatted || '')) ? parseInt(String(match.size_formatted), 10) : 0);
+                if (kbpsChip > 0) {
+                    chips.push({ label: `${kbpsChip} kbps` });
                 }
                 if (match.has_audio === false) {
                     chips.push({ label: 'Video Only' });
-                } else if (match.source_type === 'terabox_hls' || match.source_type === 'xhamster_hls') {
-                    chips.push({ label: 'HLS' });
+                } else if (matchIsHls) {
+                    chips.push({ label: 'HLS→MP4' });
                 }
                 appendMetaChips(chipsWrap, chips);
             } else {
@@ -122,12 +161,14 @@
                 const hlsCopyUrl = match.hls_url ? appendCustomParams(match.hls_url) : stUrl;
                 const baseTitle = data.metadata?.title || title;
                 const isTbHls = match.source_type === 'terabox_hls';
-                const isXhHls = match.source_type === 'xhamster_hls';
-                const isWasmRemux = isXhHls && !data.ffmpeg_status?.server_ready && Boolean(data.ffmpeg_status?.browser_wasm_ready);
-                const itemFormat = isTbHls ? 'm3u8' : (isXhHls ? 'mp4' : (match.format || 'mp4'));
+                const isStreamMuxHls = match.source_type === 'xhamster_hls' || match.source_type === 'xnxx_hls' || (isHlsQuality(match) && !isTbHls);
+                const isWasmRemux = isStreamMuxHls && !data.ffmpeg_status?.server_ready && Boolean(data.ffmpeg_status?.browser_wasm_ready);
+                const itemFormat = (isTbHls || isStreamMuxHls) ? 'mp4' : (match.format || 'mp4');
 
-                const playTarget = (isTbHls || isXhHls)
-                    ? (isXhHls && data.ffmpeg_status?.server_ready ? dlUrl.replace('/api/xhamster/download', '/api/xhamster/stream') : hlsCopyUrl)
+                const playTarget = (isTbHls || isStreamMuxHls)
+                    ? (isStreamMuxHls && data.ffmpeg_status?.server_ready
+                        ? dlUrl.replace('/api/xhamster/download', '/api/xhamster/stream').replace('/api/xnxx/download', '/api/xnxx/stream')
+                        : hlsCopyUrl)
                     : stUrl;
                 if (playTarget && playTarget !== '#') {
                     const playBtn = document.createElement('button');
@@ -164,7 +205,7 @@
                         format: itemFormat,
                         sizeBytes: match.size_bytes || 0,
                         sizeFormatted: match.size_formatted || '',
-                        label: isTbHls ? 'HLS' : 'Download',
+                        label: 'Download',
                     });
                     actions.appendChild(dlBtn);
                 }
@@ -176,12 +217,83 @@
             }
             qualityList.appendChild(row);
         }
+
+        // Bottom section (collapsed by default): raw/adaptive HLS M3U8 playlists
+        if (hlsCollapseBox && hlsListEl && hlsCountBadge) {
+            hlsCollapseBox.open = false;
+            hlsCountBadge.textContent = String(hlsItems.length);
+            hlsCollapseBox.hidden = hlsItems.length === 0;
+            const baseTitle = data.metadata?.title || 'video';
+            for (const h of hlsItems) {
+                const qLabel = String(h.quality || 'HLS').toUpperCase();
+                const row = document.createElement('div');
+                row.className = 'dl-list-row';
+                row.innerHTML = `
+                    <div class="dl-row-info">
+                        <div class="dl-row-title">${qLabel}</div>
+                        <div class="dl-meta-chips"></div>
+                    </div>
+                    <div class="dl-row-actions"></div>
+                `;
+                const hChips = [{ label: 'M3U8', kind: 'fmt' }];
+                if (h.size_formatted && !/kbps/i.test(String(h.size_formatted))) {
+                    hChips.push({ label: `📦 ${h.size_formatted}`, kind: 'size' });
+                }
+                const hKbps = h.bitrate_kbps || (/kbps/i.test(String(h.size_formatted || '')) ? parseInt(String(h.size_formatted), 10) : 0);
+                if (hKbps > 0) hChips.push({ label: `${hKbps} kbps` });
+                if (h.width && h.height) hChips.push({ label: `${h.width}×${h.height}` });
+                appendMetaChips(row.querySelector('.dl-meta-chips'), hChips);
+
+                const hAct = row.querySelector('.dl-row-actions');
+                const hPlayUrl = appendCustomParams(h.hls_url || h.stream_url);
+                const hDlUrl = appendCustomParams(h.download_url);
+                if (hPlayUrl && hPlayUrl !== '#') {
+                    const pBtn = document.createElement('button');
+                    pBtn.type = 'button';
+                    pBtn.className = 'btn btn-sm';
+                    pBtn.textContent = 'Play';
+                    pBtn.onclick = () => playStream(baseTitle, hPlayUrl, hDlUrl, data.metadata?.thumbnail, qLabel, 'm3u8', h.size_bytes || 0, h.size_formatted || '');
+                    hAct.appendChild(pBtn);
+
+                    const cBtn = document.createElement('button');
+                    cBtn.type = 'button';
+                    cBtn.className = 'btn btn-secondary btn-sm';
+                    cBtn.textContent = 'Copy';
+                    cBtn.onclick = async () => {
+                        try {
+                            await navigator.clipboard.writeText(hPlayUrl);
+                            cBtn.textContent = 'Copied';
+                            setTimeout(() => { cBtn.textContent = 'Copy'; }, 1200);
+                        } catch {}
+                    };
+                    hAct.appendChild(cBtn);
+                }
+                if (hDlUrl && hDlUrl !== '#') {
+                    const dBtn = createDownloadButton({
+                        url: hDlUrl,
+                        title: baseTitle,
+                        filename: sanitizeDownloadFilename(`${baseTitle}_${qLabel}`, 'mp4'),
+                        quality: qLabel,
+                        format: 'mp4',
+                        sizeBytes: h.size_bytes || 0,
+                        sizeFormatted: h.size_formatted || '',
+                        label: 'MP4',
+                    });
+                    hAct.appendChild(dBtn);
+                }
+                hlsListEl.appendChild(row);
+            }
+        }
     }
 
     function renderContainerList(data) {
         containerList.innerHTML = '';
+        const formatsCollapseBox = document.getElementById('formatsCollapseBox');
+        const containerCountBadge = document.getElementById('containerCountBadge');
         const meta = data.metadata || {};
         const list = data.video_containers || [];
+        if (formatsCollapseBox) formatsCollapseBox.open = false;
+        if (containerCountBadge) containerCountBadge.textContent = String(list.length);
         const firstDownload = data.video_qualities?.[0]?.download_url;
         const firstQ = data.video_qualities?.[0] || {};
         const baseTitle = data.metadata?.title || 'video';
@@ -210,7 +322,7 @@
             appendMetaChips(row.querySelector('.dl-meta-chips'), chips);
             const actions = row.querySelector('.dl-row-actions');
             if (c.native && firstDownload) {
-                if (firstQ.source_type === 'xhamster_hls' && !data.ffmpeg_status?.server_ready && data.ffmpeg_status?.browser_wasm_ready) {
+                if (isHlsQuality(firstQ) && firstQ.source_type !== 'terabox_hls' && !data.ffmpeg_status?.server_ready && data.ffmpeg_status?.browser_wasm_ready) {
                     const btn = document.createElement('button');
                     btn.type = 'button';
                     btn.className = 'btn btn-success btn-sm btn-dl';

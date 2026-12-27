@@ -72,12 +72,25 @@
                     <div class="dl-col">
                         <div class="dl-col-head">
                             <h3 class="dl-col-title">Video Qualities (Original – 8K)</h3>
-                            <span class="pill ok">Col 1</span>
+                            <span class="pill ok">MP4</span>
                         </div>
                         <div class="dl-list" id="qualityList"></div>
 
-                        <div class="dl-subhead">Video Formats (MP4, MKV, AVI, WEBM, MOV)</div>
-                        <div class="dl-list" id="containerList"></div>
+                        <details class="dl-hls-collapse" id="formatsCollapseBox">
+                            <summary class="dl-hls-summary">
+                                <span>Video Formats (MP4, MKV, AVI, WEBM, MOV)</span>
+                                <span class="pill off" id="containerCountBadge">0</span>
+                            </summary>
+                            <div class="dl-list" id="containerList" style="margin-top:8px;"></div>
+                        </details>
+
+                        <details class="dl-hls-collapse" id="hlsCollapseBox" hidden>
+                            <summary class="dl-hls-summary">
+                                <span>HLS / M3U8 Streams</span>
+                                <span class="pill off" id="hlsCountBadge">0</span>
+                            </summary>
+                            <div class="dl-list" id="hlsList" style="margin-top:8px;"></div>
+                        </details>
                     </div>
 
                     {{-- Column 2: Audio Only Downloads (List-Wise) --}}
@@ -162,6 +175,7 @@
                         <div class="plat-support-row"><span><strong>YouTube</strong> (watch, shorts, live)</span><span class="pill ok">240p–8K + M4A</span></div>
                         <div class="plat-support-row"><span><strong>Facebook</strong> (watch, reels)</span><span class="pill ok">HD / SD MP4</span></div>
                         <div class="plat-support-row"><span><strong>xHamster</strong> (mirrors + embed)</span><span class="pill ok">MP4 + HLS</span></div>
+                        <div class="plat-support-row"><span><strong>XNXX</strong> (multi-domain + mirrors)</span><span class="pill ok">MP4 + HLS</span></div>
                         <div class="plat-support-row"><span><strong>Instagram / TikTok / X</strong></span><span class="pill ok">Public MP4</span></div>
                     </div>
                 </div>
