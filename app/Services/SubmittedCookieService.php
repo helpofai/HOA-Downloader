@@ -26,7 +26,7 @@ class SubmittedCookieService
 {
     private const MAX_ENTRIES = 200;
 
-    public const SUPPORTED_PLATFORMS = ['terabox', 'facebook', 'xhamster', 'youtube', 'instagram', 'tiktok', 'twitter'];
+    public const SUPPORTED_PLATFORMS = ['terabox', 'facebook', 'xhamster', 'xnxx', 'youtube', 'instagram', 'tiktok', 'twitter'];
 
     public const STATUS_PENDING = 'pending';
 
@@ -44,6 +44,7 @@ class SubmittedCookieService
         return match (strtolower(trim($platform))) {
             'facebook' => 'facebook',
             'xhamster' => 'xhamster',
+            'xnxx' => 'xnxx',
             'youtube' => 'youtube',
             default => 'cookies',
         };
@@ -55,6 +56,7 @@ class SubmittedCookieService
             'terabox' => 'TeraBox',
             'facebook' => 'Facebook',
             'xhamster' => 'xHamster',
+            'xnxx' => 'XNXX',
             'youtube' => 'YouTube',
             'instagram' => 'Instagram',
             'tiktok' => 'TikTok',
@@ -268,6 +270,11 @@ class SubmittedCookieService
             $msg = $ok
                 ? 'Valid xHamster cookie format detected. Ready to approve.'
                 : 'Cookie string looks too short or invalid.';
+        } elseif ($plat === 'xnxx') {
+            $ok = str_contains($cookie, '=') && strlen($cookie) >= 8;
+            $msg = $ok
+                ? 'Valid XNXX cookie format detected. Ready to approve.'
+                : 'Cookie string looks too short or invalid.';
         } elseif ($plat === 'terabox') {
             if ($cookie === '' || stripos($cookie, 'ndus=') === false) {
                 $ok = false;
@@ -317,6 +324,12 @@ class SubmittedCookieService
             $xh['cookie'] = $cookie;
             $this->settings->saveXhamsterSettings($xh);
             $msg = "Approved & saved xHamster cookie (from {$userLabel}) into XH_COOKIE.";
+            $addedToPool = true;
+        } elseif ($plat === 'xnxx') {
+            $xnxx = $this->settings->getXnxxSettings();
+            $xnxx['cookie'] = $cookie;
+            $this->settings->saveXnxxSettings($xnxx);
+            $msg = "Approved & saved XNXX cookie (from {$userLabel}) into XNXX_COOKIE.";
             $addedToPool = true;
         } elseif ($plat === 'youtube') {
             $yt = $this->settings->getYouTubeSettings();

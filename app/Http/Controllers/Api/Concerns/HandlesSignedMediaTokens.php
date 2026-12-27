@@ -7,6 +7,7 @@ use App\Models\MediaActivity;
 use App\Services\FfmpegService;
 use App\Services\StreamProxyService;
 use App\Services\Xhamster\XhamsterMediaExtractor;
+use App\Services\Xnxx\XnxxMediaExtractor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -26,7 +27,7 @@ trait HandlesSignedMediaTokens
             return true;
         }
         $sourceType = strtolower((string) ($entry['source_type'] ?? ''));
-        if (in_array($sourceType, ['xhamster_hls', 'hls_playlist', 'terabox_hls'], true)) {
+        if (in_array($sourceType, ['xhamster_hls', 'xnxx_hls', 'hls_playlist', 'terabox_hls'], true)) {
             return true;
         }
         if (strtolower((string) ($entry['format'] ?? '')) === 'm3u8') {
@@ -92,6 +93,18 @@ trait HandlesSignedMediaTokens
         // Cross-platform guard: never pipe a raw ~15 KB .m3u8 playlist as a downloaded video file
         if ($asAttachment && $this->isHlsMediaPayload($payload)) {
             try {
+                if (strtolower((string) ($payload['platform'] ?? '')) === 'xnxx') {
+                    return app(XnxxMediaExtractor::class)->streamHlsVideoResponse(
+                        m3u8Url: (string) $payload['url'],
+                        referer: (string) ($payload['referer'] ?? $defaultReferer),
+                        filename: (string) ($payload['filename'] ?? 'xnxx_video.mp4'),
+                        asAttachment: true,
+                        headOnly: $request->isMethod('HEAD'),
+                        ffmpeg: $ffmpeg ?? app(FfmpegService::class),
+                        userAgent: isset($payload['user_agent']) ? (string) $payload['user_agent'] : null,
+                    );
+                }
+
                 return app(XhamsterMediaExtractor::class)->streamHlsVideoResponse(
                     m3u8Url: (string) $payload['url'],
                     referer: (string) ($payload['referer'] ?? $defaultReferer),

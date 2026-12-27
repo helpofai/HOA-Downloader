@@ -48,6 +48,13 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute($perMinute)->by('xh|'.(string) $key);
         });
 
+        RateLimiter::for('xnxx-api', function (Request $request): Limit {
+            $perMinute = max(1, (int) config('terabox.xnxx.rate_limit_per_minute', 60));
+            $key = $request->header('X-API-Key') ?: $request->ip();
+
+            return Limit::perMinute($perMinute)->by('xnxx|'.(string) $key);
+        });
+
         RateLimiter::for('youtube-api', function (Request $request): Limit {
             $perMinute = max(1, (int) config('terabox.youtube.rate_limit_per_minute', 60));
             $key = $request->header('X-API-Key') ?: $request->ip();

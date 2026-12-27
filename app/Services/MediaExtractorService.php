@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\TeraboxException;
 use App\Services\Facebook\FacebookMediaExtractor;
 use App\Services\Xhamster\XhamsterMediaExtractor;
+use App\Services\Xnxx\XnxxMediaExtractor;
 use App\Services\YouTube\YouTubeMediaExtractor;
 use Composer\CaBundle\CaBundle;
 use Illuminate\Http\Client\PendingRequest;
@@ -28,6 +29,7 @@ class MediaExtractorService
         'tiktok' => ['label' => 'TikTok', 'badge' => 'TT', 'placeholder' => 'https://www.tiktok.com/@user/video/...'],
         'twitter' => ['label' => 'X / Twitter', 'badge' => 'X', 'placeholder' => 'https://x.com/user/status/... or https://twitter.com/...'],
         'xhamster' => ['label' => 'xHamster', 'badge' => 'XH', 'placeholder' => 'https://xhamster.com/videos/... or https://xhamster19.com/videos/...'],
+        'xnxx' => ['label' => 'XNXX', 'badge' => 'XNXX', 'placeholder' => 'https://www.xnxx.com/video-... or https://www.xnxx2.com/video-...'],
     ];
 
     private FfmpegService $ffmpeg;
@@ -35,6 +37,8 @@ class MediaExtractorService
     private FacebookMediaExtractor $facebook;
 
     private XhamsterMediaExtractor $xhamster;
+
+    private XnxxMediaExtractor $xnxx;
 
     private YouTubeMediaExtractor $youtube;
 
@@ -44,11 +48,13 @@ class MediaExtractorService
         ?FacebookMediaExtractor $facebook = null,
         ?XhamsterMediaExtractor $xhamster = null,
         ?YouTubeMediaExtractor $youtube = null,
+        ?XnxxMediaExtractor $xnxx = null,
     ) {
         $this->ffmpeg = $ffmpeg ?? new FfmpegService;
         $this->facebook = $facebook ?? new FacebookMediaExtractor;
         $this->xhamster = $xhamster ?? new XhamsterMediaExtractor;
         $this->youtube = $youtube ?? new YouTubeMediaExtractor;
+        $this->xnxx = $xnxx ?? new XnxxMediaExtractor;
     }
 
     public function detectPlatform(string $url, ?string $hint = null): string
@@ -81,6 +87,10 @@ class MediaExtractorService
         if ($this->matchesHost($host, (array) config('terabox.xhamster.allowed_hosts', ['xhamster.com', 'xhamster19.com', 'xh.video']))
             || preg_match('/^(?:[a-z0-9-]+\.)?xhamster\d*\.(?:com|desi|name|tv|pro)$/i', $host)) {
             return 'xhamster';
+        }
+        if ($this->matchesHost($host, (array) config('terabox.xnxx.allowed_hosts', ['xnxx.com', 'xnxx2.com', 'xnxx3.com', 'xnxx.tv']))
+            || preg_match('/^(?:[a-z0-9-]+\.)?xnxx\d*\.(?:com|tv|health|es|dev|gold|club|place|net|org|xxx)$/i', $host)) {
+            return 'xnxx';
         }
 
         return 'terabox';
@@ -118,6 +128,7 @@ class MediaExtractorService
             'tiktok' => $this->resolveGenericSocial('tiktok', $url),
             'twitter' => $this->resolveGenericSocial('twitter', $url),
             'xhamster' => $this->resolveXhamster($url),
+            'xnxx' => $this->resolveXnxx($url),
             default => $this->resolveTerabox($url, $options),
         };
     }
@@ -411,6 +422,74 @@ class MediaExtractorService
             'audio_formats' => $this->buildAudioOptions($nativeAudio, $sourceUrl, $durationSec, $firstSizeBytes),
             'video_containers' => $this->buildContainerOptions('xhamster-video.mp4', $sourceUrl, $durationSec, $firstSizeBytes),
             'note' => $videoQualities === [] ? 'xHamster did not expose a public video stream (enable Mirror/Embed fallback or configure optional Cookie in Admin).' : null,
+        ];
+    }
+
+    /**
+     * Resolve XNXX video/embed metadata, direct MP4 qualities, and adaptive HLS variants across multiple domains.
+     *
+     * @return array<string, mixed>
+     */
+    public function resolveXnxx(string $url): array
+    {
+        $extracted = $this->xnxx->extract($url);
+        $title = (string) ($extracted['title'] ?? 'XNXX Video');
+        $videoQualities = $extracted['video_qualities'] ?? [];
+        $nativeAudio = $extracted['native_audio'] ?? [];
+        $thumb = $extracted['thumbnail'] ?? null;
+
+        $sourceUrl = null;
+        foreach ($videoQualities as $vq) {
+            if (($vq['source_type'] ?? '') !== 'xnxx_hls' && ! empty($vq['url'])) {
+                $sourceUrl = (string) $vq['url'];
+                break;
+            }
+        }
+        $sourceUrl ??= $videoQualities[0]['url'] ?? null;
+
+        $durationSec = isset($extracted['duration_seconds']) ? (int) $extracted['duration_seconds'] : null;
+        $durationFmt = $extracted['duration_formatted'] ?? ($durationSec ? $this->formatDuration($durationSec) : null);
+        $videoQualities = array_map(static function (array $q) use ($durationSec, $durationFmt): array {
+            return [
+                ...$q,
+                'duration_seconds' => $q['duration_seconds'] ?? $durationSec,
+                'duration_formatted' => $q['duration_formatted'] ?? $durationFmt,
+            ];
+        }, $videoQualities);
+        $firstSizeBytes = (int) ($videoQualities[0]['size_bytes'] ?? 0);
+
+        return [
+            'platform' => 'xnxx',
+            'platform_label' => 'XNXX',
+            'content_type' => $extracted['content_type'] ?? 'video',
+            'video_id' => $extracted['video_id'] ?? null,
+            'url' => $extracted['canonical_url'] ?? $url,
+            'dir' => '/',
+            'strategy' => $extracted['strategy'] ?? 'xnxx_html5player',
+            'cached' => false,
+            'ffmpeg_available' => $this->isFfmpegAvailable(),
+            'ffmpeg_status' => $this->ffmpegStatus(),
+            'metadata' => [
+                'title' => $title,
+                'author' => $extracted['author'] ?? 'XNXX',
+                'duration_seconds' => $durationSec,
+                'duration_formatted' => $durationFmt,
+                'views' => $extracted['views'] ?? null,
+                'published_at' => null,
+                'thumbnail' => $thumb,
+                'size_bytes' => $firstSizeBytes > 0 ? $firstSizeBytes : null,
+                'size_formatted' => $videoQualities[0]['size_formatted'] ?? null,
+                'mime_type' => 'video/mp4',
+                'share_id' => $extracted['video_id'] ?? null,
+                'md5' => null,
+                'file_count' => count($videoQualities),
+                'description' => $extracted['description'] ?? null,
+            ],
+            'files' => $this->qualitiesAsFileEntries($title, $videoQualities, $thumb, $durationFmt),
+            'video_qualities' => $videoQualities,
+            'audio_formats' => $this->buildAudioOptions($nativeAudio, $sourceUrl, $durationSec, $firstSizeBytes),
+            'video_containers' => $this->buildContainerOptions('xnxx-video.mp4', $sourceUrl, $durationSec, $firstSizeBytes),
+            'note' => $videoQualities === [] ? 'XNXX did not expose a public video stream (enable Mirror/Embed fallback or configure optional Cookie in Admin).' : null,
         ];
     }
 

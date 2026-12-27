@@ -49,6 +49,17 @@ class AdminDomainManager
             }
             $xh['allowed_hosts'] = $list;
             $this->settings->saveXhamsterSettings($xh);
+        } elseif ($platform === 'xnxx') {
+            $xnxx = $this->settings->getXnxxSettings();
+            $list = is_array($xnxx['allowed_hosts'] ?? null) ? $xnxx['allowed_hosts'] : [];
+            foreach ($hosts as $h) {
+                if (! in_array($h, $list, true)) {
+                    $list[] = $h;
+                    $added++;
+                }
+            }
+            $xnxx['allowed_hosts'] = $list;
+            $this->settings->saveXnxxSettings($xnxx);
         } else {
             $map = $this->settings->getPlatformDomains();
             $list = $map[$platform] ?? [];
@@ -87,6 +98,10 @@ class AdminDomainManager
             $xh = $this->settings->getXhamsterSettings();
             $xh['allowed_hosts'] = array_values(array_filter((array) ($xh['allowed_hosts'] ?? []), $filterFn));
             $this->settings->saveXhamsterSettings($xh);
+        } elseif ($platform === 'xnxx') {
+            $xnxx = $this->settings->getXnxxSettings();
+            $xnxx['allowed_hosts'] = array_values(array_filter((array) ($xnxx['allowed_hosts'] ?? []), $filterFn));
+            $this->settings->saveXnxxSettings($xnxx);
         } else {
             $map = $this->settings->getPlatformDomains();
             $map[$platform] = array_values(array_filter($map[$platform] ?? [], $filterFn));

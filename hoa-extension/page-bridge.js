@@ -44,12 +44,24 @@
         return el ? (el.getAttribute('content') || '').trim() : '';
     }
 
+    let dynamicHosts = {};
+
+    function matchesDynamicHost(hostname, plat) {
+        const list = dynamicHosts?.[plat];
+        if (!Array.isArray(list)) return false;
+        return list.some((s) => {
+            const clean = String(s || '').toLowerCase().trim();
+            return clean && (hostname === clean || hostname.endsWith(`.${clean}`));
+        });
+    }
+
     function detectPlatform() {
         const h = location.hostname.toLowerCase();
-        if (h.includes('youtube.com') || h.includes('youtu.be')) return 'youtube';
-        if (/^(?:[a-z0-9-]+\.)?xhamster\d*\.(?:com|desi|name|tv|pro)$/.test(h) || h.includes('xh.video')) return 'xhamster';
-        if (h.includes('facebook.com') || h.includes('fb.watch') || h === 'fb.com') return 'facebook';
-        if (/(terabox|1024tera|4funbox|mirrobox|nephobox|dubox|freeterabox|gibibox|terashare)/.test(h)) return 'terabox';
+        if (h.includes('youtube.com') || h.includes('youtu.be') || matchesDynamicHost(h, 'youtube')) return 'youtube';
+        if (/^(?:[a-z0-9-]+\.)?xhamster\d*\.(?:com|desi|name|tv|pro)$/.test(h) || h.includes('xh.video') || matchesDynamicHost(h, 'xhamster')) return 'xhamster';
+        if (/^(?:[a-z0-9-]+\.)?xnxx\d*\.(?:com|tv|health|es|dev|gold|club|place|net|org|xxx)$/.test(h) || matchesDynamicHost(h, 'xnxx')) return 'xnxx';
+        if (h.includes('facebook.com') || h.includes('fb.watch') || h === 'fb.com' || matchesDynamicHost(h, 'facebook')) return 'facebook';
+        if (/(terabox|1024tera|4funbox|mirrobox|nephobox|dubox|freeterabox|gibibox|terashare)/.test(h) || matchesDynamicHost(h, 'terabox')) return 'terabox';
         if (h.includes('instagram.com') || h.includes('instagr.am')) return 'instagram';
         if (h.includes('tiktok.com')) return 'tiktok';
         if (h.includes('twitter.com') || h === 'x.com' || h.endsWith('.x.com')) return 'twitter';
@@ -320,6 +332,83 @@
     }
 
     // ------------------------------------------------------------------------
+    // Platform 2b: XNXX (html5player.setVideoUrl* & setVideoHLS)
+    // ------------------------------------------------------------------------
+    function extractXnxxCall(html, method) {
+        const re = new RegExp(`html5player\\.${method}\\s*\\(\\s*(['"])(.*?)\\1\\s*\\)`, 's');
+        const m = html.match(re);
+        return m && m[2] ? unescapeJsonUrl(m[2]).trim() : '';
+    }
+
+    function extractXnxx(items, seen) {
+        const html = document.documentElement.innerHTML;
+        const highUrl = extractXnxxCall(html, 'setVideoUrlHigh');
+        const lowUrl = extractXnxxCall(html, 'setVideoUrlLow');
+        const hlsUrl = extractXnxxCall(html, 'setVideoHLS');
+
+        if (highUrl && /^https?:/i.test(highUrl)) {
+            const hm = highUrl.match(/(\d{3,4})p/i);
+            const height = hm ? parseInt(hm[1], 10) : 720;
+            addUnique(items, seen, {
+                url: highUrl,
+                format: 'mp4',
+                kind: 'video',
+                quality: `${height}p`,
+                qualityTier: height >= 1080 ? '1080p' : `${height}p`,
+                label: `High (${height}p MP4)`,
+                height,
+                hasAudio: true,
+                sizeBytes: null,
+                sizeFormatted: 'Direct MP4',
+                source: 'xnxx_html5player',
+            });
+        }
+        if (lowUrl && /^https?:/i.test(lowUrl)) {
+            const lm = lowUrl.match(/(\d{3,4})p/i);
+            const height = lm ? parseInt(lm[1], 10) : 360;
+            addUnique(items, seen, {
+                url: lowUrl,
+                format: 'mp4',
+                kind: 'video',
+                quality: `${height}p`,
+                qualityTier: `${height}p`,
+                label: `Low (${height}p MP4)`,
+                height,
+                hasAudio: true,
+                sizeBytes: null,
+                sizeFormatted: 'Direct MP4',
+                source: 'xnxx_html5player',
+            });
+        }
+        if (hlsUrl && /^https?:/i.test(hlsUrl)) {
+            addUnique(items, seen, {
+                url: hlsUrl,
+                format: 'm3u8',
+                kind: 'hls',
+                quality: 'HLS',
+                label: 'Adaptive HLS Playlist (M3U8)',
+                height: 0,
+                hasAudio: true,
+                sizeBytes: null,
+                sizeFormatted: 'HLS Master',
+                source: 'xnxx_html5player',
+            });
+        }
+
+        const title = extractXnxxCall(html, 'setVideoTitle') || getMeta('og:title') || document.title;
+        const thumb = extractXnxxCall(html, 'setThumbUrl169') || extractXnxxCall(html, 'setThumbUrl') || getMeta('og:image');
+        const author = extractXnxxCall(html, 'setUploaderName') || 'XNXX';
+        const durMeta = getMeta('og:duration');
+        return {
+            title: title.replace(/\s*[-|]\s*XNXX(?:\.\w+)?\s*$/i, '').trim() || 'XNXX Video',
+            thumbnail: thumb,
+            duration: durMeta ? formatDuration(durMeta) : null,
+            durationSeconds: durMeta ? Number(durMeta) || null : null,
+            author,
+        };
+    }
+
+    // ------------------------------------------------------------------------
     // Platform 3: Facebook, Instagram, TikTok, X inline JSON scan
     // ------------------------------------------------------------------------
     function extractSocialInline(platform, items, seen) {
@@ -585,6 +674,8 @@
                 meta = extractYouTube(items, seen);
             } else if (platform === 'xhamster') {
                 meta = extractXhamster(items, seen);
+            } else if (platform === 'xnxx') {
+                meta = extractXnxx(items, seen);
             } else if (platform === 'terabox') {
                 if (tbCache.items.length > 0 && tbCache.key === `${location.origin}|${readTeraboxContext().surl}|${readTeraboxContext().dir}`) {
                     tbCache.items.forEach((it) => addUnique(items, seen, it));
@@ -615,6 +706,9 @@
     window.addEventListener('message', (event) => {
         if (event.source !== window) return;
         if (event.data && event.data.source === MSG_IN) {
+            if (event.data.dynamicHosts && typeof event.data.dynamicHosts === 'object') {
+                dynamicHosts = event.data.dynamicHosts;
+            }
             runExtraction();
         }
     });

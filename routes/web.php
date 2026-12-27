@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\ProxyAdminController;
 use App\Http\Controllers\Admin\SiteBrandingAdminController;
 use App\Http\Controllers\Admin\SitePagesAdminController;
 use App\Http\Controllers\Admin\SubmittedCookieAdminController;
+use App\Http\Controllers\Admin\XnxxAdminController;
 use App\Http\Controllers\Admin\YouTubeAdminController;
 use App\Http\Controllers\Admin\YtDlpAdminController;
 use App\Http\Controllers\AdminController;
@@ -99,6 +100,25 @@ Route::get('/xhamster', function (
     ]);
 })->name('xhamster.index');
 
+Route::get('/xnxx', function (
+    Request $request,
+    MediaExtractorService $mediaExtractor,
+    HumanVerificationService $humanVerify,
+    WebUiAccessService $webUiAccess
+) {
+    $user = $request->user();
+    $requireHuman = (bool) config('terabox.require_guest_human_verify', true) && $user === null;
+
+    return view('xnxx.index', [
+        'apiKeyRequired' => (bool) config('terabox.require_api_key', false),
+        'webUiToken' => $webUiAccess->issueToken($request),
+        'ffmpegStatus' => $mediaExtractor->ffmpegStatus(),
+        'xnxxAllowedHosts' => (array) config('terabox.xnxx.allowed_hosts', []),
+        'requireHumanVerify' => $requireHuman,
+        'humanChallenge' => $requireHuman ? $humanVerify->issueChallenge() : null,
+    ]);
+})->name('xnxx.index');
+
 Route::get('/youtube', function (
     Request $request,
     MediaExtractorService $mediaExtractor,
@@ -136,6 +156,11 @@ Route::get('/docs', function () {
         'xhamsterRequireApiKey' => (bool) config('terabox.xhamster.require_api_key', false),
         'xhamsterRateLimit' => (int) config('terabox.xhamster.rate_limit_per_minute', 60),
         'xhamsterAllowedHosts' => (array) config('terabox.xhamster.allowed_hosts', []),
+        'xnxxEnabled' => (bool) config('terabox.xnxx.enabled', true),
+        'xnxxHlsEnabled' => (bool) config('terabox.xnxx.enable_hls', true),
+        'xnxxRequireApiKey' => (bool) config('terabox.xnxx.require_api_key', false),
+        'xnxxRateLimit' => (int) config('terabox.xnxx.rate_limit_per_minute', 60),
+        'xnxxAllowedHosts' => (array) config('terabox.xnxx.allowed_hosts', []),
     ]);
 })->name('docs');
 Route::get('/api-docs', fn () => redirect()->route('docs'))->name('api.docs');
@@ -278,6 +303,19 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::post('/xhamster/settings', [AdminController::class, 'saveXhamsterSettings'])->name('xhamster.settings');
         Route::post('/xhamster/reset', [AdminController::class, 'resetXhamsterSettings'])->name('xhamster.reset');
         Route::post('/xhamster/test', [AdminController::class, 'testXhamsterUrl'])->name('xhamster.test');
+
+        // XNXX Multi-Domain Video & HLS API Control
+        Route::prefix('xnxx')->name('xnxx.')->group(function (): void {
+            Route::post('/settings', [XnxxAdminController::class, 'saveSettings'])->name('settings');
+            Route::post('/reset', [XnxxAdminController::class, 'resetSettings'])->name('reset');
+            Route::post('/domains', [XnxxAdminController::class, 'addDomain'])->name('domains.add');
+            Route::post('/domains/delete', [XnxxAdminController::class, 'deleteDomain'])->name('domains.delete');
+            Route::post('/domains/reset', [XnxxAdminController::class, 'resetDomains'])->name('domains.reset');
+            Route::post('/mirrors', [XnxxAdminController::class, 'addMirror'])->name('mirrors.add');
+            Route::post('/mirrors/delete', [XnxxAdminController::class, 'deleteMirror'])->name('mirrors.delete');
+            Route::post('/mirrors/reset', [XnxxAdminController::class, 'resetMirrors'])->name('mirrors.reset');
+            Route::post('/test', [XnxxAdminController::class, 'testUrl'])->name('test');
+        });
 
         // YouTube Video, Shorts & Music API Control
         Route::post('/youtube/settings', [YouTubeAdminController::class, 'saveSettings'])->name('youtube.settings');

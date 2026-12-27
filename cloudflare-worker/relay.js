@@ -105,6 +105,22 @@ const ALLOWED_TARGET_SUFFIXES = [
     'xhamster.desi',
     'xhamsterlive.com',
     'xh.video',
+    // --- XNXX — Main site & multi-domain mirrors ---
+    'xnxx.com',
+    'www.xnxx.com',
+    'm.xnxx.com',
+    'xnxx2.com',
+    'www.xnxx2.com',
+    'xnxx3.com',
+    'www.xnxx3.com',
+    'xnxx.tv',
+    'www.xnxx.tv',
+    'xnxx.health',
+    'xnxx.es',
+    'xnxx.dev',
+    'xnxx.gold',
+    'xnxx.club',
+    'xnxx.place',
     // --- Shared Media CDNs & Extra Platform Hosts ---
     'teraboxcdn.com',
     'teraboxcdn.net',
@@ -118,6 +134,8 @@ const ALLOWED_TARGET_SUFFIXES = [
     'xhmediacdn.com',
     'xhcdn.com',
     'ahcdn.com',
+    'xnxx-cdn.com',
+    'xvideos-cdn.com',
 ];
 
 // ----------------------------------------------------------------------------
@@ -136,6 +154,7 @@ const XHAMSTER_HOST_SUFFIXES = [
 ];
 
 const XHAMSTER_MIRROR_REGEX = /^(?:[a-z0-9-]+\.)?xhamster\d*\.(?:com|desi|name|tv|pro)$/i;
+const XNXX_MIRROR_REGEX = /^(?:[a-z0-9-]+\.)?xnxx\d*\.(?:com|tv|health|es|dev|gold|club|place|net|org|xxx)$/i;
 
 const XHAMSTER_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const XHAMSTER_REFERER = 'https://www.xhamster.com/';
@@ -154,7 +173,7 @@ function isAllowedTarget(rawUrl) {
         const parsed = new URL(rawUrl);
         if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
         const host = parsed.hostname.toLowerCase();
-        return hostMatchesSuffixes(host, ALLOWED_TARGET_SUFFIXES) || XHAMSTER_MIRROR_REGEX.test(host);
+        return hostMatchesSuffixes(host, ALLOWED_TARGET_SUFFIXES) || XHAMSTER_MIRROR_REGEX.test(host) || XNXX_MIRROR_REGEX.test(host);
     } catch {
         return false;
     }

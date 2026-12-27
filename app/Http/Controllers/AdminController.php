@@ -228,6 +228,12 @@ class AdminController extends Controller
                 'played' => MediaActivity::query()->where('platform', 'xhamster')->where('action_type', MediaActivity::ACTION_PLAYED)->count(),
                 'downloaded' => MediaActivity::query()->where('platform', 'xhamster')->where('action_type', MediaActivity::ACTION_DOWNLOADED)->count(),
             ],
+            'xnxxSettings' => $this->settings->getXnxxSettings(),
+            'xnxxStats' => [
+                'resolved' => MediaActivity::query()->where('platform', 'xnxx')->where('action_type', MediaActivity::ACTION_RESOLVED)->count(),
+                'played' => MediaActivity::query()->where('platform', 'xnxx')->where('action_type', MediaActivity::ACTION_PLAYED)->count(),
+                'downloaded' => MediaActivity::query()->where('platform', 'xnxx')->where('action_type', MediaActivity::ACTION_DOWNLOADED)->count(),
+            ],
             'youtubeSettings' => $this->settings->getYouTubeSettings(),
             'youtubeStats' => [
                 'resolved' => MediaActivity::query()->where('platform', 'youtube')->where('action_type', MediaActivity::ACTION_RESOLVED)->count(),

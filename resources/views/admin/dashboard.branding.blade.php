@@ -273,6 +273,7 @@
                     <li>All uploaded SVGs are auto-sanitized (strips scripts, event handlers &amp; external entities) before saving.</li>
                 </ul>
             </div>
+            {!! view()->file(resource_path('views/admin/dashboard.branding-docs.blade.php'), ['section' => 'assets'])->render() !!}
         </div>
 
         {{-- TAB 2: WEBSITE SEO & SOCIAL CARDS --}}
@@ -390,6 +391,7 @@
                     <li><strong>Troubleshooting:</strong> If Google still shows an old title/description, request re-indexing in Search Console (updates usually take 1–7 days).</li>
                 </ul>
             </div>
+            {!! view()->file(resource_path('views/admin/dashboard.branding-docs.blade.php'), ['section' => 'seo'])->render() !!}
         </div>
 
         {{-- TAB 3: VERIFICATION, ANALYTICS, SOCIAL & PWA --}}
@@ -516,6 +518,7 @@
                     <li><strong>3. Privacy Policy sync:</strong> If you enable GA4, mention Google Analytics cookies inside <code>/admin#pages</code> &rarr; <strong>Privacy Policy</strong> &amp; <strong>Cookie Policy</strong>.</li>
                 </ul>
             </div>
+            {!! view()->file(resource_path('views/admin/dashboard.branding-docs.blade.php'), ['section' => 'verify'])->render() !!}
         </div>
 
         {{-- TAB 4: BEGINNER SETUP GUIDE --}}

@@ -77,6 +77,18 @@ const ALLOWED_TARGET_SUFFIXES = [
     'xhmediacdn.com',
     'xhcdn.com',
     'ahcdn.com',
+    'xnxx.com',
+    'xnxx2.com',
+    'xnxx3.com',
+    'xnxx.tv',
+    'xnxx.health',
+    'xnxx.es',
+    'xnxx.dev',
+    'xnxx.gold',
+    'xnxx.club',
+    'xnxx.place',
+    'xnxx-cdn.com',
+    'xvideos-cdn.com',
 ];
 
 function respondJson(int $status, array $payload): never
@@ -106,7 +118,8 @@ function isAllowedTarget(string $url): bool
         }
     }
 
-    return (bool) preg_match('/^(?:[a-z0-9-]+\.)?xhamster\d*\.(?:com|desi|name|tv|pro)$/i', $host);
+    return (bool) preg_match('/^(?:[a-z0-9-]+\.)?xhamster\d*\.(?:com|desi|name|tv|pro)$/i', $host)
+        || (bool) preg_match('/^(?:[a-z0-9-]+\.)?xnxx\d*\.(?:com|tv|health|es|dev|gold|club|place|net|org|xxx)$/i', $host);
 }
 
 function resolveRelativeUrl(string $base, string $location): string

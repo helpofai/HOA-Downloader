@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\NetworkMeterController;
 use App\Http\Controllers\Api\SubmittedCookieController;
 use App\Http\Controllers\Api\TeraboxController;
 use App\Http\Controllers\Api\XhamsterController;
+use App\Http\Controllers\Api\XnxxController;
 use App\Http\Controllers\Api\YouTubeController;
 use App\Http\Controllers\ExtensionController;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -103,6 +104,24 @@ Route::middleware(['throttle:terabox-api'])->group(function () use ($sessionAwar
                 ->name('api.xhamster.hls');
             Route::match(['get', 'head'], '/xhamster/segment', [XhamsterController::class, 'segment'])
                 ->name('api.xhamster.segment');
+        });
+
+        // Dedicated XNXX Multi-Domain Video & HLS Downloader API
+        Route::middleware(['throttle:xnxx-api'])->group(function (): void {
+            Route::match(['get', 'post'], '/xnxx/resolve', [XnxxController::class, 'resolve'])
+                ->middleware('terabox.api_key:resolve')
+                ->name('api.xnxx.resolve');
+            Route::match(['get', 'head'], '/xnxx/stream', [XnxxController::class, 'stream'])
+                ->middleware('terabox.api_key:stream')
+                ->name('api.xnxx.stream');
+            Route::match(['get', 'head'], '/xnxx/download', [XnxxController::class, 'download'])
+                ->middleware('terabox.api_key:download')
+                ->name('api.xnxx.download');
+            Route::get('/xnxx/hls', [XnxxController::class, 'hls'])
+                ->middleware('terabox.api_key:stream')
+                ->name('api.xnxx.hls');
+            Route::match(['get', 'head'], '/xnxx/segment', [XnxxController::class, 'segment'])
+                ->name('api.xnxx.segment');
         });
 
         // Opt-in public cookie submission routed to matching Admin review tab

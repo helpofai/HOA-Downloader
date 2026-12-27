@@ -240,6 +240,61 @@
                 </div>
             </section>
 
+            {{-- 5C-1b. XNXX MULTI-DOMAIN VIDEO & HLS API --}}
+            <section class="card" id="xnxx-api">
+                <div class="card-head">
+                    <div>
+                        <h2>Dedicated XNXX Multi-Domain Video &amp; HLS API (<code>/api/xnxx/*</code>)</h2>
+                        <div class="sub">Supports <code>xnxx.com</code>, numbered/regional mirrors (<code>xnxx2.com</code>, <code>xnxx3.com</code>, <code>xnxx.tv</code>), admin-added domains, embed fallbacks, and rewritten HLS M3U8 playlists. Studio UI: <a href="{{ route('xnxx.index') }}" style="color:#93c5fd;">/xnxx</a>.</div>
+                    </div>
+                    <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                        <span class="pill {{ $xnxxEnabled ? 'get' : 'err' }}">{{ $xnxxEnabled ? 'XNXX API: ON' : 'XNXX API: OFF' }}</span>
+                        <span class="pill {{ $xnxxHlsEnabled ? 'get' : 'warn' }}">HLS: {{ $xnxxHlsEnabled ? 'On' : 'Off' }}</span>
+                        <span class="pill post">Limit: {{ $xnxxRateLimit }}/min</span>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th>Endpoint</th>
+                            <th>Parameters</th>
+                            <th>Description</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr>
+                            <td><code>POST|GET /api/xnxx/resolve</code></td>
+                            <td><code>url</code> (or <code>link</code>), optional <code>human_pass</code></td>
+                            <td class="sub">Resolves <code>html5player</code> MP4 high/low + HLS M3U8 variants across allowed domains ({{ count($xnxxAllowedHosts ?? []) }} configured), <code>/embedframe/&lt;id&gt;</code>, and mirrors.</td>
+                        </tr>
+                        <tr>
+                            <td><code>GET|HEAD /api/xnxx/stream</code></td>
+                            <td><code>token</code> (optional <code>&amp;download=1</code>)</td>
+                            <td class="sub">Range-seekable MP4 stream proxy (<code>206 Partial Content</code>).</td>
+                        </tr>
+                        <tr>
+                            <td><code>GET|HEAD /api/xnxx/download</code></td>
+                            <td><code>token</code></td>
+                            <td class="sub">Attachment download proxy (direct MP4 or live FFmpeg HLS-to-MP4 mux).</td>
+                        </tr>
+                        <tr>
+                            <td><code>GET /api/xnxx/hls</code> &amp; <code>/segment</code></td>
+                            <td><code>token</code></td>
+                            <td class="sub">Rewrites master/media HLS M3U8 playlists into signed <code>/api/xnxx/segment?token=...</code> URLs.</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="code-wrap" style="margin-top:12px;">
+                    <button type="button" class="copy-btn" data-copy-target="exXnxxReq">Copy</button>
+                    <pre id="exXnxxReq">curl -X POST "{{ url('/api/xnxx/resolve') }}" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: hoa_live_YOUR_TOKEN" \
+  -d '{"url":"https://www.xnxx.com/video-abc123/example-title"}'</pre>
+                </div>
+            </section>
+
             {{-- 5C-2. YOUTUBE VIDEO, SHORTS & MUSIC API --}}
             <section class="card" id="youtube-api">
                 <div class="card-head">

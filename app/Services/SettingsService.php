@@ -86,65 +86,20 @@ class SettingsService
             config()->set('terabox.mirror_origins', array_values($all['mirror_origins']));
         }
 
-        if (isset($all['facebook']) && is_array($all['facebook'])) {
-            $fbKeys = [
-                'enabled',
-                'enable_reels',
-                'enable_dash',
-                'enable_embed_fallback',
-                'enable_mbasic_fallback',
-                'prefer_hd',
-                'require_api_key',
-                'rate_limit_per_minute',
-                'cookie',
-                'user_agent',
-                'allowed_hosts',
-            ];
-            foreach ($fbKeys as $fk) {
-                if (array_key_exists($fk, $all['facebook'])) {
-                    config()->set("terabox.facebook.{$fk}", $all['facebook'][$fk]);
-                }
+        // Overlay per-platform config sections from DB without changing config defaults
+        $platformOverlayKeys = [
+            'facebook' => ['enabled', 'enable_reels', 'enable_dash', 'enable_embed_fallback', 'enable_mbasic_fallback', 'prefer_hd', 'require_api_key', 'rate_limit_per_minute', 'cookie', 'user_agent', 'allowed_hosts'],
+            'xhamster' => ['enabled', 'enable_hls', 'enable_embed_fallback', 'enable_mirror_fallback', 'prefer_hd', 'require_api_key', 'rate_limit_per_minute', 'cookie', 'user_agent', 'allowed_hosts', 'mirror_origins'],
+            'xnxx' => ['enabled', 'enable_hls', 'enable_embed_fallback', 'enable_mirror_fallback', 'prefer_hd', 'require_api_key', 'rate_limit_per_minute', 'cookie', 'user_agent', 'allowed_hosts', 'mirror_origins'],
+            'youtube' => ['enabled', 'enable_shorts', 'enable_innertube_android', 'enable_innertube_ios', 'enable_tv_embed_fallback', 'prefer_hd', 'require_api_key', 'rate_limit_per_minute', 'cookie', 'user_agent', 'allowed_hosts'],
+        ];
+        foreach ($platformOverlayKeys as $platKey => $allowedKeys) {
+            if (! isset($all[$platKey]) || ! is_array($all[$platKey])) {
+                continue;
             }
-        }
-
-        if (isset($all['xhamster']) && is_array($all['xhamster'])) {
-            $xhKeys = [
-                'enabled',
-                'enable_hls',
-                'enable_embed_fallback',
-                'enable_mirror_fallback',
-                'prefer_hd',
-                'require_api_key',
-                'rate_limit_per_minute',
-                'cookie',
-                'user_agent',
-                'allowed_hosts',
-                'mirror_origins',
-            ];
-            foreach ($xhKeys as $xk) {
-                if (array_key_exists($xk, $all['xhamster'])) {
-                    config()->set("terabox.xhamster.{$xk}", $all['xhamster'][$xk]);
-                }
-            }
-        }
-
-        if (isset($all['youtube']) && is_array($all['youtube'])) {
-            $ytKeys = [
-                'enabled',
-                'enable_shorts',
-                'enable_innertube_android',
-                'enable_innertube_ios',
-                'enable_tv_embed_fallback',
-                'prefer_hd',
-                'require_api_key',
-                'rate_limit_per_minute',
-                'cookie',
-                'user_agent',
-                'allowed_hosts',
-            ];
-            foreach ($ytKeys as $yk) {
-                if (array_key_exists($yk, $all['youtube'])) {
-                    config()->set("terabox.youtube.{$yk}", $all['youtube'][$yk]);
+            foreach ($allowedKeys as $cfgKey) {
+                if (array_key_exists($cfgKey, $all[$platKey])) {
+                    config()->set("terabox.{$platKey}.{$cfgKey}", $all[$platKey][$cfgKey]);
                 }
             }
         }
@@ -417,6 +372,47 @@ class SettingsService
     public function saveXhamsterSettings(array $settings): void
     {
         $this->setRaw('xhamster', $settings);
+        $this->applyToConfig();
+        $this->syncRelayWorker();
+    }
+
+    /**
+     * Return XNXX Multi-Domain Video & HLS API settings.
+     *
+     * @return array<string, mixed>
+     */
+    public function getXnxxSettings(): array
+    {
+        $all = $this->allRaw();
+        $stored = is_array($all['xnxx'] ?? null) ? $all['xnxx'] : [];
+
+        return [
+            'enabled' => (bool) ($stored['enabled'] ?? config('terabox.xnxx.enabled', true)),
+            'enable_hls' => (bool) ($stored['enable_hls'] ?? config('terabox.xnxx.enable_hls', true)),
+            'enable_embed_fallback' => (bool) ($stored['enable_embed_fallback'] ?? config('terabox.xnxx.enable_embed_fallback', true)),
+            'enable_mirror_fallback' => (bool) ($stored['enable_mirror_fallback'] ?? config('terabox.xnxx.enable_mirror_fallback', true)),
+            'prefer_hd' => (bool) ($stored['prefer_hd'] ?? config('terabox.xnxx.prefer_hd', true)),
+            'require_api_key' => (bool) ($stored['require_api_key'] ?? config('terabox.xnxx.require_api_key', false)),
+            'rate_limit_per_minute' => (int) ($stored['rate_limit_per_minute'] ?? config('terabox.xnxx.rate_limit_per_minute', 60)),
+            'cookie' => $stored['cookie'] ?? config('terabox.xnxx.cookie'),
+            'user_agent' => $stored['user_agent'] ?? config('terabox.xnxx.user_agent'),
+            'allowed_hosts' => is_array($stored['allowed_hosts'] ?? null)
+                ? array_values($stored['allowed_hosts'])
+                : (array) config('terabox.xnxx.allowed_hosts', []),
+            'mirror_origins' => is_array($stored['mirror_origins'] ?? null)
+                ? array_values($stored['mirror_origins'])
+                : (array) config('terabox.xnxx.mirror_origins', []),
+        ];
+    }
+
+    /**
+     * Persist XNXX settings, apply immediately, and sync relay allowlists.
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    public function saveXnxxSettings(array $settings): void
+    {
+        $this->setRaw('xnxx', $settings);
         $this->applyToConfig();
         $this->syncRelayWorker();
     }
@@ -824,6 +820,13 @@ class SettingsService
             'XH_PREFER_HD' => $this->getXhamsterSettings()['prefer_hd'] ? 'true' : 'false',
             'XH_REQUIRE_API_KEY' => $this->getXhamsterSettings()['require_api_key'] ? 'true' : 'false',
             'XH_RATE_LIMIT_PER_MINUTE' => (string) $this->getXhamsterSettings()['rate_limit_per_minute'],
+            'XNXX_DOWNLOADER_ENABLED' => $this->getXnxxSettings()['enabled'] ? 'true' : 'false',
+            'XNXX_ENABLE_HLS' => $this->getXnxxSettings()['enable_hls'] ? 'true' : 'false',
+            'XNXX_ENABLE_EMBED_FALLBACK' => $this->getXnxxSettings()['enable_embed_fallback'] ? 'true' : 'false',
+            'XNXX_ENABLE_MIRROR_FALLBACK' => $this->getXnxxSettings()['enable_mirror_fallback'] ? 'true' : 'false',
+            'XNXX_PREFER_HD' => $this->getXnxxSettings()['prefer_hd'] ? 'true' : 'false',
+            'XNXX_REQUIRE_API_KEY' => $this->getXnxxSettings()['require_api_key'] ? 'true' : 'false',
+            'XNXX_RATE_LIMIT_PER_MINUTE' => (string) $this->getXnxxSettings()['rate_limit_per_minute'],
             'YT_DOWNLOADER_ENABLED' => $this->getYouTubeSettings()['enabled'] ? 'true' : 'false',
             'YT_ENABLE_SHORTS' => $this->getYouTubeSettings()['enable_shorts'] ? 'true' : 'false',
             'YT_ENABLE_INNERTUBE_ANDROID' => $this->getYouTubeSettings()['enable_innertube_android'] ? 'true' : 'false',

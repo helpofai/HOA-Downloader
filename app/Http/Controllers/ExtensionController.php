@@ -86,6 +86,7 @@ class ExtensionController extends Controller
             'supported_hosts' => [
                 'terabox' => array_values((array) config('terabox.supported_domains', [])),
                 'xhamster' => array_values((array) config('terabox.xhamster.allowed_hosts', [])),
+                'xnxx' => array_values((array) config('terabox.xnxx.allowed_hosts', [])),
                 'youtube' => array_values((array) config('terabox.youtube.allowed_hosts', [])),
                 'facebook' => array_values((array) config('terabox.facebook.allowed_hosts', [])),
             ],

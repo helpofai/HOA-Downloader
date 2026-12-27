@@ -28,6 +28,8 @@ class RelaySyncService
         'xhmediacdn.com',
         'xhcdn.com',
         'ahcdn.com',
+        'xnxx-cdn.com',
+        'xvideos-cdn.com',
     ];
 
     /**
@@ -75,6 +77,14 @@ class RelaySyncService
             $rawHosts[] = (string) $origin;
         }
 
+        // 4b. XNXX multi-domain hosts + mirrors
+        foreach ((array) config('terabox.xnxx.allowed_hosts', []) as $host) {
+            $rawHosts[] = (string) $host;
+        }
+        foreach ((array) config('terabox.xnxx.mirror_origins', []) as $origin) {
+            $rawHosts[] = (string) $origin;
+        }
+
         // 5. Required CDN media suffixes
         foreach (self::CDN_SUFFIXES as $cdn) {
             $rawHosts[] = $cdn;
@@ -92,9 +102,12 @@ class RelaySyncService
     }
 
     /**
-     * Rewrite ALLOWED_TARGET_SUFFIXES in cloudflare-worker/relay.js to match active platform domains.
+     * Rewrite ALLOWED_TARGET_SUFFIXES in cloudflare-worker/relay.js, relay-nodes/server.mjs,
+     * and relay-nodes/relay.php to match active platform domains.
      *
-     * @return array{synced: bool, path: string, count: int, suffixes: list<string>}
+     * When $overridePath is provided, only that file is rewritten (used by isolated tests).
+     *
+     * @return array{synced: bool, path: string, count: int, suffixes: list<string>, synced_files: list<string>}
      */
     public function syncRelayScript(?string $overridePath = null): array
     {
@@ -112,23 +125,48 @@ class RelaySyncService
             }
         }
 
-        if (! is_file($path) || ! is_writable($path)) {
-            return [
-                'synced' => false,
-                'path' => $path,
-                'count' => count($suffixes),
-                'suffixes' => $suffixes,
+        $syncedFiles = [];
+        $primarySynced = $this->writeSuffixAllowlist($path, $suffixes, true);
+        if ($primarySynced) {
+            $syncedFiles[] = $path;
+        }
+
+        // Also keep standalone Node.js & PHP multi-region relay allowlists in sync automatically
+        if ($overridePath === null && config('terabox.sync_relay_nodes', true)) {
+            $extraTargets = [
+                base_path('relay-nodes/server.mjs'),
+                base_path('relay-nodes/relay.php'),
             ];
+            foreach ($extraTargets as $targetPath) {
+                if (is_file($targetPath) && $this->writeSuffixAllowlist($targetPath, $suffixes, false)) {
+                    $syncedFiles[] = $targetPath;
+                }
+            }
+        }
+
+        return [
+            'synced' => $primarySynced,
+            'path' => $path,
+            'count' => count($suffixes),
+            'suffixes' => $suffixes,
+            'synced_files' => $syncedFiles,
+        ];
+    }
+
+    /**
+     * Rewrite `const ALLOWED_TARGET_SUFFIXES = [...]` in a single JS or PHP relay script.
+     *
+     * @param  list<string>  $suffixes
+     */
+    public function writeSuffixAllowlist(string $path, array $suffixes, bool $updateBrandMessage = false): bool
+    {
+        if (! is_file($path) || ! is_writable($path)) {
+            return false;
         }
 
         $content = file_get_contents($path);
         if ($content === false) {
-            return [
-                'synced' => false,
-                'path' => $path,
-                'count' => count($suffixes),
-                'suffixes' => $suffixes,
-            ];
+            return false;
         }
 
         $escaped = array_map(
@@ -139,28 +177,18 @@ class RelaySyncService
 
         $updated = preg_replace('/const\s+ALLOWED_TARGET_SUFFIXES\s*=\s*\[[\s\S]*?\];/', $replacement, $content, 1, $count);
         if (! is_string($updated) || $count === 0) {
-            return [
-                'synced' => false,
-                'path' => $path,
-                'count' => count($suffixes),
-                'suffixes' => $suffixes,
-            ];
+            return false;
         }
 
-        $updated = str_replace(
-            'Target host is not in TeraBox allowlist',
-            'Target host is not in HOA Downloader allowlist',
-            $updated
-        );
+        if ($updateBrandMessage) {
+            $updated = str_replace(
+                'Target host is not in TeraBox allowlist',
+                'Target host is not in HOA Downloader allowlist',
+                $updated
+            );
+        }
 
-        $written = file_put_contents($path, $updated, LOCK_EX);
-
-        return [
-            'synced' => $written !== false,
-            'path' => $path,
-            'count' => count($suffixes),
-            'suffixes' => $suffixes,
-        ];
+        return file_put_contents($path, $updated, LOCK_EX) !== false;
     }
 
     public function normalizeHost(string $raw): string

@@ -93,7 +93,7 @@ class MediaController extends Controller
         $request->merge(['url' => $shareUrl]);
         $validated = $request->validate([
             'url' => ['required', 'string', 'max:2048'],
-            'platform' => ['nullable', 'in:auto,terabox,youtube,facebook,instagram,tiktok,twitter,xhamster'],
+            'platform' => ['nullable', 'in:auto,terabox,youtube,facebook,instagram,tiktok,twitter,xhamster,xnxx'],
             'dir' => ['nullable', 'string', 'max:512'],
             'pwd' => ['nullable', 'string', 'max:32'],
             'password' => ['nullable', 'string', 'max:32'],
@@ -172,28 +172,32 @@ class MediaController extends Controller
                 if (! empty($file['direct_url'])) {
                     $isHlsFile = $this->isHlsMediaPayload($file);
                     $isXhHls = ($result['platform'] === 'xhamster') && $isHlsFile;
-                    if ($isXhHls) {
-                        $xhId = Str::random(24);
-                        Cache::put('terabox:xh:tok:'.$xhId, [
+                    $isXnxxHls = ($result['platform'] === 'xnxx') && $isHlsFile;
+                    if ($isXhHls || $isXnxxHls) {
+                        $tokPrefix = $isXnxxHls ? 'terabox:xnxx:tok:' : 'terabox:xh:tok:';
+                        $routeBase = $isXnxxHls ? '/api/xnxx' : '/api/xhamster';
+                        $hlsId = Str::random(24);
+                        Cache::put($tokPrefix.$hlsId, [
                             'url' => (string) $file['direct_url'],
                             'is_hls' => true,
-                            'filename' => (string) ($file['filename'] ?? 'xhamster_video.mp4'),
+                            'filename' => (string) ($file['filename'] ?? ($isXnxxHls ? 'xnxx_video.mp4' : 'xhamster_video.mp4')),
                             'mime_type' => 'application/vnd.apple.mpegurl',
                             'referer' => $result['url'],
+                            'user_agent' => $file['user_agent'] ?? null,
                             'user_id' => $userId,
-                            'platform' => 'xhamster',
-                            'platform_label' => 'xHamster',
-                            'title' => (string) ($result['metadata']['title'] ?? $file['filename'] ?? 'xHamster Video'),
+                            'platform' => $isXnxxHls ? 'xnxx' : 'xhamster',
+                            'platform_label' => $isXnxxHls ? 'XNXX' : 'xHamster',
+                            'title' => (string) ($result['metadata']['title'] ?? $file['filename'] ?? 'Video'),
                             'thumbnail' => $result['metadata']['thumbnail'] ?? null,
                             'quality' => (string) ($file['quality'] ?? '720p'),
                             'format' => 'm3u8',
                             'size_formatted' => $file['size_formatted'] ?? null,
                         ], 3600);
-                        $xhSig = hash_hmac('sha256', $xhId, (string) config('app.key'));
-                        $xhParams = http_build_query(array_filter(['token' => "{$xhId}.{$xhSig}", 'api_key' => $apiKey]));
-                        $file['hls_url'] = url('/api/xhamster/hls').'?'.$xhParams;
+                        $hlsSig = hash_hmac('sha256', $hlsId, (string) config('app.key'));
+                        $hlsParams = http_build_query(array_filter(['token' => "{$hlsId}.{$hlsSig}", 'api_key' => $apiKey]));
+                        $file['hls_url'] = url("{$routeBase}/hls").'?'.$hlsParams;
                         $file['stream_url'] = $file['hls_url'];
-                        $file['download_url'] = url('/api/xhamster/download').'?'.$xhParams;
+                        $file['download_url'] = url("{$routeBase}/download").'?'.$hlsParams;
                         unset($file['direct_url']);
 
                         return $file;
@@ -259,11 +263,15 @@ class MediaController extends Controller
                 return $q;
             }
 
-            $isXhHlsQuality = in_array($q['source_type'] ?? '', ['xhamster_hls', 'hls_playlist'], true)
-                && ($result['platform'] === 'xhamster' || ($q['source_type'] ?? '') === 'xhamster_hls');
-            if (($isXhHlsQuality || ($result['platform'] === 'xhamster' && strtolower((string) ($q['format'] ?? '')) === 'm3u8')) && ! empty($q['url'])) {
-                $xhId = Str::random(24);
-                Cache::put('terabox:xh:tok:'.$xhId, [
+            $isDedicatedHls = in_array($q['source_type'] ?? '', ['xhamster_hls', 'xnxx_hls', 'hls_playlist'], true)
+                && (in_array($result['platform'], ['xhamster', 'xnxx'], true) || in_array($q['source_type'] ?? '', ['xhamster_hls', 'xnxx_hls'], true));
+            $isPlatformM3u8 = in_array($result['platform'], ['xhamster', 'xnxx'], true) && strtolower((string) ($q['format'] ?? '')) === 'm3u8';
+            if (($isDedicatedHls || $isPlatformM3u8) && ! empty($q['url'])) {
+                $isXnxx = $result['platform'] === 'xnxx' || ($q['source_type'] ?? '') === 'xnxx_hls';
+                $tokPrefix = $isXnxx ? 'terabox:xnxx:tok:' : 'terabox:xh:tok:';
+                $routeBase = $isXnxx ? '/api/xnxx' : '/api/xhamster';
+                $hlsId = Str::random(24);
+                Cache::put($tokPrefix.$hlsId, [
                     'url' => (string) $q['url'],
                     'is_hls' => true,
                     'filename' => "{$safeBase}_{$q['quality']}.{$q['format']}",
@@ -271,19 +279,19 @@ class MediaController extends Controller
                     'referer' => $result['url'],
                     'user_agent' => $q['user_agent'] ?? null,
                     'user_id' => $userId,
-                    'platform' => 'xhamster',
-                    'platform_label' => 'xHamster',
+                    'platform' => $isXnxx ? 'xnxx' : 'xhamster',
+                    'platform_label' => $isXnxx ? 'XNXX' : 'xHamster',
                     'title' => (string) ($result['metadata']['title'] ?? $safeBase),
                     'thumbnail' => $result['metadata']['thumbnail'] ?? null,
                     'quality' => (string) ($q['quality'] ?? '720p'),
                     'format' => 'm3u8',
                     'size_formatted' => $q['size_formatted'] ?? null,
                 ], 3600);
-                $xhSig = hash_hmac('sha256', $xhId, (string) config('app.key'));
-                $xhParams = http_build_query(array_filter(['token' => "{$xhId}.{$xhSig}", 'api_key' => $apiKey]));
-                $q['hls_url'] = url('/api/xhamster/hls').'?'.$xhParams;
+                $hlsSig = hash_hmac('sha256', $hlsId, (string) config('app.key'));
+                $hlsParams = http_build_query(array_filter(['token' => "{$hlsId}.{$hlsSig}", 'api_key' => $apiKey]));
+                $q['hls_url'] = url("{$routeBase}/hls").'?'.$hlsParams;
                 $q['stream_url'] = $q['hls_url'];
-                $q['download_url'] = url('/api/xhamster/download').'?'.$xhParams;
+                $q['download_url'] = url("{$routeBase}/download").'?'.$hlsParams;
                 unset($q['url']);
 
                 return $q;

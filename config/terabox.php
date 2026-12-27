@@ -147,6 +147,8 @@ return [
 
     'relay_script_path' => env('TERABOX_RELAY_SCRIPT_PATH', base_path('cloudflare-worker/relay.js')),
 
+    'sync_relay_nodes' => filter_var(env('TERABOX_SYNC_RELAY_NODES', true), FILTER_VALIDATE_BOOLEAN),
+
     'platform_domains' => [
         'youtube' => ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'googlevideo.com', 'ytimg.com'],
         'instagram' => ['instagram.com', 'www.instagram.com', 'instagr.am', 'cdninstagram.com'],
@@ -242,6 +244,46 @@ return [
             'https://xhamster19.com',
             'https://m.xhamster.com',
             'https://xhamster42.com',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | XNXX Multi-Domain Video & HLS API Settings
+    |--------------------------------------------------------------------------
+    */
+    'xnxx' => [
+        'enabled' => filter_var(env('XNXX_DOWNLOADER_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_hls' => filter_var(env('XNXX_ENABLE_HLS', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_embed_fallback' => filter_var(env('XNXX_ENABLE_EMBED_FALLBACK', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_mirror_fallback' => filter_var(env('XNXX_ENABLE_MIRROR_FALLBACK', true), FILTER_VALIDATE_BOOLEAN),
+        'prefer_hd' => filter_var(env('XNXX_PREFER_HD', true), FILTER_VALIDATE_BOOLEAN),
+        'require_api_key' => filter_var(env('XNXX_REQUIRE_API_KEY', false), FILTER_VALIDATE_BOOLEAN),
+        'rate_limit_per_minute' => (int) env('XNXX_RATE_LIMIT_PER_MINUTE', 60),
+        'cookie' => env('XNXX_COOKIE') ?: null,
+        'user_agent' => env('XNXX_USER_AGENT') ?: null,
+        'allowed_hosts' => [
+            'xnxx.com',
+            'www.xnxx.com',
+            'm.xnxx.com',
+            'xnxx2.com',
+            'www.xnxx2.com',
+            'xnxx3.com',
+            'www.xnxx3.com',
+            'xnxx.tv',
+            'www.xnxx.tv',
+            'xnxx.health',
+            'xnxx.es',
+            'xnxx.dev',
+            'xnxx.gold',
+            'xnxx.club',
+            'xnxx.place',
+        ],
+        'mirror_origins' => [
+            'https://www.xnxx.com',
+            'https://www.xnxx2.com',
+            'https://www.xnxx3.com',
+            'https://www.xnxx.tv',
         ],
     ],
 

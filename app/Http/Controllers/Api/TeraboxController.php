@@ -447,6 +447,17 @@ class TeraboxController extends Controller
                 '/api/xhamster/download' => ['get' => ['summary' => 'Signed xHamster attachment download proxy']],
                 '/api/xhamster/hls' => ['get' => ['summary' => 'Rewritten xHamster HLS M3U8 adaptive playlist proxy']],
                 '/api/xhamster/segment' => ['get' => ['summary' => 'Signed xHamster HLS media segment proxy']],
+                '/api/xnxx/resolve' => [
+                    'get' => ['summary' => 'Resolve XNXX multi-domain video/embed URL into MP4 & adaptive HLS streams'],
+                    'post' => ['summary' => 'Resolve XNXX video URL via JSON body'],
+                ],
+                '/api/xnxx/stream' => [
+                    'get' => ['summary' => 'Signed XNXX Range-seekable MP4 stream proxy'],
+                    'head' => ['summary' => 'Check XNXX stream headers and byte length'],
+                ],
+                '/api/xnxx/download' => ['get' => ['summary' => 'Signed XNXX attachment download proxy (MP4 / live FFmpeg HLS mux)']],
+                '/api/xnxx/hls' => ['get' => ['summary' => 'Rewritten XNXX HLS M3U8 adaptive playlist proxy']],
+                '/api/xnxx/segment' => ['get' => ['summary' => 'Signed XNXX HLS media segment proxy']],
                 '/player' => ['get' => ['summary' => 'Iframe-embeddable Pro HLS/MP4 video player (signed ?token=, optional autoplay & download)']],
                 '/api/cookies/status' => ['get' => ['summary' => 'Admin: cookie pool status']],
                 '/api/cookies/reset' => ['post' => ['summary' => 'Admin: reset cookie cooldowns']],

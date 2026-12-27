@@ -16,6 +16,7 @@
             <a href="#terabox-endpoints" class="toc-link"><span>TeraBox, Batch &amp; Stream</span><span class="level-tag adv">Pro</span></a>
             <a href="#facebook-api" class="toc-link"><span>Facebook Video &amp; Reels</span><span class="level-tag">FB</span></a>
             <a href="#xhamster-api" class="toc-link"><span>xHamster Hybrid API</span><span class="level-tag">XH</span></a>
+            <a href="#xnxx-api" class="toc-link"><span>XNXX Multi-Domain API</span><span class="level-tag">XNXX</span></a>
             <a href="#youtube-api" class="toc-link"><span>YouTube Video &amp; Shorts</span><span class="level-tag">YT</span></a>
             <a href="#embed-player" class="toc-link"><span>Embed Pro Player</span><span class="level-tag">New</span></a>
             <a href="#hls-transcode" class="toc-link"><span>HLS &amp; Hybrid FFmpeg</span><span class="level-tag adv">Pro</span></a>

@@ -15,7 +15,7 @@ class ProxyPoolService
 {
     public const SUPPORTED_TYPES = ['http', 'https', 'socks5', 'socks5h', 'relay'];
 
-    public const SUPPORTED_PLATFORMS = ['all', 'terabox', 'youtube', 'facebook', 'xhamster', 'instagram', 'tiktok', 'twitter'];
+    public const SUPPORTED_PLATFORMS = ['all', 'terabox', 'youtube', 'facebook', 'xhamster', 'xnxx', 'instagram', 'tiktok', 'twitter'];
 
     public const SUPPORTED_STRATEGIES = ['round_robin', 'random', 'least_used', 'fastest'];
 

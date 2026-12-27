@@ -84,6 +84,17 @@
                             {{ ($submittedCookiesPendingByPlatform['xhamster'] ?? 0) > 0 ? '+'.$submittedCookiesPendingByPlatform['xhamster'] : (!empty($xhamsterSettings['enabled']) ? 'On' : 'Off') }}
                         </span>
                     </button>
+                    <button type="button" class="sb-link" data-section="xnxx" title="XNXX Multi-Domain API">
+                        <span class="sb-link-left">
+                            <span class="sb-icon" aria-hidden="true">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4V8z"/></svg>
+                            </span>
+                            <span class="sb-label">XNXX API</span>
+                        </span>
+                        <span class="sb-badge {{ ($submittedCookiesPendingByPlatform['xnxx'] ?? 0) > 0 ? 'warn' : (!empty($xnxxSettings['enabled']) ? 'ok' : 'warn') }}">
+                            {{ ($submittedCookiesPendingByPlatform['xnxx'] ?? 0) > 0 ? '+'.$submittedCookiesPendingByPlatform['xnxx'] : (!empty($xnxxSettings['enabled']) ? 'On' : 'Off') }}
+                        </span>
+                    </button>
                     <button type="button" class="sb-link" data-section="domains" title="Domains & Cloudflare">
                         <span class="sb-link-left">
                             <span class="sb-icon" aria-hidden="true">

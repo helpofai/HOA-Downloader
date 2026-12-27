@@ -27,10 +27,25 @@
     ];
 
     const PLATFORM_LABELS = {
-        youtube: 'YouTube', xhamster: 'xHamster', terabox: 'TeraBox', facebook: 'Facebook',
+        youtube: 'YouTube', xhamster: 'xHamster', xnxx: 'XNXX', terabox: 'TeraBox', facebook: 'Facebook',
         instagram: 'Instagram', tiktok: 'TikTok', twitter: 'X / Twitter', generic: 'Web Video',
     };
-    const SUPPORTED_HOSTS_RE = /(youtube\.com|youtu\.be|xhamster\d*\.(?:com|desi|name|tv|pro)|xh\.video|terabox|1024tera|4funbox|mirrobox|nephobox|dubox|freeterabox|gibibox|terashare|facebook\.com|fb\.watch|instagram\.com|instagr\.am|tiktok\.com|twitter\.com|x\.com)/i;
+    const SUPPORTED_HOSTS_RE = /(youtube\.com|youtu\.be|xhamster\d*\.(?:com|desi|name|tv|pro)|xh\.video|xnxx\d*\.(?:com|tv|health|es|dev|gold|club|place|net|org|xxx)|terabox|1024tera|4funbox|mirrobox|nephobox|dubox|freeterabox|gibibox|terashare|facebook\.com|fb\.watch|instagram\.com|instagr\.am|tiktok\.com|twitter\.com|x\.com)/i;
+    let dynamicHosts = {};
+
+    function matchesDynamicSupportedHost(hostname) {
+        const h = String(hostname || '').toLowerCase();
+        for (const list of Object.values(dynamicHosts || {})) {
+            if (!Array.isArray(list)) continue;
+            if (list.some((s) => {
+                const clean = String(s || '').toLowerCase().trim();
+                return clean && (h === clean || h.endsWith(`.${clean}`));
+            })) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     const state = {
         platform: 'generic',
@@ -206,7 +221,7 @@
     }
 
     function ensureMounted() {
-        const isSupported = SUPPORTED_HOSTS_RE.test(location.hostname);
+        const isSupported = SUPPORTED_HOSTS_RE.test(location.hostname) || matchesDynamicSupportedHost(location.hostname);
         const shouldShow = state.settings.showFloatingButton && (isSupported || mergedItems().length > 0 || state.isOpen);
         if (shouldShow && !host.isConnected && document.body) {
             document.body.appendChild(host);
@@ -728,7 +743,7 @@
     }
 
     function triggerRescan() {
-        window.postMessage({ source: MSG_TO_PAGE }, '*');
+        window.postMessage({ source: MSG_TO_PAGE, dynamicHosts }, '*');
         refreshSniffed();
         if (/(youtube\.com|youtu\.be)/i.test(location.hostname)) {
             sendBg({ type: 'HOA_RESOLVE_YOUTUBE_DIRECT', url: location.href }).then((res) => {
@@ -884,7 +899,11 @@
             if (res.settings.preferredFormat) state.formatFilter = res.settings.preferredFormat;
         }
         try {
-            ext.storage?.local?.get(['hoa_drawer_pos', 'hoa_fab_pos'], (d) => {
+            ext.storage?.local?.get(['hoa_drawer_pos', 'hoa_fab_pos', 'hoa_update_state'], (d) => {
+                if (d?.hoa_update_state?.supportedHosts && typeof d.hoa_update_state.supportedHosts === 'object') {
+                    dynamicHosts = d.hoa_update_state.supportedHosts;
+                    ensureMounted();
+                }
                 if (d?.hoa_drawer_pos && typeof d.hoa_drawer_pos.left === 'number') state.drawerPos = d.hoa_drawer_pos;
                 if (d?.hoa_fab_pos && typeof d.hoa_fab_pos.left === 'number') {
                     host.style.right = 'auto'; host.style.bottom = 'auto';
@@ -896,7 +915,15 @@
         ensureMounted();
         triggerRescan();
         sendBg({ type: 'HOA_CHECK_UPDATE', force: false }).then((uRes) => {
-            if (uRes.ok && uRes.update) { state.updateInfo = uRes.update; if (state.isOpen) renderDrawer(); }
+            if (uRes.ok && uRes.update) {
+                state.updateInfo = uRes.update;
+                if (uRes.update.supportedHosts && typeof uRes.update.supportedHosts === 'object') {
+                    dynamicHosts = uRes.update.supportedHosts;
+                    ensureMounted();
+                    triggerRescan();
+                }
+                if (state.isOpen) renderDrawer();
+            }
         });
     });
 

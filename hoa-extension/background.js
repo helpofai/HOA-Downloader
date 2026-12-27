@@ -114,10 +114,27 @@ function formatBytes(bytes) {
     return `${(num / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
 }
 
-function detectPlatformFromUrl(rawUrl) {
+function detectPlatformFromUrl(rawUrl, extraHosts = null) {
     const u = String(rawUrl || '').toLowerCase();
     if (/(youtube\.com|youtu\.be|youtube-nocookie\.com)/.test(u)) return 'youtube';
     if (/(xhamster\d*\.(?:com|desi|name|tv|pro)|xh\.video)/.test(u)) return 'xhamster';
+    if (/xnxx\d*\.(?:com|tv|health|es|dev|gold|club|place|net|org|xxx)/.test(u)) return 'xnxx';
+    if (extraHosts && typeof extraHosts === 'object') {
+        try {
+            const host = new URL(rawUrl).hostname.toLowerCase();
+            for (const [plat, list] of Object.entries(extraHosts)) {
+                if (!Array.isArray(list)) continue;
+                if (list.some((s) => {
+                    const clean = String(s || '').toLowerCase().trim();
+                    return clean && (host === clean || host.endsWith(`.${clean}`));
+                })) {
+                    return plat;
+                }
+            }
+        } catch {
+            // ignore invalid URL
+        }
+    }
     if (/(facebook\.com|fb\.watch|fb\.com)/.test(u)) return 'facebook';
     if (/(terabox|1024tera|4funbox|mirrobox|nephobox|dubox|freeterabox|gibibox|terashare)/.test(u)) return 'terabox';
     if (/(instagram\.com|instagr\.am)/.test(u)) return 'instagram';
@@ -269,6 +286,8 @@ async function installHeaderRules() {
         { id: 9108, filter: '||youtube.com/youtubei/v1/player', referer: 'https://www.youtube.com/', origin: 'https://www.youtube.com' },
         { id: 9109, filter: '||pcs.baidu.com/', referer: 'https://www.terabox.com/' },
         { id: 9110, filter: '||teraboxdata.com/', referer: 'https://www.terabox.com/' },
+        { id: 9111, filter: '||xnxx-cdn.com/', referer: 'https://www.xnxx.com/' },
+        { id: 9112, filter: '||xvideos-cdn.com/', referer: 'https://www.xnxx.com/' },
     ];
     const addRules = ruleConfigs.map((r) => {
         const requestHeaders = [{ header: 'Referer', operation: 'set', value: r.referer }];
@@ -553,8 +572,16 @@ async function readCookiesForUrl(targetUrl) {
 // ----------------------------------------------------------------------------
 // 5. Hybrid HOA Downloader API Client
 // ----------------------------------------------------------------------------
+async function readCachedSupportedHosts() {
+    if (!ext.storage?.local) return null;
+    const saved = await storageGet(ext.storage.local, [UPDATE_STORAGE_KEY]);
+    const hosts = saved?.[UPDATE_STORAGE_KEY]?.supportedHosts;
+    return hosts && typeof hosts === 'object' ? hosts : null;
+}
+
 async function resolveViaHoaServer(targetUrl, tabUrl, forceCookieForward = false) {
     const settings = await getSettings();
+    const extraHosts = await readCachedSupportedHosts();
     const endpoint = `${settings.serverUrl}/api/media/resolve`;
     const headers = {
         'Content-Type': 'application/json',
@@ -566,7 +593,7 @@ async function resolveViaHoaServer(targetUrl, tabUrl, forceCookieForward = false
 
     const body = {
         url: targetUrl,
-        platform: detectPlatformFromUrl(targetUrl),
+        platform: detectPlatformFromUrl(targetUrl, extraHosts),
     };
     if (forceCookieForward || settings.forwardCookieOnServerResolve) {
         const cookieStr = await readCookiesForUrl(tabUrl || targetUrl);
@@ -596,7 +623,8 @@ async function submitCookieToHoaAdmin(tabUrl) {
     if (!cookieStr || cookieStr.length < 8) {
         throw new Error('No active cookies found for this site. Sign in first, then try again.');
     }
-    const platform = detectPlatformFromUrl(tabUrl);
+    const extraHosts = await readCachedSupportedHosts();
+    const platform = detectPlatformFromUrl(tabUrl, extraHosts);
     const resp = await fetch(`${settings.serverUrl}/api/cookies/submit`, {
         method: 'POST',
         headers: {

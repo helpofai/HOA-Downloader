@@ -85,9 +85,22 @@ const ALLOWED_TARGET_SUFFIXES = [
     'xhmediacdn.com',
     'xhcdn.com',
     'ahcdn.com',
+    'xnxx.com',
+    'xnxx2.com',
+    'xnxx3.com',
+    'xnxx.tv',
+    'xnxx.health',
+    'xnxx.es',
+    'xnxx.dev',
+    'xnxx.gold',
+    'xnxx.club',
+    'xnxx.place',
+    'xnxx-cdn.com',
+    'xvideos-cdn.com',
 ];
 
 const XHAMSTER_MIRROR_REGEX = /^(?:[a-z0-9-]+\.)?xhamster\d*\.(?:com|desi|name|tv|pro)$/i;
+const XNXX_MIRROR_REGEX = /^(?:[a-z0-9-]+\.)?xnxx\d*\.(?:com|tv|health|es|dev|gold|club|place|net|org|xxx)$/i;
 const BLOCKED_REQ_HEADERS = new Set([
     'host',
     'x-relay-secret',
@@ -105,7 +118,8 @@ function isAllowedTarget(rawUrl) {
         const host = parsed.hostname.toLowerCase();
         return (
             ALLOWED_TARGET_SUFFIXES.some((s) => host === s || host.endsWith('.' + s)) ||
-            XHAMSTER_MIRROR_REGEX.test(host)
+            XHAMSTER_MIRROR_REGEX.test(host) ||
+            XNXX_MIRROR_REGEX.test(host)
         );
     } catch {
         return false;
