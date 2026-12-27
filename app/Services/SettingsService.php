@@ -121,6 +121,14 @@ class SettingsService
             config()->set('terabox.proxy_pool', $all['proxy_settings']);
         }
 
+        if (isset($all['platforms_enabled']) && is_array($all['platforms_enabled'])) {
+            foreach (['terabox', 'instagram', 'tiktok', 'twitter'] as $pk) {
+                if (array_key_exists($pk, $all['platforms_enabled'])) {
+                    config()->set("terabox.platforms_enabled.{$pk}", (bool) $all['platforms_enabled'][$pk]);
+                }
+            }
+        }
+
         if (isset($all['ytdlp']) && is_array($all['ytdlp'])) {
             $ydKeys = [
                 'enabled',
@@ -420,6 +428,25 @@ class SettingsService
         $this->setRaw('xnxx', $settings);
         $this->applyToConfig();
         $this->syncRelayWorker();
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    public function getPlatformsEnabledRaw(): array
+    {
+        $all = $this->allRaw();
+
+        return is_array($all['platforms_enabled'] ?? null) ? $all['platforms_enabled'] : [];
+    }
+
+    /**
+     * @param  array<string, bool>  $map
+     */
+    public function savePlatformsEnabledRaw(array $map): void
+    {
+        $this->setRaw('platforms_enabled', $map);
+        $this->applyToConfig();
     }
 
     /**
@@ -810,6 +837,10 @@ class SettingsService
             'TERABOX_TIMEOUT' => (string) $general['timeout'],
             'TERABOX_HTTP_PROXY' => (string) ($general['http_proxy'] ?? ''),
             'TERABOX_FFMPEG_MODE' => (string) ($general['ffmpeg_mode'] ?? 'auto'),
+            'TERABOX_ENABLED' => (bool) ($this->getPlatformsEnabledRaw()['terabox'] ?? config('terabox.platforms_enabled.terabox', true)) ? 'true' : 'false',
+            'IG_DOWNLOADER_ENABLED' => (bool) ($this->getPlatformsEnabledRaw()['instagram'] ?? config('terabox.platforms_enabled.instagram', true)) ? 'true' : 'false',
+            'TT_DOWNLOADER_ENABLED' => (bool) ($this->getPlatformsEnabledRaw()['tiktok'] ?? config('terabox.platforms_enabled.tiktok', true)) ? 'true' : 'false',
+            'X_DOWNLOADER_ENABLED' => (bool) ($this->getPlatformsEnabledRaw()['twitter'] ?? config('terabox.platforms_enabled.twitter', true)) ? 'true' : 'false',
             'FB_DOWNLOADER_ENABLED' => $this->getFacebookSettings()['enabled'] ? 'true' : 'false',
             'FB_ENABLE_REELS' => $this->getFacebookSettings()['enable_reels'] ? 'true' : 'false',
             'FB_ENABLE_DASH' => $this->getFacebookSettings()['enable_dash'] ? 'true' : 'false',

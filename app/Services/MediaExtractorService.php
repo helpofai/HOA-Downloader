@@ -121,9 +121,48 @@ class MediaExtractorService
      * @param  array{platform?: string, dir?: string, pwd?: string|null, cookie?: string|null, bypass_cache?: bool}  $options
      * @return array<string, mixed>
      */
+    /**
+     * Check whether a given platform is currently enabled by the administrator.
+     */
+    public static function isPlatformEnabled(string $platform): bool
+    {
+        $key = strtolower(trim($platform));
+
+        return match ($key) {
+            'auto' => true,
+            'youtube' => (bool) config('terabox.youtube.enabled', true),
+            'facebook' => (bool) config('terabox.facebook.enabled', true),
+            'xhamster' => (bool) config('terabox.xhamster.enabled', true),
+            'xnxx' => (bool) config('terabox.xnxx.enabled', true),
+            'terabox', 'instagram', 'tiktok', 'twitter' => (bool) config("terabox.platforms_enabled.{$key}", true),
+            default => true,
+        };
+    }
+
+    /**
+     * Return PLATFORMS filtered down to only enabled platforms (always preserving 'auto').
+     *
+     * @return array<string, array{label: string, badge: string, placeholder: string}>
+     */
+    public static function enabledPlatforms(): array
+    {
+        $filtered = [];
+        foreach (self::PLATFORMS as $key => $meta) {
+            if ($key === 'auto' || self::isPlatformEnabled($key)) {
+                $filtered[$key] = $meta;
+            }
+        }
+
+        return $filtered;
+    }
+
     public function resolve(string $url, array $options = []): array
     {
         $platform = $this->detectPlatform($url, $options['platform'] ?? null);
+        if (! self::isPlatformEnabled($platform)) {
+            $label = self::PLATFORMS[$platform]['label'] ?? ucfirst($platform);
+            throw new TeraboxException("{$label} downloader is currently disabled by the administrator.", 503, null, "{$platform}_disabled");
+        }
 
         return match ($platform) {
             'terabox' => $this->resolveTerabox($url, $options),

@@ -55,6 +55,7 @@
                         </form>
                     </div>
                 </div>
+                {!! view()->file(resource_path('views/admin/dashboard.platforms-toggle.blade.php'), $__data)->render() !!}
             </section>
 
             {{-- SECTION: COOKIE POOL --}}

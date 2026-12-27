@@ -154,6 +154,14 @@ return [
 
     'sync_relay_nodes' => filter_var(env('TERABOX_SYNC_RELAY_NODES', true), FILTER_VALIDATE_BOOLEAN),
 
+    // Master enable flags for platforms without dedicated config blocks below
+    'platforms_enabled' => [
+        'terabox' => filter_var(env('TERABOX_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'instagram' => filter_var(env('IG_DOWNLOADER_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'tiktok' => filter_var(env('TT_DOWNLOADER_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'twitter' => filter_var(env('X_DOWNLOADER_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+    ],
+
     'platform_domains' => [
         'youtube' => ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'googlevideo.com', 'ytimg.com'],
         'instagram' => ['instagram.com', 'www.instagram.com', 'instagr.am', 'cdninstagram.com'],

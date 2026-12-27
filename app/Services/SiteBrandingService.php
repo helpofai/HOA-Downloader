@@ -225,11 +225,18 @@ class SiteBrandingService
             default => null,
         };
 
-        if ($path === null || ! is_file(public_path($path))) {
+        if ($path === null) {
             return null;
         }
 
-        return asset($path);
+        $abs = public_path($path);
+        if (! is_file($abs)) {
+            return null;
+        }
+
+        $ver = @filemtime($abs);
+
+        return $ver ? asset($path).'?v='.$ver : asset($path);
     }
 
     /**

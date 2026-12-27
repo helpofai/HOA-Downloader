@@ -11,6 +11,7 @@ use App\Exceptions\TeraboxException;
 use App\Http\Controllers\Controller;
 use App\Services\CookiePoolService;
 use App\Services\FfmpegService;
+use App\Services\MediaExtractorService;
 use App\Services\PlayerEmbedService;
 use App\Services\StreamProxyService;
 use App\Services\SubmittedCookieService;
@@ -85,6 +86,9 @@ class TeraboxController extends Controller
     public function resolve(Request $request): JsonResponse
     {
         $requestId = $this->requestId($request);
+        if (! MediaExtractorService::isPlatformEnabled('terabox')) {
+            return $this->errorResponse('TeraBox downloader is currently disabled by the administrator.', 503, 'terabox_disabled', null, $requestId);
+        }
 
         $shareUrl = $request->input('url') ?? $request->input('link');
         if (! is_string($shareUrl) || trim($shareUrl) === '') {
@@ -203,6 +207,9 @@ class TeraboxController extends Controller
     public function batch(Request $request): JsonResponse
     {
         $requestId = $this->requestId($request);
+        if (! MediaExtractorService::isPlatformEnabled('terabox')) {
+            return $this->errorResponse('TeraBox downloader is currently disabled by the administrator.', 503, 'terabox_disabled', null, $requestId);
+        }
         $links = $request->input('links') ?? $request->input('urls');
 
         if (! is_array($links) || $links === []) {
@@ -277,6 +284,10 @@ class TeraboxController extends Controller
      */
     public function stream(Request $request): Response
     {
+        if (! MediaExtractorService::isPlatformEnabled('terabox')) {
+            return $this->errorResponse('TeraBox downloader is currently disabled by the administrator.', 503, 'terabox_disabled', null, $this->requestId($request));
+        }
+
         return $this->proxyFile($request, asAttachment: $request->boolean('download'));
     }
 
@@ -285,6 +296,10 @@ class TeraboxController extends Controller
      */
     public function download(Request $request): Response
     {
+        if (! MediaExtractorService::isPlatformEnabled('terabox')) {
+            return $this->errorResponse('TeraBox downloader is currently disabled by the administrator.', 503, 'terabox_disabled', null, $this->requestId($request));
+        }
+
         return $this->proxyFile($request, asAttachment: true);
     }
 
@@ -294,6 +309,9 @@ class TeraboxController extends Controller
     public function hls(Request $request): Response
     {
         $requestId = $this->requestId($request);
+        if (! MediaExtractorService::isPlatformEnabled('terabox')) {
+            return $this->errorResponse('TeraBox downloader is currently disabled by the administrator.', 503, 'terabox_disabled', null, $requestId);
+        }
         $shareUrl = $request->input('url') ?? $request->input('link');
         if (! is_string($shareUrl) || trim($shareUrl) === '') {
             return $this->errorResponse('Please provide url or link.', 400, 'missing_parameter', null, $requestId);

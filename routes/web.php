@@ -5,6 +5,7 @@
  * Developed by HelpOfAi (HOA) — https://helpofai.com
  */
 
+use App\Http\Controllers\Admin\PlatformToggleAdminController;
 use App\Http\Controllers\Admin\ProxyAdminController;
 use App\Http\Controllers\Admin\SiteBrandingAdminController;
 use App\Http\Controllers\Admin\SitePagesAdminController;
@@ -43,7 +44,7 @@ Route::get('/', function (
         'webUiToken' => $webUiAccess->issueToken($request),
         'allowCustomCookie' => (bool) config('terabox.allow_custom_cookie', true),
         'cookieStatus' => $cookiePool->status(),
-        'platforms' => MediaExtractorService::PLATFORMS,
+        'platforms' => MediaExtractorService::enabledPlatforms(),
         'ffmpegAvailable' => $mediaExtractor->isFfmpegAvailable(),
         'ffmpegStatus' => $mediaExtractor->ffmpegStatus(),
         'activitySummary' => MediaActivity::buildDashboardSummary($user?->id),
@@ -298,6 +299,10 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::post('/mirrors', [AdminController::class, 'addMirror'])->name('mirrors.add');
         Route::post('/mirrors/delete', [AdminController::class, 'deleteMirror'])->name('mirrors.delete');
         Route::post('/mirrors/reset', [AdminController::class, 'resetMirrors'])->name('mirrors.reset');
+
+        // Unified Master Platform Enable / Disable Controls (all 8 platforms)
+        Route::post('/platforms/toggle', [PlatformToggleAdminController::class, 'toggle'])->name('platforms.toggle');
+        Route::post('/platforms/save', [PlatformToggleAdminController::class, 'saveAll'])->name('platforms.save');
 
         // Facebook Video & Reels API Control
         Route::post('/facebook/settings', [AdminController::class, 'saveFacebookSettings'])->name('facebook.settings');

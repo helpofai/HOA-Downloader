@@ -1,4 +1,50 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" fill="none" role="img" aria-label="HOA Downloader">
+  <style><![CDATA[
+    .hoa-fav-ring {
+      transform-box: view-box;
+      transform-origin: 48px 46px;
+      animation: hoa-fav-spin 12s linear infinite;
+    }
+    .hoa-fav-arrow {
+      animation: hoa-fav-arrow 2.2s cubic-bezier(0.42, 0, 0.58, 1) infinite;
+    }
+    .hoa-fav-tray {
+      transform-box: view-box;
+      transform-origin: 30px 68.7px;
+      animation: hoa-fav-tray 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    .hoa-fav-dot {
+      animation: hoa-fav-dot 1.8s ease-in-out infinite;
+    }
+
+    @keyframes hoa-fav-spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes hoa-fav-arrow {
+      0%, 100% { transform: translateY(-2px); }
+      50% { transform: translateY(3px); }
+    }
+    @keyframes hoa-fav-tray {
+      0% { transform: scaleX(0.17); }
+      62%, 84% { transform: scaleX(1); }
+      100% { transform: scaleX(0.17); }
+    }
+    @keyframes hoa-fav-dot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hoa-fav-ring,
+      .hoa-fav-arrow,
+      .hoa-fav-tray,
+      .hoa-fav-dot {
+        animation: none !important;
+      }
+    }
+  ]]></style>
+
   <defs>
     <linearGradient id="hoa-fav-main" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#67E8F9"/>
@@ -29,26 +75,19 @@
   <rect x="4" y="4" width="88" height="88" rx="24" stroke="url(#hoa-fav-main)" stroke-width="3.4"/>
 
   <!-- Rotating subtle ring -->
-  <circle cx="48" cy="46" r="32" stroke="url(#hoa-fav-accent)" stroke-width="1.8" stroke-dasharray="10 12" stroke-linecap="round" opacity="0.48">
-    <animateTransform attributeName="transform" type="rotate" from="0 48 46" to="360 48 46" dur="12s" repeatCount="indefinite"/>
-  </circle>
+  <circle class="hoa-fav-ring" cx="48" cy="46" r="32" stroke="url(#hoa-fav-accent)" stroke-width="1.8" stroke-dasharray="10 12" stroke-linecap="round" opacity="0.48"/>
 
   <!-- Animated download arrow -->
-  <g>
+  <g class="hoa-fav-arrow">
     <path d="M48 21 V54" stroke="url(#hoa-fav-accent)" stroke-width="8.5" stroke-linecap="round"/>
     <path d="M30.5 40.5 L48 58.5 L65.5 40.5" stroke="#F0F9FF" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
-    <animateTransform attributeName="transform" type="translate" values="0 -2;0 3;0 -2" dur="2.2s" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" repeatCount="indefinite"/>
   </g>
 
   <!-- Base tray + animated progress -->
   <path d="M23 65 V70 Q23 74.5 27.5 74.5 H68.5 Q73 74.5 73 70 V65" stroke="url(#hoa-fav-main)" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
   <rect x="30" y="66.5" width="36" height="4.4" rx="2.2" fill="#172640"/>
-  <rect x="30" y="66.5" width="10" height="4.4" rx="2.2" fill="url(#hoa-fav-accent)">
-    <animate attributeName="width" values="6;36;36;6" keyTimes="0;0.62;0.84;1" dur="2.4s" calcMode="spline" keySplines="0.4 0 0.2 1;0.4 0 0.2 1;0.4 0 0.2 1" repeatCount="indefinite"/>
-  </rect>
+  <rect class="hoa-fav-tray" x="30" y="66.5" width="36" height="4.4" rx="2.2" fill="url(#hoa-fav-accent)"/>
 
   <!-- Live emerald dot -->
-  <circle cx="76" cy="20" r="4.6" fill="#10B981">
-    <animate attributeName="opacity" values="1;0.3;1" dur="1.8s" repeatCount="indefinite"/>
-  </circle>
+  <circle class="hoa-fav-dot" cx="76" cy="20" r="4.6" fill="#10B981"/>
 </svg>
