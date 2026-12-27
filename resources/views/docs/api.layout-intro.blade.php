@@ -3,7 +3,7 @@
 <div class="layout">
     <aside class="sidebar" id="docsSidebar">
         <a href="{{ route('home') }}" class="sb-head">
-            {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'full', 'height' => 40, 'maxWidth' => '210px'])->render() !!}
+            {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'full', 'height' => 52, 'maxWidth' => '236px'])->render() !!}
         </a>
         <nav class="sb-nav" aria-label="Documentation Sections">
             <div class="sb-label">For Beginners</div>

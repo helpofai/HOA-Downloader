@@ -12,13 +12,15 @@
     // Restore sidebar collapsed state
     if (localStorage.getItem('terabox_admin_sb_collapsed') === '1') {
         sidebar.classList.add('collapsed');
-        collapseBtn.innerHTML = '&#187;';
+        collapseBtn.setAttribute('aria-expanded', 'false');
+        collapseBtn.setAttribute('title', 'Expand sidebar');
     }
 
     collapseBtn.addEventListener('click', () => {
         sidebar.classList.toggle('collapsed');
         const isCollapsed = sidebar.classList.contains('collapsed');
-        collapseBtn.innerHTML = isCollapsed ? '&#187;' : '&#171;';
+        collapseBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+        collapseBtn.setAttribute('title', isCollapsed ? 'Expand sidebar' : 'Collapse sidebar');
         localStorage.setItem('terabox_admin_sb_collapsed', isCollapsed ? '1' : '0');
     });
 
@@ -79,7 +81,8 @@
                 e.preventDefault();
                 if (sidebar.classList.contains('collapsed')) {
                     sidebar.classList.remove('collapsed');
-                    collapseBtn.innerHTML = '&#171;';
+                    collapseBtn.setAttribute('aria-expanded', 'true');
+                    collapseBtn.setAttribute('title', 'Collapse sidebar');
                 }
                 sbSearchInput.focus();
             }

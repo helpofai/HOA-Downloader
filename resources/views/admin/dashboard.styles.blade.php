@@ -103,18 +103,21 @@
         .sb-head {
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            padding: 15px 14px;
+            justify-content: center;
+            padding: 14px 14px;
             border-bottom: 1px solid rgba(148, 163, 184, 0.12);
         }
         .sb-brand {
             display: flex;
             align-items: center;
+            justify-content: center;
             gap: 10px;
+            flex: 1;
+            min-width: 0;
             white-space: nowrap;
             overflow: hidden;
         }
+        .sb-logo-full { width: 100%; height: auto !important; max-height: 58px; }
         .sb-logo-mini { display: none !important; }
         .sidebar.collapsed .sb-logo-full { display: none !important; }
         .sidebar.collapsed .sb-logo-mini { display: block !important; }
@@ -161,21 +164,33 @@
             display: none;
         }
         .sb-toggle {
-            background: rgba(30, 41, 59, 0.72);
-            border: 1px solid rgba(148, 163, 184, 0.2);
-            color: var(--muted);
-            border-radius: 8px;
-            width: 28px;
-            height: 28px;
+            position: fixed;
+            top: 26px;
+            left: calc(var(--sidebar-w) - 13px);
+            z-index: 45;
+            background: #0f172a;
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            color: #cbd5e1;
+            border-radius: 999px;
+            width: 26px;
+            height: 26px;
             padding: 0;
             display: inline-flex;
             align-items: center;
             justify-content: center;
             cursor: pointer;
-            flex-shrink: 0;
-            transition: color .14s, background .14s, border-color .14s;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+            transition: left .2s ease, color .15s, background .15s, border-color .15s, box-shadow .15s;
         }
-        .sb-toggle:hover { color: #fff; background: rgba(51, 65, 85, 0.9); border-color: rgba(96, 165, 250, 0.45); }
+        .sb-toggle svg { transition: transform .2s ease; }
+        .sidebar.collapsed ~ .sb-toggle { left: calc(var(--sidebar-collapsed-w) - 13px); }
+        .sidebar.collapsed ~ .sb-toggle svg { transform: rotate(180deg); }
+        .sb-toggle:hover {
+            color: #fff;
+            background: #1d4ed8;
+            border-color: rgba(96, 165, 250, 0.75);
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25), 0 6px 18px rgba(0, 0, 0, 0.5);
+        }
 
         /* Quick Search */
         .sb-search-wrap {

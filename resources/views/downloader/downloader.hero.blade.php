@@ -5,10 +5,9 @@
     <aside class="sidebar" id="landingSidebar">
         <div class="sb-head">
             <div class="sb-brand">
-                {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'full', 'height' => 42, 'maxWidth' => '188px', 'class' => 'sb-logo-full'])->render() !!}
-                {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'icon', 'height' => 34, 'class' => 'sb-logo-mini'])->render() !!}
+                {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'full', 'height' => 56, 'maxWidth' => '236px', 'class' => 'sb-logo-full'])->render() !!}
+                {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'icon', 'height' => 40, 'class' => 'sb-logo-mini'])->render() !!}
             </div>
-            <button type="button" class="sb-toggle" id="sbCollapseBtn" title="Collapse sidebar">&#171;</button>
         </div>
 
         <nav class="sb-nav">
@@ -65,6 +64,9 @@
             @endauth
         </div>
     </aside>
+    <button type="button" class="sb-toggle" id="sbCollapseBtn" title="Collapse sidebar" aria-label="Toggle sidebar" aria-expanded="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
 
     {{-- Main Area --}}
     <div class="main">

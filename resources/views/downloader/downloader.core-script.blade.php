@@ -159,12 +159,14 @@
 
     if (localStorage.getItem('terabox_landing_sb_collapsed') === '1') {
         sidebar.classList.add('collapsed');
-        sbCollapseBtn.innerHTML = '&#187;';
+        sbCollapseBtn.setAttribute('aria-expanded', 'false');
+        sbCollapseBtn.setAttribute('title', 'Expand sidebar');
     }
     sbCollapseBtn.addEventListener('click', () => {
         sidebar.classList.toggle('collapsed');
         const c = sidebar.classList.contains('collapsed');
-        sbCollapseBtn.innerHTML = c ? '&#187;' : '&#171;';
+        sbCollapseBtn.setAttribute('aria-expanded', c ? 'false' : 'true');
+        sbCollapseBtn.setAttribute('title', c ? 'Expand sidebar' : 'Collapse sidebar');
         localStorage.setItem('terabox_landing_sb_collapsed', c ? '1' : '0');
     });
 
