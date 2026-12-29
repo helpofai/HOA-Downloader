@@ -56,13 +56,13 @@ const ALLOWED_TARGET_SUFFIXES = [
     'googlevideo.com',
     'ytimg.com',
     'instagram.com',
+    'm.instagram.com',
     'instagr.am',
     'cdninstagram.com',
-    'tiktok.com',
-    'tiktokcdn.com',
-    'tiktokv.com',
-    'musical.ly',
     'x.com',
+    'mobile.x.com',
+    'fxtwitter.com',
+    'vxtwitter.com',
     'twitter.com',
     't.co',
     'twimg.com',
@@ -206,6 +206,88 @@ if (! in_array($method, ['GET', 'POST', 'HEAD'], true)) {
 }
 $headers = sanitizeHeaders($payload['headers'] ?? []);
 $body = $method === 'POST' ? (string) ($payload['body'] ?? '') : null;
+$isStream = ($payload['stream'] ?? false) === true;
+
+// Raw binary passthrough mode (preserves Range, HTTP 206 Partial Content, Content-Range)
+if ($isStream) {
+    if (function_exists('set_time_limit')) {
+        @set_time_limit(0);
+    }
+    $streamHeadersSent = false;
+    $streamStatus = 200;
+    $streamRespHeaders = [];
+    $ch = curl_init($targetUrl);
+    $streamOpts = [
+        CURLOPT_RETURNTRANSFER => false,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS => MAX_REDIRECT_HOPS,
+        CURLOPT_TIMEOUT => 0,
+        CURLOPT_CONNECTTIMEOUT => 15,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_NOBODY => $method === 'HEAD',
+        CURLOPT_HEADERFUNCTION => static function ($ch, string $line) use (&$streamStatus, &$streamRespHeaders): int {
+            $len = strlen($line);
+            $trimmed = trim($line);
+            if (str_starts_with(strtoupper($trimmed), 'HTTP/')) {
+                $parts = explode(' ', $trimmed, 3);
+                if (isset($parts[1]) && is_numeric($parts[1])) {
+                    $streamStatus = (int) $parts[1];
+                }
+                $streamRespHeaders = [];
+
+                return $len;
+            }
+            $parts = explode(':', $line, 2);
+            if (count($parts) === 2) {
+                $k = strtolower(trim($parts[0]));
+                if (! in_array($k, ['content-encoding', 'transfer-encoding', 'connection'], true)) {
+                    $streamRespHeaders[$k] = trim($parts[1]);
+                }
+            }
+
+            return $len;
+        },
+        CURLOPT_WRITEFUNCTION => static function ($ch, string $chunk) use (&$streamHeadersSent, &$streamStatus, &$streamRespHeaders): int {
+            if (! $streamHeadersSent) {
+                $streamHeadersSent = true;
+                header("HTTP/1.1 {$streamStatus}", true, $streamStatus);
+                http_response_code($streamStatus);
+                header('X-Relay-Upstream-Status: '.$streamStatus);
+                foreach ($streamRespHeaders as $hk => $hv) {
+                    header($hk.': '.$hv);
+                }
+            }
+            echo $chunk;
+            if (function_exists('flush')) {
+                flush();
+            }
+
+            return strlen($chunk);
+        },
+    ];
+    if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_WHATEVER')) {
+        $streamOpts[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_WHATEVER;
+    }
+    curl_setopt_array($ch, $streamOpts);
+    curl_exec($ch);
+    $streamErr = curl_error($ch);
+    curl_close($ch);
+    if (! $streamHeadersSent) {
+        $finalStatus = $streamErr !== '' ? 502 : $streamStatus;
+        header("HTTP/1.1 {$finalStatus}", true, $finalStatus);
+        http_response_code($finalStatus);
+        header('X-Relay-Upstream-Status: '.$finalStatus);
+        foreach ($streamRespHeaders as $hk => $hv) {
+            header($hk.': '.$hv);
+        }
+        if ($streamErr !== '') {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['error' => 'Relay stream failed: '.$streamErr]);
+        }
+    }
+    exit;
+}
 
 $currentUrl = $targetUrl;
 $status = 0;
@@ -226,7 +308,7 @@ for ($hop = 0; $hop <= MAX_REDIRECT_HOPS; $hop++) {
         CURLOPT_SSL_VERIFYPEER => true,
         CURLOPT_ENCODING => '',
         CURLOPT_HTTPHEADER => $headers,
-        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+        CURLOPT_IPRESOLVE => defined('CURL_IPRESOLVE_WHATEVER') ? CURL_IPRESOLVE_WHATEVER : CURL_IPRESOLVE_V4,
         CURLOPT_HEADERFUNCTION => static function ($ch, string $line) use (&$respHeaders, &$setCookies, &$location): int {
             $len = strlen($line);
             $parts = explode(':', $line, 2);

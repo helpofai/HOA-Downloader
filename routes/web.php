@@ -5,11 +5,13 @@
  * Developed by HelpOfAi (HOA) — https://helpofai.com
  */
 
+use App\Http\Controllers\Admin\InstagramAdminController;
 use App\Http\Controllers\Admin\PlatformToggleAdminController;
 use App\Http\Controllers\Admin\ProxyAdminController;
 use App\Http\Controllers\Admin\SiteBrandingAdminController;
 use App\Http\Controllers\Admin\SitePagesAdminController;
 use App\Http\Controllers\Admin\SubmittedCookieAdminController;
+use App\Http\Controllers\Admin\TwitterAdminController;
 use App\Http\Controllers\Admin\XnxxAdminController;
 use App\Http\Controllers\Admin\YouTubeAdminController;
 use App\Http\Controllers\Admin\YtDlpAdminController;
@@ -124,6 +126,43 @@ Route::get('/xnxx', function (
         'humanChallenge' => $requireHuman ? $humanVerify->issueChallenge() : null,
     ]);
 })->name('xnxx.index');
+
+Route::get('/instagram', function (
+    Request $request,
+    MediaExtractorService $mediaExtractor,
+    HumanVerificationService $humanVerify,
+    WebUiAccessService $webUiAccess
+) {
+    $user = $request->user();
+    $requireHuman = (bool) config('terabox.require_guest_human_verify', true) && $user === null;
+
+    return view('instagram.index', [
+        'apiKeyRequired' => (bool) config('terabox.require_api_key', false),
+        'webUiToken' => $webUiAccess->issueToken($request),
+        'ffmpegStatus' => $mediaExtractor->ffmpegStatus(),
+        'requireHumanVerify' => $requireHuman,
+        'humanChallenge' => $requireHuman ? $humanVerify->issueChallenge() : null,
+    ]);
+})->name('instagram.index');
+
+Route::get('/twitter', function (
+    Request $request,
+    MediaExtractorService $mediaExtractor,
+    HumanVerificationService $humanVerify,
+    WebUiAccessService $webUiAccess
+) {
+    $user = $request->user();
+    $requireHuman = (bool) config('terabox.require_guest_human_verify', true) && $user === null;
+
+    return view('twitter.index', [
+        'apiKeyRequired' => (bool) config('terabox.require_api_key', false),
+        'webUiToken' => $webUiAccess->issueToken($request),
+        'ffmpegStatus' => $mediaExtractor->ffmpegStatus(),
+        'requireHumanVerify' => $requireHuman,
+        'humanChallenge' => $requireHuman ? $humanVerify->issueChallenge() : null,
+    ]);
+})->name('twitter.index');
+Route::get('/x', fn () => redirect()->route('twitter.index'));
 
 Route::get('/youtube', function (
     Request $request,
@@ -325,6 +364,26 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
             Route::post('/mirrors/delete', [XnxxAdminController::class, 'deleteMirror'])->name('mirrors.delete');
             Route::post('/mirrors/reset', [XnxxAdminController::class, 'resetMirrors'])->name('mirrors.reset');
             Route::post('/test', [XnxxAdminController::class, 'testUrl'])->name('test');
+        });
+
+        // Instagram Reels, Posts & IGTV API Control
+        Route::prefix('instagram')->name('instagram.')->group(function (): void {
+            Route::post('/settings', [InstagramAdminController::class, 'saveSettings'])->name('settings');
+            Route::post('/reset', [InstagramAdminController::class, 'resetSettings'])->name('reset');
+            Route::post('/domains', [InstagramAdminController::class, 'addDomain'])->name('domains.add');
+            Route::post('/domains/delete', [InstagramAdminController::class, 'deleteDomain'])->name('domains.delete');
+            Route::post('/domains/reset', [InstagramAdminController::class, 'resetDomains'])->name('domains.reset');
+            Route::post('/test', [InstagramAdminController::class, 'testUrl'])->name('test');
+        });
+
+        // X / Twitter Video & GIF API Control
+        Route::prefix('twitter')->name('twitter.')->group(function (): void {
+            Route::post('/settings', [TwitterAdminController::class, 'saveSettings'])->name('settings');
+            Route::post('/reset', [TwitterAdminController::class, 'resetSettings'])->name('reset');
+            Route::post('/domains', [TwitterAdminController::class, 'addDomain'])->name('domains.add');
+            Route::post('/domains/delete', [TwitterAdminController::class, 'deleteDomain'])->name('domains.delete');
+            Route::post('/domains/reset', [TwitterAdminController::class, 'resetDomains'])->name('domains.reset');
+            Route::post('/test', [TwitterAdminController::class, 'testUrl'])->name('test');
         });
 
         // YouTube Video, Shorts & Music API Control

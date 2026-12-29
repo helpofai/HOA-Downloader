@@ -6,10 +6,12 @@
  */
 
 use App\Http\Controllers\Api\FacebookController;
+use App\Http\Controllers\Api\InstagramController;
 use App\Http\Controllers\Api\MediaController;
 use App\Http\Controllers\Api\NetworkMeterController;
 use App\Http\Controllers\Api\SubmittedCookieController;
 use App\Http\Controllers\Api\TeraboxController;
+use App\Http\Controllers\Api\TwitterController;
 use App\Http\Controllers\Api\XhamsterController;
 use App\Http\Controllers\Api\XnxxController;
 use App\Http\Controllers\Api\YouTubeController;
@@ -141,6 +143,32 @@ Route::middleware(['throttle:terabox-api'])->group(function () use ($sessionAwar
         Route::get('/extension/firefox-updates.json', [ExtensionController::class, 'firefoxUpdates'])
             ->middleware('throttle:30,1')
             ->name('api.extension.firefox_updates');
+
+        // Dedicated Instagram Reels, Posts & IGTV Downloader API
+        Route::middleware(['throttle:instagram-api'])->group(function (): void {
+            Route::match(['get', 'post'], '/instagram/resolve', [InstagramController::class, 'resolve'])
+                ->middleware('terabox.api_key:resolve')
+                ->name('api.instagram.resolve');
+            Route::match(['get', 'head'], '/instagram/stream', [InstagramController::class, 'stream'])
+                ->middleware('terabox.api_key:stream')
+                ->name('api.instagram.stream');
+            Route::match(['get', 'head'], '/instagram/download', [InstagramController::class, 'download'])
+                ->middleware('terabox.api_key:download')
+                ->name('api.instagram.download');
+        });
+
+        // Dedicated X / Twitter Video & GIF Downloader API
+        Route::middleware(['throttle:twitter-api'])->group(function (): void {
+            Route::match(['get', 'post'], '/twitter/resolve', [TwitterController::class, 'resolve'])
+                ->middleware('terabox.api_key:resolve')
+                ->name('api.twitter.resolve');
+            Route::match(['get', 'head'], '/twitter/stream', [TwitterController::class, 'stream'])
+                ->middleware('terabox.api_key:stream')
+                ->name('api.twitter.stream');
+            Route::match(['get', 'head'], '/twitter/download', [TwitterController::class, 'download'])
+                ->middleware('terabox.api_key:download')
+                ->name('api.twitter.download');
+        });
 
         // Dedicated YouTube Video, Shorts & Music Downloader API
         Route::middleware(['throttle:youtube-api'])->group(function (): void {

@@ -459,8 +459,13 @@ class TeraboxService
         }
 
         $share = $resolved['share'];
-        if (empty($share['shareid']) || empty($share['uk']) || empty($share['sign']) || empty($share['timestamp'])) {
-            throw new TeraboxException('Share did not expose the signature required for HLS.', 502, null, 'upstream_unexpected');
+        if (! $this->hasHlsSignature($share)) {
+            throw new TeraboxException(
+                'TeraBox did not expose the signature required for HLS (1080p/720p/480p). Download the Original MP4 instead, or refresh the TeraBox ndus cookie / switch relay IP in Admin.',
+                502,
+                null,
+                'upstream_unexpected'
+            );
         }
 
         $streamType = match ($quality) {
@@ -523,6 +528,20 @@ class TeraboxService
             'headers' => $this->buildStreamHeaders($activeCookie, $succeededOrigin),
             'filename' => "{$baseName}_{$quality}p.mp4",
         ];
+    }
+
+    /**
+     * Check whether a resolved TeraBox share record includes the full signature
+     * fields required to request `/share/streaming` HLS playlists (480p/720p/1080p).
+     *
+     * @param  array<string, mixed>  $share
+     */
+    public function hasHlsSignature(array $share): bool
+    {
+        return ! empty($share['shareid'])
+            && ! empty($share['uk'])
+            && ! empty($share['sign'])
+            && ! empty($share['timestamp']);
     }
 
     /**

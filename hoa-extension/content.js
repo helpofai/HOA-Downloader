@@ -33,9 +33,9 @@
 
     const PLATFORM_LABELS = {
         youtube: 'YouTube', xhamster: 'xHamster', xnxx: 'XNXX', terabox: 'TeraBox', facebook: 'Facebook',
-        instagram: 'Instagram', tiktok: 'TikTok', twitter: 'X / Twitter', generic: 'Web Video',
+        instagram: 'Instagram', twitter: 'X / Twitter', generic: 'Web Video',
     };
-    const SUPPORTED_HOSTS_RE = /(youtube\.com|youtu\.be|xhamster\d*\.(?:com|desi|name|tv|pro)|xh\.video|xnxx\d*\.(?:com|tv|health|es|dev|gold|club|place|net|org|xxx)|terabox|1024tera|4funbox|mirrobox|nephobox|dubox|freeterabox|gibibox|terashare|facebook\.com|fb\.watch|instagram\.com|instagr\.am|tiktok\.com|twitter\.com|x\.com)/i;
+    const SUPPORTED_HOSTS_RE = /(youtube\.com|youtu\.be|xhamster\d*\.(?:com|desi|name|tv|pro)|xh\.video|xnxx\d*\.(?:com|tv|health|es|dev|gold|club|place|net|org|xxx)|terabox|1024tera|4funbox|mirrobox|nephobox|dubox|freeterabox|gibibox|terashare|facebook\.com|fb\.watch|instagram\.com|instagr\.am|twitter\.com|x\.com|fxtwitter\.com|vxtwitter\.com)/i;
     let dynamicHosts = {};
 
     function matchesDynamicSupportedHost(hostname) {

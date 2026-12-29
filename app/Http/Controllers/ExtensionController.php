@@ -94,6 +94,8 @@ class ExtensionController extends Controller
                 'xnxx' => array_values((array) config('terabox.xnxx.allowed_hosts', [])),
                 'youtube' => array_values((array) config('terabox.youtube.allowed_hosts', [])),
                 'facebook' => array_values((array) config('terabox.facebook.allowed_hosts', [])),
+                'instagram' => array_values((array) config('terabox.instagram.allowed_hosts', [])),
+                'twitter' => array_values((array) config('terabox.twitter.allowed_hosts', [])),
             ],
             'checked_at' => now()->toIso8601String(),
         ])->header('Cache-Control', 'public, max-age=300');

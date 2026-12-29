@@ -145,7 +145,9 @@ class TeraboxController extends Controller
         }
 
         $apiKeyQuery = $this->resolveApiKeyForLinks($request);
-        $result['files'] = $this->enrichFilesWithProxyUrls($result['files'], $validated['url'], $result['dir'], $pwd, $apiKeyQuery);
+        $hasHlsSignature = $this->terabox->hasHlsSignature(is_array($result['share'] ?? null) ? $result['share'] : []);
+        $result['hls_available'] = $hasHlsSignature;
+        $result['files'] = $this->enrichFilesWithProxyUrls($result['files'], $validated['url'], $result['dir'], $pwd, $apiKeyQuery, $hasHlsSignature);
 
         $first = $result['files'][0] ?? null;
         if (is_array($first)) {
@@ -245,7 +247,9 @@ class TeraboxController extends Controller
                     'pwd' => is_string($pwd) ? $pwd : null,
                     'cookie' => is_string($customCookie) ? $customCookie : null,
                 ]);
-                $resolved['files'] = $this->enrichFilesWithProxyUrls($resolved['files'], $rawLink, $resolved['dir'], is_string($pwd) ? $pwd : null, $apiKeyQuery);
+                $hasHlsSignature = $this->terabox->hasHlsSignature(is_array($resolved['share'] ?? null) ? $resolved['share'] : []);
+                $resolved['hls_available'] = $hasHlsSignature;
+                $resolved['files'] = $this->enrichFilesWithProxyUrls($resolved['files'], $rawLink, $resolved['dir'], is_string($pwd) ? $pwd : null, $apiKeyQuery, $hasHlsSignature);
                 $succeeded++;
                 $results[] = [
                     'status' => 'success',
@@ -437,7 +441,7 @@ class TeraboxController extends Controller
                 '/api/download' => ['get' => ['summary' => 'Attachment download proxy']],
                 '/api/hls' => ['get' => ['summary' => 'Rewritten HLS M3U8 playlist for video files']],
                 '/api/media/resolve' => [
-                    'get' => ['summary' => 'Multi-platform resolve (TeraBox, YouTube, Facebook, Instagram, TikTok, X)'],
+                    'get' => ['summary' => 'Multi-platform resolve (TeraBox, YouTube, Facebook, Instagram, X/Twitter, xHamster, XNXX)'],
                     'post' => ['summary' => 'Multi-platform resolve via JSON body'],
                 ],
                 '/api/media/stream' => [
@@ -565,9 +569,9 @@ class TeraboxController extends Controller
      * @param  list<array<string, mixed>>  $files
      * @return list<array<string, mixed>>
      */
-    private function enrichFilesWithProxyUrls(array $files, string $shareUrl, string $dir, ?string $pwd, ?string $apiKeyQuery): array
+    private function enrichFilesWithProxyUrls(array $files, string $shareUrl, string $dir, ?string $pwd, ?string $apiKeyQuery, bool $hasHlsSignature = true): array
     {
-        return array_map(function (array $file) use ($shareUrl, $dir, $pwd, $apiKeyQuery): array {
+        return array_map(function (array $file) use ($shareUrl, $dir, $pwd, $apiKeyQuery, $hasHlsSignature): array {
             if (! empty($file['is_dir'])) {
                 $file['stream_url'] = null;
                 $file['download_url'] = null;
@@ -587,7 +591,7 @@ class TeraboxController extends Controller
             $queryString = http_build_query($params);
             $file['stream_url'] = url('/api/stream').'?'.$queryString;
             $file['download_url'] = url('/api/download').'?'.$queryString;
-            $file['hls_url'] = ! empty($file['is_video'])
+            $file['hls_url'] = (! empty($file['is_video']) && $hasHlsSignature)
                 ? url('/api/hls').'?'.$queryString.'&quality=720'
                 : null;
 

@@ -76,6 +76,28 @@
                             {{ ($submittedCookiesPendingByPlatform['facebook'] ?? 0) > 0 ? '+'.$submittedCookiesPendingByPlatform['facebook'] : (!empty($facebookSettings['enabled']) ? 'On' : 'Off') }}
                         </span>
                     </button>
+                    <button type="button" class="sb-link" data-section="instagram" title="Instagram API">
+                        <span class="sb-link-left">
+                            <span class="sb-icon" aria-hidden="true">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>
+                            </span>
+                            <span class="sb-label">Instagram API</span>
+                        </span>
+                        <span class="sb-badge {{ ($submittedCookiesPendingByPlatform['instagram'] ?? 0) > 0 ? 'warn' : (!empty($instagramSettings['enabled']) ? 'ok' : 'warn') }}">
+                            {{ ($submittedCookiesPendingByPlatform['instagram'] ?? 0) > 0 ? '+'.$submittedCookiesPendingByPlatform['instagram'] : (!empty($instagramSettings['enabled']) ? 'On' : 'Off') }}
+                        </span>
+                    </button>
+                    <button type="button" class="sb-link" data-section="twitter" title="X / Twitter API">
+                        <span class="sb-link-left">
+                            <span class="sb-icon" aria-hidden="true">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l11.733 16h4.267l-11.733 -16z"/><path d="M4 20l6.768 -6.768m2.46 -2.46l6.772 -6.772"/></svg>
+                            </span>
+                            <span class="sb-label">X / Twitter API</span>
+                        </span>
+                        <span class="sb-badge {{ ($submittedCookiesPendingByPlatform['twitter'] ?? 0) > 0 ? 'warn' : (!empty($twitterSettings['enabled']) ? 'ok' : 'warn') }}">
+                            {{ ($submittedCookiesPendingByPlatform['twitter'] ?? 0) > 0 ? '+'.$submittedCookiesPendingByPlatform['twitter'] : (!empty($twitterSettings['enabled']) ? 'On' : 'Off') }}
+                        </span>
+                    </button>
                     <button type="button" class="sb-link" data-section="xhamster" title="xHamster API">
                         <span class="sb-link-left">
                             <span class="sb-icon" aria-hidden="true">

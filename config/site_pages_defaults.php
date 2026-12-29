@@ -52,7 +52,7 @@ return [
 
 <h2>Key Features &amp; Capabilities</h2>
 <ul>
-    <li><strong>Multi-Platform Support:</strong> Works across TeraBox, YouTube, Facebook, xHamster, Instagram, TikTok, and X (Twitter), with dedicated tools and clean mobile-first layouts.</li>
+    <li><strong>Multi-Platform Support:</strong> Works across TeraBox, YouTube, Facebook, Instagram, X (Twitter), xHamster, and XNXX, with dedicated tools and clean mobile-first layouts.</li>
     <li><strong>High-Quality Video &amp; Audio:</strong> Supports adaptive streaming, HD/4K video options when provided by the source platform, and audio extraction (M4A, Opus, and MP3).</li>
     <li><strong>Browser-First Hybrid Options:</strong> Pair the web downloader with our optional Manifest V3 browser extension for direct in-browser saves and 1-click updates.</li>
     <li><strong>Developer-Friendly API:</strong> Registered developers can manage apps, scoped API keys, and rate limits safely inside the Developer Portal and API Docs.</li>
@@ -395,7 +395,7 @@ HTML,
 <p>The information and tools provided on <strong>HOA Downloader</strong> are offered for general, lawful utility purposes only. By using this website, you acknowledge and agree to the disclaimers below.</p>
 
 <h2>1. Non-Affiliation &amp; Third-Party Trademarks</h2>
-<p>HOA Downloader is an <strong>independent software tool</strong> and is not affiliated with, endorsed by, sponsored by, or partnered with YouTube, Google, TeraBox, Meta (Facebook/Instagram), TikTok, X (Twitter), xHamster, or any other third-party platform. All product names, logos, brands, and trademarks belong strictly to their respective owners.</p>
+<p>HOA Downloader is an <strong>independent software tool</strong> and is not affiliated with, endorsed by, sponsored by, or partnered with YouTube, Google, TeraBox, Meta (Facebook/Instagram), X (Twitter), xHamster, XNXX, or any other third-party platform. All product names, logos, brands, and trademarks belong strictly to their respective owners.</p>
 
 <h2>2. No Hosting or Archiving of Third-Party Media</h2>
 <p>We do not host, upload, edit, moderate, or permanently store third-party videos, audio tracks, or files on our servers. All links resolved by this tool are requested directly by you and originate from external third-party sources.</p>

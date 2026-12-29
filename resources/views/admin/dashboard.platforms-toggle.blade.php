@@ -47,16 +47,15 @@
     <details class="collapse-box">
         <summary>How Platform Switches Work &amp; Env Key Reference</summary>
         <div class="sub" style="margin-top:8px; line-height:1.6;">
-            <strong>Single source of truth:</strong> Turning <strong>YouTube</strong>, <strong>Facebook</strong>, <strong>xHamster</strong>, or <strong>XNXX</strong> OFF here automatically updates the checkbox inside its own Admin tab (<code>#youtube</code>, <code>#facebook</code>, <code>#xhamster</code>, <code>#xnxx</code>).
+            <strong>Single source of truth:</strong> Turning <strong>YouTube</strong>, <strong>Facebook</strong>, <strong>Instagram</strong>, <strong>X / Twitter</strong>, <strong>xHamster</strong>, or <strong>XNXX</strong> OFF here automatically updates the checkbox inside its own Admin tab (<code>#youtube</code>, <code>#facebook</code>, <code>#instagram</code>, <code>#twitter</code>, <code>#xhamster</code>, <code>#xnxx</code>).
         </div>
         <pre style="margin:8px 0 0; font-size:0.76rem; line-height:1.55;"># Example .env defaults (safe boolean flags)
 TERABOX_ENABLED=true
 YT_DOWNLOADER_ENABLED=true
 FB_DOWNLOADER_ENABLED=true
-XH_DOWNLOADER_ENABLED=true
-XNXX_DOWNLOADER_ENABLED=true
 IG_DOWNLOADER_ENABLED=true
-TT_DOWNLOADER_ENABLED=true
-X_DOWNLOADER_ENABLED=true</pre>
+X_DOWNLOADER_ENABLED=true
+XH_DOWNLOADER_ENABLED=true
+XNXX_DOWNLOADER_ENABLED=true</pre>
     </details>
 </div>

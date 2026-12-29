@@ -133,7 +133,7 @@
                     <div class="card-head">
                         <div>
                             <h2>Global Hybrid FFmpeg Engine (TB, YT, FB, IG, TT, X, XH)</h2>
-                            <div class="sub">Automatically works across TeraBox, YouTube, Facebook, Instagram, TikTok, X, and xHamster using server FFmpeg when available (<code>TERABOX_FFMPEG_PATH</code> or <code>bin/ffmpeg</code>) or self-hosted browser <code>ffmpeg.wasm</code>.</div>
+                            <div class="sub">Automatically works across TeraBox, YouTube, Facebook, Instagram, X/Twitter, xHamster, and XNXX using server FFmpeg when available (<code>TERABOX_FFMPEG_PATH</code> or <code>bin/ffmpeg</code>) or self-hosted browser <code>ffmpeg.wasm</code>.</div>
                         </div>
                         <span class="pill {{ ($ffmpegStatus['mode'] ?? 'unavailable') !== 'unavailable' ? 'ok' : 'warn' }}">
                             Mode: {{ strtoupper(str_replace('_', ' ', (string) ($ffmpegStatus['mode'] ?? 'unavailable'))) }}
@@ -312,7 +312,7 @@ socks5h://username:password@123.45.67.89:1080</pre>
                             </form>
                             <form method="POST" action="{{ route('admin.platform_domains.reset') }}">
                                 @csrf
-                                <button type="submit" class="btn-sec btn-sm">Reset YT/IG/TT/X</button>
+                                <button type="submit" class="btn-sec btn-sm">Reset YT/IG/X</button>
                             </form>
                         </div>
                     </div>
@@ -324,11 +324,11 @@ socks5h://username:password@123.45.67.89:1080</pre>
                             <option value="youtube">YT &mdash; YouTube</option>
                             <option value="facebook">FB &mdash; Facebook</option>
                             <option value="instagram">IG &mdash; Instagram</option>
-                            <option value="tiktok">TT &mdash; TikTok</option>
                             <option value="twitter">X &mdash; X / Twitter</option>
                             <option value="xhamster">XH &mdash; xHamster</option>
+                            <option value="xnxx">XNXX &mdash; XNXX</option>
                         </select>
-                        <input type="text" name="domain" placeholder="Add domain or subdomain (e.g. ss.tiktok.com, xhamster21.com, dm.terabox.app)" required style="flex:1;">
+                        <input type="text" name="domain" placeholder="Add domain or subdomain (e.g. fxtwitter.com, xhamster21.com, dm.terabox.app)" required style="flex:1;">
                         <button type="submit" class="btn-ok btn-sm">Add &amp; Sync to relay.js</button>
                     </form>
 
@@ -337,10 +337,10 @@ socks5h://username:password@123.45.67.89:1080</pre>
                             'terabox' => ['label' => 'TB (TeraBox)', 'hosts' => $supportedDomains],
                             'youtube' => ['label' => 'YT (YouTube)', 'hosts' => $platformDomains['youtube'] ?? []],
                             'facebook' => ['label' => 'FB (Facebook)', 'hosts' => $facebookSettings['allowed_hosts'] ?? []],
-                            'instagram' => ['label' => 'IG (Instagram)', 'hosts' => $platformDomains['instagram'] ?? []],
-                            'tiktok' => ['label' => 'TT (TikTok)', 'hosts' => $platformDomains['tiktok'] ?? []],
-                            'twitter' => ['label' => 'X (Twitter)', 'hosts' => $platformDomains['twitter'] ?? []],
+                            'instagram' => ['label' => 'IG (Instagram)', 'hosts' => $instagramSettings['allowed_hosts'] ?? ($platformDomains['instagram'] ?? [])],
+                            'twitter' => ['label' => 'X (Twitter)', 'hosts' => $twitterSettings['allowed_hosts'] ?? ($platformDomains['twitter'] ?? [])],
                             'xhamster' => ['label' => 'XH (xHamster)', 'hosts' => $xhamsterSettings['allowed_hosts'] ?? []],
+                            'xnxx' => ['label' => 'XNXX (XNXX)', 'hosts' => $xnxxSettings['allowed_hosts'] ?? []],
                         ];
                     @endphp
                     <div class="table-wrap">

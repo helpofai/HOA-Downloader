@@ -427,4 +427,56 @@ class TeraboxApiTest extends TestCase
         $this->assertSame('wap_sub.mp4', $wapData['list'][0]['server_filename']);
         $this->assertSame('/WapDir', $seenWapQueries[0]['dir'] ?? null);
     }
+
+    public function test_terabox_hides_hls_qualities_when_share_lacks_sign_and_timestamp(): void
+    {
+        config()->set('terabox.require_api_key', false);
+        config()->set('terabox.require_guest_human_verify', false);
+        config()->set('terabox.cache_ttl', 0);
+
+        Http::fake([
+            '*/sharing/link*' => Http::response('<html></html>', 200),
+            '*/share/list*' => Http::response([
+                'errno' => 0,
+                'share_id' => 10,
+                'uk' => 20,
+                'list' => [[
+                    'fs_id' => '601',
+                    'server_filename' => 'unsigned.mp4',
+                    'size' => 1048576,
+                    'isdir' => 0,
+                    'category' => 1,
+                    'dlink' => 'https://d.terabox.com/file/unsigned',
+                ]],
+            ], 200),
+            '*/share/tplconfig*' => Http::response('<html>blocked</html>', 200),
+            '*/api/shorturlinfo*' => Http::response(['errno' => 400141], 200),
+            '*/wap/share/filelist*' => Http::response(['errno' => 2], 200),
+            '*' => Http::response([], 404),
+        ]);
+
+        // /api/resolve keeps Original MP4 download_url, omits broken hls_url
+        $this->getJson('/api/resolve?url='.urlencode('https://www.terabox.app/sharing/link?surl=unsigned123'))
+            ->assertStatus(200)
+            ->assertJsonPath('data.hls_available', false)
+            ->assertJsonPath('data.hls_url', null)
+            ->assertJsonPath('data.files.0.hls_url', null);
+
+        // /api/media/resolve emits only Original MP4 and clear reason
+        $mediaResp = $this->postJson('/api/media/resolve', [
+            'url' => 'https://www.terabox.app/sharing/link?surl=unsigned123',
+            'platform' => 'terabox',
+        ])->assertStatus(200)
+            ->assertJsonPath('data.hls_available', false)
+            ->assertJsonCount(1, 'data.video_qualities')
+            ->assertJsonPath('data.video_qualities.0.quality', 'original');
+
+        $this->assertNotEmpty($mediaResp->json('data.hls_unavailable_reason'));
+
+        // /api/hls?quality=1080&download=1 returns clear actionable 502 error
+        $this->getJson('/api/hls?url='.urlencode('https://www.terabox.app/sharing/link?surl=unsigned123').'&fs_id=601&quality=1080&download=1')
+            ->assertStatus(502)
+            ->assertJsonPath('error_code', 'upstream_unexpected')
+            ->assertJsonPath('error', 'TeraBox did not expose the signature required for HLS (1080p/720p/480p). Download the Original MP4 instead, or refresh the TeraBox ndus cookie / switch relay IP in Admin.');
+    }
 }

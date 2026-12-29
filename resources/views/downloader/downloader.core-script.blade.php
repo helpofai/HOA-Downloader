@@ -215,7 +215,14 @@
         selectedPlatform = key;
         const targetBtn = document.querySelector(`.plat-btn[data-platform="${key}"]`);
         platButtons.forEach((b) => b.classList.toggle('active', b.dataset.platform === key));
-        quickChips.forEach((c) => c.classList.toggle('active', c.dataset.chipPlatform === key));
+        quickChips.forEach((c) => {
+            const isSel = c.dataset.chipPlatform === key;
+            c.classList.toggle('active', isSel);
+            c.setAttribute('aria-selected', isSel ? 'true' : 'false');
+            if (isSel && window.innerWidth <= 640 && typeof c.scrollIntoView === 'function') {
+                c.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+            }
+        });
         if (targetBtn) {
             urlInput.placeholder = targetBtn.dataset.placeholder || '';
             if (activePlatformBadge) {
@@ -234,9 +241,9 @@
             facebook: { label: 'Custom Facebook Cookie (Optional)', ph: 'c_user=...; xs=...;', hint: '(→ Admin #facebook queue; stored masked, never shown publicly)' },
             xhamster: { label: 'Custom xHamster Cookie (Optional)', ph: 'age_verified=1; prs=...; uid=...', hint: '(→ Admin #xhamster queue; stored masked, never shown publicly)' },
             youtube: { label: 'Custom YouTube Cookie (Optional)', ph: 'SID=...; SAPISID=...; __Secure-1PSID=...', hint: '(→ Admin #youtube queue; stored masked, never shown publicly)' },
-            instagram: { label: 'Custom Instagram Cookie (Optional)', ph: 'sessionid=...; ds_user_id=...', hint: '(→ Admin #cookies queue; stored masked, never shown publicly)' },
-            tiktok: { label: 'Custom TikTok Cookie (Optional)', ph: 'sessionid=...;', hint: '(→ Admin #cookies queue; stored masked, never shown publicly)' },
-            twitter: { label: 'Custom X / Twitter Cookie (Optional)', ph: 'auth_token=...; ct0=...', hint: '(→ Admin #cookies queue; stored masked, never shown publicly)' },
+            instagram: { label: 'Custom Instagram Cookie (Optional)', ph: 'sessionid=...; ds_user_id=...', hint: '(→ Admin #instagram queue; stored masked, never shown publicly)' },
+            twitter: { label: 'Custom X / Twitter Cookie (Optional)', ph: 'auth_token=...; ct0=...', hint: '(→ Admin #twitter queue; stored masked, never shown publicly)' },
+            xnxx: { label: 'Custom XNXX Cookie (Optional)', ph: 'session=...;', hint: '(→ Admin #xnxx queue; stored masked, never shown publicly)' },
         };
         const cfg = meta[key] || meta.terabox;
         cookieInputLabel.textContent = cfg.label;
@@ -252,8 +259,8 @@
             youtube: 'YouTube',
             facebook: 'Facebook',
             xhamster: 'xHamster',
+            xnxx: 'XNXX',
             instagram: 'Instagram',
-            tiktok: 'TikTok',
             twitter: 'X / Twitter',
         };
         if (guideSummary) {
@@ -713,7 +720,7 @@
         const avgPct = activeCount > 0 ? Math.round(pctSum / activeCount) : (doneCount > 0 ? 100 : 0);
 
         if (dlmPauseAllBtn) {
-            const hasPausable = Array.from(downloadJobs.values()).some((j) => j.status === 'downloading' && typeof j.pause === 'function');
+            const hasPausable = Array.from(downloadJobs.values()).some((j) => j.status === 'downloading' && j.canPause !== false && typeof j.pause === 'function');
             const hasResumable = Array.from(downloadJobs.values()).some((j) => j.status === 'paused' && typeof j.resume === 'function');
             if (hasPausable) {
                 dlmPauseAllBtn.style.display = 'inline-flex';
@@ -802,7 +809,7 @@
     });
     if (dlmPauseAllBtn) {
         dlmPauseAllBtn.addEventListener('click', () => {
-            const pausable = Array.from(downloadJobs.values()).filter((j) => j.status === 'downloading' && typeof j.pause === 'function');
+            const pausable = Array.from(downloadJobs.values()).filter((j) => j.status === 'downloading' && j.canPause !== false && typeof j.pause === 'function');
             if (pausable.length > 0) {
                 pausable.forEach((j) => j.pause());
             } else {
@@ -827,21 +834,72 @@
     // Header user-chip dropdown toggle
     const hoaUserMenu = document.getElementById('hoaUserMenu');
     const hoaUserChipBtn = document.getElementById('hoaUserChipBtn');
+    const hoaPagesMenu = document.getElementById('hoaPagesMenu');
+    const hoaPagesMenuBtn = document.getElementById('hoaPagesMenuBtn');
+
+    const closeUserMenu = () => {
+        if (!hoaUserMenu || !hoaUserChipBtn) return;
+        hoaUserMenu.classList.remove('open');
+        hoaUserChipBtn.setAttribute('aria-expanded', 'false');
+    };
+    const closePagesMenu = () => {
+        if (!hoaPagesMenu || !hoaPagesMenuBtn) return;
+        hoaPagesMenu.classList.remove('open');
+        hoaPagesMenuBtn.setAttribute('aria-expanded', 'false');
+    };
+
     if (hoaUserMenu && hoaUserChipBtn) {
-        const closeUserMenu = () => {
-            hoaUserMenu.classList.remove('open');
-            hoaUserChipBtn.setAttribute('aria-expanded', 'false');
-        };
         hoaUserChipBtn.addEventListener('click', (e) => {
             e.stopPropagation();
+            closePagesMenu();
             const isOpen = hoaUserMenu.classList.toggle('open');
             hoaUserChipBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
         });
-        document.addEventListener('click', (e) => {
-            if (!hoaUserMenu.contains(e.target)) closeUserMenu();
+    }
+    if (hoaPagesMenu && hoaPagesMenuBtn) {
+        hoaPagesMenuBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            closeUserMenu();
+            const isOpen = hoaPagesMenu.classList.toggle('open');
+            hoaPagesMenuBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
         });
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') closeUserMenu();
+    }
+    document.addEventListener('click', (e) => {
+        if (hoaUserMenu && !hoaUserMenu.contains(e.target)) closeUserMenu();
+        if (hoaPagesMenu && !hoaPagesMenu.contains(e.target)) closePagesMenu();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            closeUserMenu();
+            closePagesMenu();
+        }
+    });
+
+    // Collapsible API Key & Custom Cookie Options card
+    const apiOptionsCard = document.getElementById('apiOptionsCard');
+    const apiOptionsToggle = document.getElementById('apiOptionsToggle');
+    if (apiOptionsCard && apiOptionsToggle) {
+        const storageKey = 'hoa_api_options_expanded';
+        const isRequired = apiOptionsCard.dataset.apiRequired === '1';
+        const savedState = (() => {
+            try { return localStorage.getItem(storageKey); } catch { return null; }
+        })();
+
+        const setApiOptionsExpanded = (expanded) => {
+            apiOptionsCard.classList.toggle('is-collapsed', !expanded);
+            apiOptionsToggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        };
+
+        // Default: collapsed on mobile (<= 900px) unless required or user explicitly expanded
+        const initialExpanded = isRequired
+            ? true
+            : (savedState !== null ? savedState === '1' : window.innerWidth > 900);
+        setApiOptionsExpanded(initialExpanded);
+
+        apiOptionsToggle.addEventListener('click', () => {
+            const nextExpanded = apiOptionsCard.classList.contains('is-collapsed');
+            setApiOptionsExpanded(nextExpanded);
+            try { localStorage.setItem(storageKey, nextExpanded ? '1' : '0'); } catch {}
         });
     }
 

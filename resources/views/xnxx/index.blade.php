@@ -237,7 +237,7 @@
 
 {!! view()->file(resource_path('views/partials/site-footer.blade.php'))->render() !!}
 
-<script src="/js/hoa-player.js"></script>
+<script src="/js/hoa-player.js?v=2.0.0"></script>
 <script>
 (() => {
     const form = document.getElementById('xnxxResolveForm');

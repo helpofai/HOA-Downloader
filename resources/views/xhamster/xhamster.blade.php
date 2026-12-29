@@ -304,7 +304,7 @@
     <div class="dl-popup-body" id="xhDlList"></div>
 </div>
 
-<script src="/js/hoa-player.js"></script>
+<script src="/js/hoa-player.js?v=2.0.0"></script>
 <script>
 (() => {
     const form = document.getElementById('xhResolveForm');

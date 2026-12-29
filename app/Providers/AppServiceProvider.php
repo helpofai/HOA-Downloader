@@ -67,6 +67,20 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute($perMinute)->by('yt|'.(string) $key);
         });
 
+        RateLimiter::for('instagram-api', function (Request $request): Limit {
+            $perMinute = max(1, (int) config('terabox.instagram.rate_limit_per_minute', 60));
+            $key = $request->header('X-API-Key') ?: $request->ip();
+
+            return Limit::perMinute($perMinute)->by('ig|'.(string) $key);
+        });
+
+        RateLimiter::for('twitter-api', function (Request $request): Limit {
+            $perMinute = max(1, (int) config('terabox.twitter.rate_limit_per_minute', 60));
+            $key = $request->header('X-API-Key') ?: $request->ip();
+
+            return Limit::perMinute($perMinute)->by('x|'.(string) $key);
+        });
+
         RateLimiter::for('auth-login', function (Request $request): Limit {
             $email = strtolower((string) $request->input('email', ''));
 

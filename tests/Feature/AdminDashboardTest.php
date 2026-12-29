@@ -409,9 +409,9 @@ class AdminDashboardTest extends TestCase
             'youtube' => 'm2.yt-mirror.example',
             'facebook' => 'edge.fb-mirror.example',
             'instagram' => 'sub.ig-mirror.example',
-            'tiktok' => 'vm2.tt-mirror.example',
             'twitter' => 'fx.x-mirror.example',
             'xhamster' => 'xhamster99.com',
+            'xnxx' => 'xnxx99.example',
         ];
 
         foreach ($samples as $platform => $host) {
@@ -430,19 +430,19 @@ class AdminDashboardTest extends TestCase
         // Dynamic platform auto-detection picks up newly added custom domains across platforms
         $extractor = app(MediaExtractorService::class);
         $this->assertSame('youtube', $extractor->detectPlatform('https://m2.yt-mirror.example/watch?v=123'));
-        $this->assertSame('tiktok', $extractor->detectPlatform('https://vm2.tt-mirror.example/video/1'));
+        $this->assertSame('xnxx', $extractor->detectPlatform('https://xnxx99.example/video-abc/demo'));
         $this->assertSame('twitter', $extractor->detectPlatform('https://fx.x-mirror.example/status/1'));
         $this->assertSame('instagram', $extractor->detectPlatform('https://sub.ig-mirror.example/reel/1'));
         $this->assertSame('xhamster', $extractor->detectPlatform('https://xhamster99.com/videos/demo-xh1'));
 
         // Removing a domain removes it from relay.js automatically
         $this->post('/admin/platform-domains/delete', [
-            'platform' => 'tiktok',
-            'domain' => 'vm2.tt-mirror.example',
+            'platform' => 'xnxx',
+            'domain' => 'xnxx99.example',
         ])->assertRedirect(route('admin.dashboard').'#domains');
 
         $updatedContent = (string) file_get_contents($relayPath);
-        $this->assertStringNotContainsString("'vm2.tt-mirror.example',", $updatedContent);
+        $this->assertStringNotContainsString("'xnxx99.example',", $updatedContent);
         @unlink($relayPath);
     }
 

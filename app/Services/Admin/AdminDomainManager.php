@@ -54,6 +54,28 @@ class AdminDomainManager
             }
             $xh['allowed_hosts'] = $list;
             $this->settings->saveXhamsterSettings($xh);
+        } elseif ($platform === 'instagram') {
+            $ig = $this->settings->getInstagramSettings();
+            $list = is_array($ig['allowed_hosts'] ?? null) ? $ig['allowed_hosts'] : [];
+            foreach ($hosts as $h) {
+                if (! in_array($h, $list, true)) {
+                    $list[] = $h;
+                    $added++;
+                }
+            }
+            $ig['allowed_hosts'] = $list;
+            $this->settings->saveInstagramSettings($ig);
+        } elseif ($platform === 'twitter') {
+            $tw = $this->settings->getTwitterSettings();
+            $list = is_array($tw['allowed_hosts'] ?? null) ? $tw['allowed_hosts'] : [];
+            foreach ($hosts as $h) {
+                if (! in_array($h, $list, true)) {
+                    $list[] = $h;
+                    $added++;
+                }
+            }
+            $tw['allowed_hosts'] = $list;
+            $this->settings->saveTwitterSettings($tw);
         } elseif ($platform === 'xnxx') {
             $xnxx = $this->settings->getXnxxSettings();
             $list = is_array($xnxx['allowed_hosts'] ?? null) ? $xnxx['allowed_hosts'] : [];
@@ -103,6 +125,14 @@ class AdminDomainManager
             $xh = $this->settings->getXhamsterSettings();
             $xh['allowed_hosts'] = array_values(array_filter((array) ($xh['allowed_hosts'] ?? []), $filterFn));
             $this->settings->saveXhamsterSettings($xh);
+        } elseif ($platform === 'instagram') {
+            $ig = $this->settings->getInstagramSettings();
+            $ig['allowed_hosts'] = array_values(array_filter((array) ($ig['allowed_hosts'] ?? []), $filterFn));
+            $this->settings->saveInstagramSettings($ig);
+        } elseif ($platform === 'twitter') {
+            $tw = $this->settings->getTwitterSettings();
+            $tw['allowed_hosts'] = array_values(array_filter((array) ($tw['allowed_hosts'] ?? []), $filterFn));
+            $this->settings->saveTwitterSettings($tw);
         } elseif ($platform === 'xnxx') {
             $xnxx = $this->settings->getXnxxSettings();
             $xnxx['allowed_hosts'] = array_values(array_filter((array) ($xnxx['allowed_hosts'] ?? []), $filterFn));

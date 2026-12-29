@@ -157,16 +157,12 @@ return [
     // Master enable flags for platforms without dedicated config blocks below
     'platforms_enabled' => [
         'terabox' => filter_var(env('TERABOX_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
-        'instagram' => filter_var(env('IG_DOWNLOADER_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
-        'tiktok' => filter_var(env('TT_DOWNLOADER_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
-        'twitter' => filter_var(env('X_DOWNLOADER_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
     ],
 
     'platform_domains' => [
         'youtube' => ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'googlevideo.com', 'ytimg.com'],
-        'instagram' => ['instagram.com', 'www.instagram.com', 'instagr.am', 'cdninstagram.com'],
-        'tiktok' => ['tiktok.com', 'www.tiktok.com', 'vm.tiktok.com', 'vt.tiktok.com', 'tiktokcdn.com', 'tiktokv.com', 'musical.ly'],
-        'twitter' => ['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com', 't.co', 'twimg.com'],
+        'instagram' => ['instagram.com', 'www.instagram.com', 'm.instagram.com', 'instagr.am', 'www.instagr.am', 'cdninstagram.com'],
+        'twitter' => ['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com', 'mobile.x.com', 'fxtwitter.com', 'vxtwitter.com', 't.co', 'twimg.com'],
     ],
 
     'supported_domains' => [
@@ -328,6 +324,57 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Instagram Reels, Posts & IGTV API Settings
+    |--------------------------------------------------------------------------
+    */
+    'instagram' => [
+        'enabled' => filter_var(env('IG_DOWNLOADER_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_reels' => filter_var(env('IG_ENABLE_REELS', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_embed_fallback' => filter_var(env('IG_ENABLE_EMBED_FALLBACK', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_hls' => filter_var(env('IG_ENABLE_HLS', true), FILTER_VALIDATE_BOOLEAN),
+        'prefer_hd' => filter_var(env('IG_PREFER_HD', true), FILTER_VALIDATE_BOOLEAN),
+        'require_api_key' => filter_var(env('IG_REQUIRE_API_KEY', false), FILTER_VALIDATE_BOOLEAN),
+        'rate_limit_per_minute' => (int) env('IG_RATE_LIMIT_PER_MINUTE', 60),
+        'cookie' => env('IG_COOKIE') ?: null,
+        'user_agent' => env('IG_USER_AGENT') ?: null,
+        'allowed_hosts' => [
+            'instagram.com',
+            'www.instagram.com',
+            'm.instagram.com',
+            'instagr.am',
+            'www.instagr.am',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | X / Twitter Video & GIF API Settings
+    |--------------------------------------------------------------------------
+    */
+    'twitter' => [
+        'enabled' => filter_var(env('X_DOWNLOADER_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_syndication' => filter_var(env('X_ENABLE_SYNDICATION', true), FILTER_VALIDATE_BOOLEAN),
+        'enable_hls' => filter_var(env('X_ENABLE_HLS', true), FILTER_VALIDATE_BOOLEAN),
+        'prefer_hd' => filter_var(env('X_PREFER_HD', true), FILTER_VALIDATE_BOOLEAN),
+        'require_api_key' => filter_var(env('X_REQUIRE_API_KEY', false), FILTER_VALIDATE_BOOLEAN),
+        'rate_limit_per_minute' => (int) env('X_RATE_LIMIT_PER_MINUTE', 60),
+        'cookie' => env('X_COOKIE') ?: null,
+        'user_agent' => env('X_USER_AGENT') ?: null,
+        'allowed_hosts' => [
+            'x.com',
+            'www.x.com',
+            'twitter.com',
+            'www.twitter.com',
+            'mobile.twitter.com',
+            'mobile.x.com',
+            'fxtwitter.com',
+            'vxtwitter.com',
+            't.co',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Optional Self-Hosted yt-dlp Engine (Zero Third-Party APIs)
     |--------------------------------------------------------------------------
     |
@@ -341,7 +388,7 @@ return [
         'mode' => env('YTDLP_MODE', 'fallback'), // fallback | always | off
         'binary_path' => env('YTDLP_PATH') ?: null,
         'timeout' => (int) env('YTDLP_TIMEOUT', 45),
-        'platforms' => ['youtube', 'xhamster', 'facebook', 'instagram', 'tiktok', 'twitter'],
+        'platforms' => ['youtube', 'xhamster', 'xnxx', 'facebook', 'instagram', 'twitter'],
         'use_proxy_pool' => filter_var(env('YTDLP_USE_PROXY_POOL', true), FILTER_VALIDATE_BOOLEAN),
         'use_platform_cookies' => filter_var(env('YTDLP_USE_PLATFORM_COOKIES', true), FILTER_VALIDATE_BOOLEAN),
         'auto_geo_bypass' => filter_var(env('YTDLP_AUTO_GEO_BYPASS', true), FILTER_VALIDATE_BOOLEAN),

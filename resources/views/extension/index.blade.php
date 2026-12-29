@@ -8,7 +8,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>HOA Downloader Extension (v{{ $version }}) — Chrome, Edge, Brave, Opera &amp; Firefox</title>
-    <meta name="description" content="Install the free HOA Downloader browser-first hybrid extension (Manifest V3). Download videos, audio &amp; HLS streams from YouTube, xHamster, TeraBox, Facebook, Instagram, TikTok &amp; X right inside your own browser.">
+    <meta name="description" content="Install the free HOA Downloader browser-first hybrid extension (Manifest V3). Download videos, audio &amp; HLS streams from YouTube, xHamster, XNXX, TeraBox, Facebook, Instagram &amp; X right inside your own browser.">
     {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'))->render() !!}
     <style>
 {!! view()->file(resource_path('views/extension/styles.blade.php'), $__data)->render() !!}
@@ -48,7 +48,7 @@
             </span>
             <h1>One Extension.<br><span class="grad-text">Zero Server Blocks.</span></h1>
             <p class="hero-sub">
-                Browse <strong>YouTube, xHamster, TeraBox, Facebook, Instagram, TikTok &amp; X</strong> using your own login &amp; IP.
+                Browse <strong>YouTube, xHamster, XNXX, TeraBox, Facebook, Instagram &amp; X</strong> using your own login &amp; IP.
                 Click the floating <strong>HOA Download</strong> button on any video page to save MP4, 4K, M4A, Opus &amp; HLS streams straight to disk.
             </p>
             <div class="cta-group">
@@ -141,7 +141,7 @@
             <span class="plat-chip"><i style="background:#3b82f6;"></i>Facebook</span>
             <span class="plat-chip"><i style="background:#f97316;"></i>xHamster</span>
             <span class="plat-chip"><i style="background:#ec4899;"></i>Instagram</span>
-            <span class="plat-chip"><i style="background:#2dd4bf;"></i>TikTok</span>
+            <span class="plat-chip"><i style="background:#38bdf8;"></i>X / Twitter</span>
             <span class="plat-chip"><i style="background:#e2e8f0;"></i>X / Twitter</span>
             <span class="plat-chip"><i style="background:#10b981;"></i>Any HTML5 Site</span>
         </div>
@@ -231,7 +231,7 @@
                     <td class="hi"><span class="ok-txt">&#10003; Fixed</span> &mdash; sniffs live streams right in tab</td>
                 </tr>
                 <tr>
-                    <td>Facebook / IG / TikTok / X login gates</td>
+                    <td>Facebook / IG / X login gates</td>
                     <td><span class="warn-txt">Frequently blocked</span></td>
                     <td class="hi"><span class="ok-txt">&#10003; Fixed</span> &mdash; uses your active session</td>
                 </tr>

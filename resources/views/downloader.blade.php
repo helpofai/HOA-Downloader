@@ -36,6 +36,43 @@
             'page_title' => $__seoTitle,
             'page_description' => $__seoDesc,
             'include_webapp' => true,
+            'breadcrumbs' => [
+                ['name' => 'Home', 'url' => route('home')],
+            ],
+            'faqs' => [
+                [
+                    'q' => 'How do I download a video from a link?',
+                    'a' => 'Copy a public link from TeraBox, YouTube, Facebook, Instagram, X (Twitter), xHamster, or XNXX, paste it in the box above, tap Resolve Link, pick your quality or MP3 audio, and tap Download.',
+                ],
+                [
+                    'q' => 'Can I convert a video to MP3 audio?',
+                    'a' => 'Yes. After resolving a video link, open the Audio & MP3 column to download native audio tracks or convert to MP3 (128 to 360 kbps), M4A, Opus, or WAV.',
+                ],
+                [
+                    'q' => 'Does it work on Android, iPhone, and desktop?',
+                    'a' => 'Yes. Every page is mobile-first and works in Chrome, Safari, Edge, and Firefox with background downloads, pause and resume, and live speed tracking.',
+                ],
+                [
+                    'q' => 'Is there a free API or browser extension?',
+                    'a' => 'Yes. Register a free account to open the Developer Portal and create API keys, or install the HOA browser extension for one-click downloads.',
+                ],
+                [
+                    'q' => 'Can I pause and resume large downloads?',
+                    'a' => 'Yes. The built-in Download Manager supports pause and resume on seekable files, keeps running when minimized, and saves very large files (over 500 MB) straight to disk.',
+                ],
+                [
+                    'q' => 'Why did a link say private, blocked, or not found?',
+                    'a' => 'Only public videos and share links can be fetched without a login. Deleted, private, region-locked, or captcha-protected links may require an optional session cookie or browser extension.',
+                ],
+                [
+                    'q' => 'Are my links or passwords saved?',
+                    'a' => 'You never enter your account password. Guest history stays lightweight and optional cookies sent to Admin are always masked in logs and dashboards.',
+                ],
+                [
+                    'q' => 'Which video formats and qualities are supported?',
+                    'a' => 'Depending on the source, you can save Original quality, 8K, 4K, 2K, 1080p HD, 720p, 480p, 360p MP4, HLS streams converted to MP4, and formats like MKV, WEBM, AVI, and MOV.',
+                ],
+            ],
         ],
     ])->render() !!}
     <style>
@@ -49,7 +86,7 @@
 {!! view()->file(resource_path('views/downloader/downloader.studio.blade.php'), $__data)->render() !!}
 {!! view()->file(resource_path('views/downloader/downloader.download-modal.blade.php'), $__data)->render() !!}
 
-<script src="/js/hoa-player.js"></script>
+<script src="/js/hoa-player.js?v=2.0.0"></script>
 <script>
 (() => {
 {!! view()->file(resource_path('views/downloader/downloader.core-script.blade.php'), $__data)->render() !!}

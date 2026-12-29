@@ -50,7 +50,7 @@
 </div>
 
 @if (! $expired)
-    <script src="/js/hoa-player.js"></script>
+    <script src="/js/hoa-player.js?v=2.0.0"></script>
     <script>
         (() => {
             const container = document.getElementById('hoaEmbedPlayer');

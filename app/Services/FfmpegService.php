@@ -283,9 +283,12 @@ class FfmpegService
             }
         }, 200, [
             'Content-Type' => $profile['mime'],
+            'Accept-Ranges' => 'none',
+            'X-HOA-Resumable' => '0',
+            'X-HOA-Stream-Mode' => 'live-transcode',
             'Content-Length' => (string) $outputSize,
             'X-Total-Bytes' => (string) $outputSize,
-            'Access-Control-Expose-Headers' => 'Content-Length, X-Total-Bytes',
+            'Access-Control-Expose-Headers' => 'Content-Length, Accept-Ranges, X-Total-Bytes, X-HOA-Resumable, X-HOA-Stream-Mode',
             'Content-Disposition' => "attachment; filename=\"{$safeFilename}\"",
             'Cache-Control' => 'private, no-store',
             'X-Accel-Buffering' => 'no',
@@ -374,10 +377,13 @@ class FfmpegService
             }
         }, 200, [
             'Content-Type' => $profile['mime'],
+            'Accept-Ranges' => 'none',
+            'X-HOA-Resumable' => '0',
             'Content-Disposition' => "attachment; filename=\"{$safeFilename}\"",
             'Cache-Control' => 'private, no-store',
             'X-Accel-Buffering' => 'no',
             'X-HOA-Stream-Mode' => 'live-transcode',
+            'Access-Control-Expose-Headers' => 'Content-Length, Accept-Ranges, X-Total-Bytes, X-HOA-Resumable, X-HOA-Stream-Mode',
         ]);
     }
 }

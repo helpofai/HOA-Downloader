@@ -9,7 +9,7 @@
  * ============================================================================
  * Purpose:
  *   Reads already-loaded player data directly from the user's logged-in tab
- *   so YouTube, xHamster, TeraBox, Facebook, Instagram, TikTok, X, and generic
+ *   so YouTube, xHamster, XNXX, TeraBox, Facebook, Instagram, X, and generic
  *   HTML5 sites resolve using the user's OWN IP & session (bypassing server
  *   blocks like UK HTTP 451 and datacenter LOGIN_REQUIRED).
  *
@@ -68,7 +68,7 @@
         if (h.includes('facebook.com') || h.includes('fb.watch') || h === 'fb.com' || matchesDynamicHost(h, 'facebook')) return 'facebook';
         if (/(terabox|1024tera|4funbox|mirrobox|nephobox|dubox|freeterabox|gibibox|terashare)/.test(h) || matchesDynamicHost(h, 'terabox')) return 'terabox';
         if (h.includes('instagram.com') || h.includes('instagr.am')) return 'instagram';
-        if (h.includes('tiktok.com')) return 'tiktok';
+        if (h.includes('instagram.com') || h.includes('instagr.am')) return 'instagram';
         if (h.includes('twitter.com') || h === 'x.com' || h.endsWith('.x.com')) return 'twitter';
         return 'generic';
     }
@@ -414,7 +414,7 @@
     }
 
     // ------------------------------------------------------------------------
-    // Platform 3: Facebook, Instagram, TikTok, X inline JSON scan
+    // Platform 3: Facebook, Instagram, X inline JSON scan
     // ------------------------------------------------------------------------
     function extractSocialInline(platform, items, seen) {
         const html = document.documentElement.innerHTML;
@@ -687,7 +687,7 @@
                     if (tbCache.meta) meta = { ...meta, ...tbCache.meta };
                 }
                 extractTeraboxAsync();
-            } else if (['facebook', 'instagram', 'tiktok', 'twitter'].includes(platform)) {
+            } else if (['facebook', 'instagram', 'twitter'].includes(platform)) {
                 meta = extractSocialInline(platform, items, seen);
             }
         } catch {
@@ -718,7 +718,7 @@
         }
     });
 
-    // Trigger on initial load & SPA route changes (YouTube, FB, IG, X, TikTok)
+    // Trigger on initial load & SPA route changes (YouTube, FB, IG, X)
     let lastUrl = location.href;
     const schedule = (delay = 700) => setTimeout(runExtraction, delay);
     schedule(400);

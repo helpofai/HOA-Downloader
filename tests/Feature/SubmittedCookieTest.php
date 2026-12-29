@@ -48,8 +48,8 @@ class SubmittedCookieTest extends TestCase
             ->assertSee('data-cookie-doc="facebook"', false)
             ->assertSee('data-cookie-doc="xhamster"', false)
             ->assertSee('data-cookie-doc="instagram"', false)
-            ->assertSee('data-cookie-doc="tiktok"', false)
-            ->assertSee('data-cookie-doc="twitter"', false);
+            ->assertSee('data-cookie-doc="twitter"', false)
+            ->assertDontSee('data-cookie-doc="tiktok"', false);
     }
 
     public function test_cookie_is_not_queued_without_explicit_opt_in(): void

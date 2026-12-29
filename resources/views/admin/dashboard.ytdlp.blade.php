@@ -32,7 +32,7 @@
                     <div class="muted" style="line-height:1.6;">
                         <strong><code>yt-dlp</code> is NOT a paid API and NOT a third-party service.</strong>
                         It is a <strong>free, open-source helper program</strong> (just like <code>ffmpeg</code>) that runs locally inside <strong>your own server</strong>.
-                        Zero API keys, zero monthly fees, zero rate-limit quotas from another company. Your existing routes (<code>/api/youtube/*</code>, <code>/api/xhamster/*</code>), API keys (<code>hoa_live_...</code>), player, and Download Manager stay 100% unchanged.
+                        Zero API keys, zero monthly fees, zero rate-limit quotas from another company. Your existing routes (<code>/api/youtube/*</code>, <code>/api/xhamster/*</code>, <code>/api/xnxx/*</code>, <code>/api/instagram/*</code>, <code>/api/twitter/*</code>), API keys (<code>hoa_live_...</code>), player, and Download Manager stay 100% unchanged.
                     </div>
                 </div>
 

@@ -14,8 +14,8 @@
     $__hoaNetMeterAssetsPrinted = true;
 @endphp
 @if ($__emitAssets)
-    <link rel="stylesheet" href="{{ asset('css/hoa-net-meter.css') }}?v=1.4.0">
-    <script defer src="{{ asset('js/hoa-net-meter.js') }}?v=1.4.0"></script>
+    <link rel="stylesheet" href="{{ asset('css/hoa-net-meter.css') }}?v=1.4.4">
+    <script defer src="{{ asset('js/hoa-net-meter.js') }}?v=1.4.4"></script>
 @endif
 <div class="hoa-nm-wrap" data-hoa-nm-ping="{{ route('api.network.ping') }}" data-hoa-nm-probe="{{ route('api.network.probe') }}">
     <button type="button" class="hoa-nm-pill" title="Live Network &amp; Download Speed — click for speed test" aria-label="Network speed meter">
@@ -62,5 +62,6 @@
                 <span>Auto 15s</span>
             </label>
         </div>
+        <div class="hoa-nm-resize" data-nm="resize" title="Drag to resize" aria-hidden="true"></div>
     </div>
 </div>

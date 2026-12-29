@@ -76,10 +76,7 @@ class SubmittedCookieController extends Controller
         if (str_contains($lower, 'instagram.com') || str_contains($lower, 'instagr.am')) {
             return 'instagram';
         }
-        if (str_contains($lower, 'tiktok.com')) {
-            return 'tiktok';
-        }
-        if (str_contains($lower, 'twitter.com') || str_contains($lower, 'x.com')) {
+        if (str_contains($lower, 'twitter.com') || str_contains($lower, 'x.com') || str_contains($lower, 'fxtwitter.com') || str_contains($lower, 'vxtwitter.com')) {
             return 'twitter';
         }
 

@@ -115,7 +115,95 @@ class YtDlpFormatMapper
     }
 
     // ------------------------------------------------------------------------
-    // 3. Shared Format Normalization Helpers
+    // 3. XNXX, Instagram & X/Twitter Payload Mapping
+    // ------------------------------------------------------------------------
+    /**
+     * @param  array<string, mixed>  $json
+     * @return array<string, mixed>
+     */
+    public function mapXnxx(array $json, string $originalUrl): array
+    {
+        $videoId = isset($json['id']) && $json['id'] !== '' ? (string) $json['id'] : null;
+        $durationSec = isset($json['duration']) && is_numeric($json['duration']) && (int) $json['duration'] > 0 ? (int) $json['duration'] : null;
+        $durationFmt = $durationSec !== null ? $this->formatDuration($durationSec) : null;
+        $mapped = $this->extractFormats($json, $durationSec, $durationFmt, $this->formatUploadDate($json['upload_date'] ?? null), (bool) config('terabox.xnxx.prefer_hd', true), 'xnxx_hls');
+
+        return [
+            'content_type' => 'video',
+            'video_id' => $videoId,
+            'canonical_url' => (string) ($json['webpage_url'] ?? $originalUrl),
+            'strategy' => 'ytdlp_engine',
+            'title' => (string) ($json['title'] ?? 'XNXX Video'),
+            'author' => (string) ($json['uploader'] ?? 'XNXX'),
+            'description' => isset($json['description']) && is_string($json['description']) ? mb_substr(trim($json['description']), 0, 280) : null,
+            'thumbnail' => $this->pickBestThumbnail($json),
+            'duration_seconds' => $durationSec,
+            'duration_formatted' => $durationFmt,
+            'views' => isset($json['view_count']) && is_numeric($json['view_count']) ? (int) $json['view_count'] : null,
+            'video_qualities' => $mapped['video_qualities'],
+            'native_audio' => $mapped['native_audio'],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $json
+     * @return array<string, mixed>
+     */
+    public function mapInstagram(array $json, string $originalUrl): array
+    {
+        $videoId = isset($json['id']) && $json['id'] !== '' ? (string) $json['id'] : null;
+        $durationSec = isset($json['duration']) && is_numeric($json['duration']) && (int) $json['duration'] > 0 ? (int) $json['duration'] : null;
+        $durationFmt = $durationSec !== null ? $this->formatDuration($durationSec) : null;
+        $mapped = $this->extractFormats($json, $durationSec, $durationFmt, $this->formatUploadDate($json['upload_date'] ?? null), (bool) config('terabox.instagram.prefer_hd', true));
+
+        return [
+            'content_type' => str_contains(strtolower($originalUrl), '/reel') ? 'reel' : 'post',
+            'video_id' => $videoId,
+            'canonical_url' => (string) ($json['webpage_url'] ?? $originalUrl),
+            'embed_url' => $originalUrl,
+            'strategy' => 'ytdlp_engine',
+            'title' => (string) ($json['title'] ?? 'Instagram Video'),
+            'author' => (string) ($json['uploader'] ?? $json['channel'] ?? 'Instagram'),
+            'description' => isset($json['description']) && is_string($json['description']) ? mb_substr(trim($json['description']), 0, 280) : null,
+            'thumbnail' => $this->pickBestThumbnail($json),
+            'duration_seconds' => $durationSec,
+            'duration_formatted' => $durationFmt,
+            'video_qualities' => $mapped['video_qualities'],
+            'native_audio' => $mapped['native_audio'],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $json
+     * @return array<string, mixed>
+     */
+    public function mapTwitter(array $json, string $originalUrl): array
+    {
+        $videoId = isset($json['id']) && $json['id'] !== '' ? (string) $json['id'] : null;
+        $durationSec = isset($json['duration']) && is_numeric($json['duration']) && (int) $json['duration'] > 0 ? (int) $json['duration'] : null;
+        $durationFmt = $durationSec !== null ? $this->formatDuration($durationSec) : null;
+        $publishedAt = $this->formatUploadDate($json['upload_date'] ?? null);
+        $mapped = $this->extractFormats($json, $durationSec, $durationFmt, $publishedAt, (bool) config('terabox.twitter.prefer_hd', true));
+
+        return [
+            'content_type' => 'video',
+            'video_id' => $videoId,
+            'canonical_url' => (string) ($json['webpage_url'] ?? $originalUrl),
+            'strategy' => 'ytdlp_engine',
+            'title' => (string) ($json['title'] ?? 'X / Twitter Video'),
+            'author' => (string) ($json['uploader'] ?? 'X / Twitter'),
+            'description' => isset($json['description']) && is_string($json['description']) ? mb_substr(trim($json['description']), 0, 280) : null,
+            'thumbnail' => $this->pickBestThumbnail($json),
+            'duration_seconds' => $durationSec,
+            'duration_formatted' => $durationFmt,
+            'published_at' => $publishedAt,
+            'video_qualities' => $mapped['video_qualities'],
+            'native_audio' => $mapped['native_audio'],
+        ];
+    }
+
+    // ------------------------------------------------------------------------
+    // 4. Shared Format Normalization Helpers
     // ------------------------------------------------------------------------
     /**
      * @param  array<string, mixed>  $json

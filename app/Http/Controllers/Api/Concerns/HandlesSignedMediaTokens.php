@@ -22,7 +22,7 @@ trait HandlesSignedMediaTokens
 {
     /**
      * Detects whether a resolved media entry or signed token points to an HLS (.m3u8) playlist
-     * across ALL platforms (TeraBox, YouTube, xHamster, Facebook, Instagram, TikTok, X/Twitter).
+     * across ALL platforms (TeraBox, YouTube, xHamster, XNXX, Facebook, Instagram, X/Twitter).
      *
      * @param  array<string, mixed>  $entry
      */

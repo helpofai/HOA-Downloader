@@ -21,7 +21,7 @@ These rules apply to **every AI agent and developer** modifying the **HOA Downlo
    - Update checks run strictly against the user's configured HOA server (`GET <serverUrl>/api/extension/version`, cached 6 hours in `updater.js`).
    - Always bump `version` in **both** `manifest.json` and `manifest.firefox.json` when shipping user-facing changes so 1-click updaters detect the release.
 7. **Multi-platform & dynamic-host parity:**
-   - Every supported platform (YouTube, TeraBox, Facebook, xHamster, XNXX, Instagram, TikTok, X) must stay aligned across `background.js`, `page-bridge.js`, `content.js`, `popup.js`, and server `ExtensionController::version()` (`supported_hosts`).
+   - Every supported platform (YouTube, TeraBox, Facebook, xHamster, XNXX, Instagram, X) must stay aligned across `background.js`, `page-bridge.js`, `content.js`, `popup.js`, and server `ExtensionController::version()` (`supported_hosts`).
    - Admin-added domains (e.g., `xnxx.example`) must flow automatically through `hoa_update_state.supportedHosts` into `detectPlatformFromUrl()`, `matchesDynamicSupportedHost()`, and `page-bridge.js` (`dynamicHosts`).
 8. **Production-grade DOM & XSS safety:**
    - Always build UI nodes with `document.createElement()` / `textContent` (never inject untrusted page titles, URLs, or server error strings via raw `innerHTML`).

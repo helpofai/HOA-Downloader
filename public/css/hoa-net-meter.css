@@ -91,11 +91,116 @@
     bottom: auto;
     margin: 0;
     z-index: 1200;
+    min-width: 170px;
+    min-height: 118px;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow: hidden;
 }
-.hoa-nm-pop.is-dragging {
+.hoa-nm-pop.is-dragged.open {
+    display: flex;
+    flex-direction: column;
+}
+.hoa-nm-pop.is-dragged .hoa-nm-pop-head,
+.hoa-nm-pop.is-dragged .hoa-nm-big-row,
+.hoa-nm-pop.is-dragged .hoa-nm-stats,
+.hoa-nm-pop.is-dragged .hoa-nm-meta-line,
+.hoa-nm-pop.is-dragged .hoa-nm-actions {
+    flex-shrink: 0;
+}
+.hoa-nm-pop.is-dragged .hoa-nm-spark {
+    flex: 1 1 auto;
+    min-height: 24px;
+    height: auto;
+}
+
+/* Compact tier (shrunk slightly below default) */
+.hoa-nm-pop.is-compact {
+    padding: 10px 10px 12px;
+    border-radius: 12px;
+}
+.hoa-nm-pop.is-compact .hoa-nm-pop-head {
+    margin-bottom: 6px;
+    padding: 0 0 4px;
+    gap: 4px;
+}
+.hoa-nm-pop.is-compact .hoa-nm-pop-title { font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hoa-nm-pop.is-compact .hoa-nm-badge { font-size: 0.58rem; padding: 2px 6px; }
+.hoa-nm-pop.is-compact .hoa-nm-dock-btn { font-size: 0.58rem; padding: 1px 5px; }
+.hoa-nm-pop.is-compact .hoa-nm-big-row { margin-bottom: 4px; gap: 4px; }
+.hoa-nm-pop.is-compact .hoa-nm-big { font-size: 1.2rem; }
+.hoa-nm-pop.is-compact .hoa-nm-big small { font-size: 0.66rem; }
+.hoa-nm-pop.is-compact .hoa-nm-sub-mode { font-size: 0.62rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hoa-nm-pop.is-compact .hoa-nm-spark { margin: 4px 0 6px; min-height: 26px; }
+.hoa-nm-pop.is-compact .hoa-nm-stats { gap: 4px; margin-bottom: 6px; }
+.hoa-nm-pop.is-compact .hoa-nm-stat { padding: 4px 5px; border-radius: 6px; }
+.hoa-nm-pop.is-compact .hoa-nm-stat-k { font-size: 0.54rem; }
+.hoa-nm-pop.is-compact .hoa-nm-stat-v { font-size: 0.68rem; }
+.hoa-nm-pop.is-compact .hoa-nm-meta-line { display: none; }
+.hoa-nm-pop.is-compact .hoa-nm-actions { gap: 6px; flex-wrap: nowrap; }
+.hoa-nm-pop.is-compact .hoa-nm-btn { padding: 5px 8px; font-size: 0.67rem; min-height: 26px; }
+.hoa-nm-pop.is-compact .hoa-nm-auto { font-size: 0.62rem; gap: 3px; }
+
+/* Mini floating HUD tier (ultra-compact corner meter) */
+.hoa-nm-pop.is-mini {
+    padding: 8px 10px 10px;
+    border-radius: 11px;
+}
+.hoa-nm-pop.is-mini .hoa-nm-pop-head {
+    margin-bottom: 5px;
+    padding: 0 0 4px;
+    gap: 4px;
+}
+.hoa-nm-pop.is-mini .hoa-nm-grip { font-size: 0.72rem; }
+.hoa-nm-pop.is-mini .hoa-nm-pop-title { font-size: 0.66rem; }
+.hoa-nm-pop.is-mini .hoa-nm-dock-btn { display: none; }
+.hoa-nm-pop.is-mini .hoa-nm-badge { font-size: 0.55rem; padding: 1px 5px; }
+.hoa-nm-pop.is-mini .hoa-nm-big-row { margin-bottom: 4px; align-items: baseline; }
+.hoa-nm-pop.is-mini .hoa-nm-big { font-size: 1.08rem; }
+.hoa-nm-pop.is-mini .hoa-nm-big small { font-size: 0.62rem; }
+.hoa-nm-pop.is-mini .hoa-nm-sub-mode { display: none; }
+.hoa-nm-pop.is-mini .hoa-nm-spark { margin: 2px 0 0; min-height: 22px; }
+.hoa-nm-pop.is-mini .hoa-nm-stats,
+.hoa-nm-pop.is-mini .hoa-nm-meta-line,
+.hoa-nm-pop.is-mini .hoa-nm-actions {
+    display: none;
+}
+.hoa-nm-pop.is-tiny-h .hoa-nm-spark {
+    display: none;
+}
+.hoa-nm-pop.is-tiny-h .hoa-nm-big-row {
+    margin-bottom: 0;
+}
+.hoa-nm-pop.is-dragging,
+.hoa-nm-pop.is-resizing {
     user-select: none;
     box-shadow: 0 26px 64px rgba(0, 0, 0, 0.68);
     border-color: rgba(103, 232, 249, 0.65);
+}
+.hoa-nm-resize {
+    display: none;
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    width: 18px;
+    height: 18px;
+    cursor: nwse-resize;
+    touch-action: none;
+    border-radius: 0 0 11px 0;
+    background: linear-gradient(
+        135deg,
+        transparent 0 42%,
+        rgba(148, 163, 184, 0.55) 42% 49%,
+        transparent 49% 61%,
+        rgba(148, 163, 184, 0.55) 61% 68%,
+        transparent 68% 80%,
+        rgba(56, 189, 248, 0.78) 80% 87%,
+        transparent 87%
+    );
+}
+.hoa-nm-pop.is-dragged .hoa-nm-resize { display: block; }
+.hoa-nm-resize:hover {
+    filter: brightness(1.3);
 }
 .hoa-nm-pop-head {
     display: flex;
@@ -258,9 +363,29 @@
 }
 .hoa-nm-auto input { width: auto; margin: 0; }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
     .hoa-nm-meta { display: none; }
-    .hoa-nm-pill { height: 30px; padding: 0 8px; font-size: 0.7rem; }
+    .hoa-nm-pill {
+        height: 28px;
+        min-height: 28px;
+        padding: 0 8px;
+        gap: 4px;
+        font-size: 0.67rem;
+    }
+    .hoa-nm-dot { width: 6px; height: 6px; }
+    .hoa-nm-arrow { font-size: 0.68rem; }
+}
+@media (max-width: 640px) {
+    .hoa-nm-pill {
+        height: 26px;
+        min-height: 26px;
+        padding: 0 7px;
+        gap: 3px;
+        font-size: 0.64rem;
+    }
+    .hoa-nm-pop {
+        width: min(272px, calc(100vw - 24px));
+    }
 }
 
 /* Floating Offline / Reconnected Banner */

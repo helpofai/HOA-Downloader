@@ -507,6 +507,10 @@ class XhamsterMediaExtractor
                 }
             }, 200, [
                 'Content-Type' => 'video/mp4',
+                'Accept-Ranges' => 'none',
+                'X-HOA-Resumable' => '0',
+                'X-HOA-Stream-Mode' => 'live-hls-mux',
+                'Access-Control-Expose-Headers' => 'Content-Length, Accept-Ranges, X-Total-Bytes, X-HOA-Resumable, X-HOA-Stream-Mode',
                 'Content-Disposition' => "{$disposition}; filename=\"{$baseName}.mp4\"",
                 'Cache-Control' => 'private, no-store',
                 'X-Accel-Buffering' => 'no',
@@ -520,14 +524,17 @@ class XhamsterMediaExtractor
         $estimatedBytes = $resolved['estimated_bytes'];
         $headers = [
             'Content-Type' => 'video/mp2t',
+            'Accept-Ranges' => 'none',
+            'X-HOA-Resumable' => '0',
+            'X-HOA-Stream-Mode' => 'live-hls-mux',
             'Content-Disposition' => "{$disposition}; filename=\"{$baseName}.ts\"",
             'X-Accel-Buffering' => 'no',
             'Cache-Control' => 'private, no-store',
             'X-HLS-Segment-Count' => (string) count($segments),
+            'Access-Control-Expose-Headers' => 'Content-Length, Accept-Ranges, X-Total-Bytes, X-HLS-Segment-Count, X-HOA-Resumable, X-HOA-Stream-Mode',
         ];
         if ($estimatedBytes !== null && $estimatedBytes > 0) {
             $headers['X-Total-Bytes'] = (string) $estimatedBytes;
-            $headers['Access-Control-Expose-Headers'] = 'Content-Length, X-Total-Bytes, X-HLS-Segment-Count';
         }
 
         return new StreamedResponse(function () use ($initUrl, $segments, $referer, $headOnly, $effectiveUa, $cookieHeader): void {

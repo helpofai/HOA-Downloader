@@ -46,11 +46,11 @@ class StreamProxyService
             'Content-Disposition' => "{$disposition}; filename=\"{$safeFilename}\"",
             'X-Accel-Buffering' => 'no',
             'Cache-Control' => $isImmutableSegment ? 'private, max-age=300' : 'private, no-store',
+            'Access-Control-Expose-Headers' => 'Content-Length, Content-Range, Accept-Ranges, X-Total-Bytes, X-HOA-Resumable, X-HOA-Stream-Mode',
         ];
 
         if ($contentLength !== null && $contentLength > 0) {
             $responseHeaders['X-Total-Bytes'] = (string) $contentLength;
-            $responseHeaders['Access-Control-Expose-Headers'] = 'Content-Length, Content-Range, Accept-Ranges, X-Total-Bytes';
         }
 
         return new StreamedResponse(function () use (
@@ -69,7 +69,11 @@ class StreamProxyService
             }
 
             while (ob_get_level() > 0) {
-                @ob_end_flush();
+                if (ob_get_length() === 0) {
+                    @ob_end_clean();
+                } else {
+                    @ob_end_flush();
+                }
             }
 
             $status = $this->pipeViaCurl(
@@ -99,7 +103,7 @@ class StreamProxyService
                     );
                 } catch (\Throwable) {
                     if (! headers_sent()) {
-                        http_response_code(502);
+                        $this->sendHttpStatus(502);
                     }
                 }
             }
@@ -275,7 +279,8 @@ class StreamProxyService
                 $disposition,
                 $safeFilename,
                 $mimeType,
-                $suppressOn403Or410
+                $suppressOn403Or410,
+                $rangeHeader
             ): int {
                 $isErrorPayload = $statusCode >= 400
                     || $this->isUnexpectedErrorContentType((string) ($upstreamHeaders['content-type'] ?? ''), $mimeType);
@@ -294,9 +299,14 @@ class StreamProxyService
                 if (! $headersSent) {
                     $headersSent = true;
                     if (! headers_sent()) {
-                        http_response_code($statusCode);
+                        $upstreamAcceptRanges = strtolower((string) ($upstreamHeaders['accept-ranges'] ?? ''));
+                        $rangeIgnored = $rangeHeader !== null && trim($rangeHeader) !== '' && $statusCode === 200;
+                        $isResumable = ! $rangeIgnored && $upstreamAcceptRanges !== 'none';
+
+                        $this->sendHttpStatus($statusCode);
                         header('Content-Type: '.($upstreamHeaders['content-type'] ?? $mimeType));
-                        header('Accept-Ranges: '.($upstreamHeaders['accept-ranges'] ?? 'bytes'));
+                        header('Accept-Ranges: '.($isResumable ? 'bytes' : 'none'));
+                        header('X-HOA-Resumable: '.($isResumable ? '1' : '0'));
                         header("Content-Disposition: {$disposition}; filename=\"{$safeFilename}\"");
                         if (! empty($upstreamHeaders['content-length'])) {
                             header('Content-Length: '.$upstreamHeaders['content-length']);
@@ -384,9 +394,17 @@ class StreamProxyService
         if ($isErrorResponse && ! $headersSent && ! ($suppressOn403Or410 && ($statusCode === 403 || $statusCode === 404 || $statusCode === 410))) {
             if (! headers_sent()) {
                 $httpStatus = $statusCode >= 400 ? $statusCode : 502;
-                http_response_code($httpStatus);
+                $this->sendHttpStatus($httpStatus);
                 header_remove('Content-Disposition');
                 header_remove('Content-Length');
+                if ($httpStatus === 416 && ! empty($upstreamHeaders['content-range'])) {
+                    header('Content-Range: '.$upstreamHeaders['content-range']);
+                    header('Accept-Ranges: bytes');
+                    header('X-HOA-Resumable: 1');
+                    header('Cache-Control: private, no-store');
+
+                    return 416;
+                }
                 header('Content-Type: application/json');
                 header('Cache-Control: private, no-store');
                 if ($headOnly) {
@@ -418,17 +436,55 @@ class StreamProxyService
 
         if ($headOnly && ! $headersSent && ! ($suppressOn403Or410 && ($statusCode === 403 || $statusCode === 410))) {
             if (! headers_sent()) {
-                http_response_code($statusCode);
+                $upstreamAcceptRanges = strtolower((string) ($upstreamHeaders['accept-ranges'] ?? ''));
+                $isResumable = $upstreamAcceptRanges !== 'none';
+                $this->sendHttpStatus($statusCode);
                 header('Content-Type: '.($upstreamHeaders['content-type'] ?? $mimeType));
-                header('Accept-Ranges: '.($upstreamHeaders['accept-ranges'] ?? 'bytes'));
+                header('Accept-Ranges: '.($isResumable ? 'bytes' : 'none'));
+                header('X-HOA-Resumable: '.($isResumable ? '1' : '0'));
                 header("Content-Disposition: {$disposition}; filename=\"{$safeFilename}\"");
                 if (! empty($upstreamHeaders['content-length'])) {
                     header('Content-Length: '.$upstreamHeaders['content-length']);
+                }
+                if (! empty($upstreamHeaders['content-range'])) {
+                    header('Content-Range: '.$upstreamHeaders['content-range']);
                 }
             }
         }
 
         return $statusCode;
+    }
+
+    /**
+     * Explicitly replace PHP's HTTP status line (not just http_response_code) so
+     * Symfony StreamedResponse's initial 200 OK header becomes 206 Partial Content
+     * on Range requests across PHP CLI-server, Apache, LiteSpeed, and PHP-FPM.
+     */
+    private function sendHttpStatus(int $statusCode): void
+    {
+        $reasons = [
+            200 => 'OK',
+            206 => 'Partial Content',
+            400 => 'Bad Request',
+            401 => 'Unauthorized',
+            403 => 'Forbidden',
+            404 => 'Not Found',
+            410 => 'Gone',
+            416 => 'Range Not Satisfiable',
+            429 => 'Too Many Requests',
+            451 => 'Unavailable For Legal Reasons',
+            500 => 'Internal Server Error',
+            502 => 'Bad Gateway',
+            503 => 'Service Unavailable',
+            504 => 'Gateway Timeout',
+        ];
+        $protocol = (isset($_SERVER['SERVER_PROTOCOL']) && is_string($_SERVER['SERVER_PROTOCOL']) && str_starts_with($_SERVER['SERVER_PROTOCOL'], 'HTTP/'))
+            ? $_SERVER['SERVER_PROTOCOL']
+            : 'HTTP/1.1';
+        $reason = $reasons[$statusCode] ?? 'OK';
+
+        header("{$protocol} {$statusCode} {$reason}", true, $statusCode);
+        http_response_code($statusCode);
     }
 
     private function resolveCaBundlePath(): ?string

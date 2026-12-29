@@ -289,7 +289,7 @@ socks5h://YOUR_USER:YOUR_PASS@geo.provider.com:1080   # Best for SOCKS5 (resolve
                                     <tr>
                                         <td><code>HTTP 403 allowlist</code></td>
                                         <td>Target domain is not in the relay SSRF allowlist</td>
-                                        <td>Only supported downloader domains (TeraBox, YouTube, Facebook, xHamster, IG, TikTok, X) are allowed for security. Confirm the URL is valid.</td>
+                                        <td>Only supported downloader domains (TeraBox, YouTube, Facebook, Instagram, X/Twitter, xHamster, XNXX) are allowed for security. Confirm the URL is valid.</td>
                                     </tr>
                                     <tr>
                                         <td><code>Invalid JSON (HTTP 502/500)</code></td>

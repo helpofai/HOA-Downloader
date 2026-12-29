@@ -19,6 +19,22 @@
 
     const AUTO_KEY = 'hoa_net_meter_auto';
     const POS_KEY = 'hoa_net_meter_pos';
+    const SIZE_KEY = 'hoa_net_meter_size';
+    const MIN_W = 170;
+    const MIN_H = 118;
+
+    function syncSizeClass(pop) {
+        if (!pop || !pop.classList.contains('is-dragged')) return;
+        const rect = pop.getBoundingClientRect();
+        const w = rect.width;
+        const h = rect.height;
+        const isMini = w < 225 || h < 205;
+        const isCompact = !isMini && (w < 270 || h < 268);
+        const isTinyH = h < 140;
+        pop.classList.toggle('is-mini', isMini);
+        pop.classList.toggle('is-compact', isCompact);
+        pop.classList.toggle('is-tiny-h', isTinyH);
+    }
     const MAX_SAMPLES = 18;
     const ACTIVE_TTL_MS = 2800;
 
@@ -449,6 +465,16 @@
         pop.__hoaHomeWrap.appendChild(pop);
     }
 
+    function clampPopoverSize(pop, width, height) {
+        const rect = pop.getBoundingClientRect();
+        const maxW = Math.max(MIN_W, window.innerWidth - Math.max(8, rect.left) - 8);
+        const maxH = Math.max(MIN_H, window.innerHeight - Math.max(8, rect.top) - 8);
+        return {
+            width: Math.max(MIN_W, Math.min(maxW, Math.round(width))),
+            height: Math.max(MIN_H, Math.min(maxH, Math.round(height))),
+        };
+    }
+
     function applySavedPos(pop) {
         if (!pop) return;
         try {
@@ -458,19 +484,84 @@
             if (!Number.isFinite(pos?.left) || !Number.isFinite(pos?.top)) return;
             portalToBody(pop);
             pop.classList.add('is-dragged');
+            const rawSize = sessionStorage.getItem(SIZE_KEY);
+            if (rawSize) {
+                const sz = JSON.parse(rawSize);
+                if (Number.isFinite(sz?.width) && Number.isFinite(sz?.height)) {
+                    const maxW = Math.max(MIN_W, window.innerWidth - 16);
+                    const maxH = Math.max(MIN_H, window.innerHeight - 16);
+                    pop.style.width = Math.max(MIN_W, Math.min(maxW, Math.round(sz.width))) + 'px';
+                    pop.style.height = Math.max(MIN_H, Math.min(maxH, Math.round(sz.height))) + 'px';
+                }
+            }
             const clamped = clampPopoverPos(pop, pos.left, pos.top);
             pop.style.left = clamped.left + 'px';
             pop.style.top = clamped.top + 'px';
+            syncSizeClass(pop);
         } catch {}
     }
 
     function resetPopoverPos(pop) {
         if (!pop) return;
-        pop.classList.remove('is-dragged', 'is-dragging');
+        pop.classList.remove('is-dragged', 'is-dragging', 'is-resizing', 'is-compact', 'is-mini', 'is-tiny-h');
         pop.style.left = '';
         pop.style.top = '';
+        pop.style.width = '';
+        pop.style.height = '';
         returnToHome(pop);
-        try { sessionStorage.removeItem(POS_KEY); } catch {}
+        try {
+            sessionStorage.removeItem(POS_KEY);
+            sessionStorage.removeItem(SIZE_KEY);
+        } catch {}
+    }
+
+    function makeResizable(pop) {
+        const handle = pop?.querySelector('[data-nm="resize"]');
+        if (!pop || !handle) return;
+
+        let resizing = false;
+        let startX = 0;
+        let startY = 0;
+        let originW = 0;
+        let originH = 0;
+
+        handle.addEventListener('pointerdown', (e) => {
+            if (!pop.classList.contains('is-dragged')) return;
+            const rect = pop.getBoundingClientRect();
+            originW = rect.width;
+            originH = rect.height;
+            startX = e.clientX;
+            startY = e.clientY;
+            resizing = true;
+            pop.classList.add('is-resizing');
+            handle.setPointerCapture?.(e.pointerId);
+            e.stopPropagation();
+            e.preventDefault();
+        });
+
+        handle.addEventListener('pointermove', (e) => {
+            if (!resizing) return;
+            const next = clampPopoverSize(pop, originW + (e.clientX - startX), originH + (e.clientY - startY));
+            pop.style.width = next.width + 'px';
+            pop.style.height = next.height + 'px';
+            syncSizeClass(pop);
+        });
+
+        const endResize = (e) => {
+            if (!resizing) return;
+            resizing = false;
+            pop.classList.remove('is-resizing');
+            handle.releasePointerCapture?.(e.pointerId);
+            const rect = pop.getBoundingClientRect();
+            try {
+                sessionStorage.setItem(SIZE_KEY, JSON.stringify({
+                    width: Math.round(rect.width),
+                    height: Math.round(rect.height),
+                }));
+            } catch {}
+        };
+        handle.addEventListener('pointerup', endResize);
+        handle.addEventListener('pointercancel', endResize);
     }
 
     function makeDraggable(pop, homeWrap) {
@@ -538,6 +629,7 @@
             const autoChk = wrap.querySelector('[data-nm="auto"]');
 
             makeDraggable(pop, wrap);
+            makeResizable(pop);
 
             pill?.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -562,9 +654,17 @@
         window.addEventListener('resize', () => {
             document.querySelectorAll('.hoa-nm-pop.is-dragged').forEach((pop) => {
                 const rect = pop.getBoundingClientRect();
-                const clamped = clampPopoverPos(pop, rect.left, rect.top);
+                if (pop.style.width || pop.style.height) {
+                    const maxW = Math.max(MIN_W, window.innerWidth - 16);
+                    const maxH = Math.max(MIN_H, window.innerHeight - 16);
+                    pop.style.width = Math.max(MIN_W, Math.min(maxW, Math.round(rect.width))) + 'px';
+                    pop.style.height = Math.max(MIN_H, Math.min(maxH, Math.round(rect.height))) + 'px';
+                }
+                const nextRect = pop.getBoundingClientRect();
+                const clamped = clampPopoverPos(pop, nextRect.left, nextRect.top);
                 pop.style.left = clamped.left + 'px';
                 pop.style.top = clamped.top + 'px';
+                syncSizeClass(pop);
             });
         });
 

@@ -9,7 +9,7 @@
  * ============================================================================
  * Purpose:
  *   Forwards approved upstream HTTP requests (TeraBox, YouTube, Instagram,
- *   TikTok, X/Twitter, Facebook, xHamster) through Cloudflare edge IPs.
+ *   X/Twitter, Facebook, xHamster, XNXX) through Cloudflare edge IPs.
  *
  * Security:
  *   - Constant-time `X-Relay-Secret` authentication (when RELAY_SECRET is set)
@@ -70,19 +70,16 @@ const ALLOWED_TARGET_SUFFIXES = [
     // --- Instagram (IG) — Pages & CDN ---
     'instagram.com',
     'www.instagram.com',
+    'm.instagram.com',
     'instagr.am',
+    'www.instagr.am',
     'cdninstagram.com',
-    // --- TikTok (TT) — Pages, short links & CDN ---
-    'tiktok.com',
-    'www.tiktok.com',
-    'vm.tiktok.com',
-    'vt.tiktok.com',
-    'tiktokcdn.com',
-    'tiktokv.com',
-    'musical.ly',
-    // --- X / Twitter (X) — Posts, short links & media CDN ---
+    // --- X / Twitter (X) — Posts, syndication, short links & media CDN ---
     'x.com',
     'www.x.com',
+    'mobile.x.com',
+    'fxtwitter.com',
+    'vxtwitter.com',
     'twitter.com',
     'www.twitter.com',
     'mobile.twitter.com',

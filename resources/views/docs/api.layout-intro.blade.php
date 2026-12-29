@@ -69,7 +69,7 @@
                 <span class="eyebrow">REST API v2.1 &bull; OpenAPI 3.1.0</span>
                 <h1>Complete Developer API Documentation</h1>
                 <p class="sub" style="color:#cbd5e1; max-width:74ch; margin:0 0 14px;">
-                    Whether you are connecting a simple Telegram bot or building a full production video app, use this API to extract direct links, metadata, qualities, audio tracks, Range-seekable video streams, and HLS playlists from TeraBox, YouTube, Facebook, Instagram, TikTok, and X.
+                    Whether you are connecting a simple Telegram bot or building a full production video app, use this API to extract direct links, metadata, qualities, audio tracks, Range-seekable video streams, and HLS playlists from TeraBox, YouTube, Facebook, Instagram, X/Twitter, xHamster, and XNXX.
                 </p>
                 <div class="grid-4">
                     <div class="tile">
@@ -240,7 +240,7 @@
                 <div class="card-head">
                     <div>
                         <h2>4. Multi-Platform Resolve Endpoint (<code>/api/media/resolve</code>)</h2>
-                        <div class="sub">Single unified endpoint for TeraBox, YouTube, Facebook, Instagram, TikTok, and X.</div>
+                        <div class="sub">Single unified endpoint for TeraBox, YouTube, Facebook, Instagram, X/Twitter, xHamster, and XNXX.</div>
                     </div>
                     <div>
                         <span class="pill post">POST / GET</span>
@@ -260,7 +260,7 @@
                         </thead>
                         <tbody>
                         <tr><td><code>url</code></td><td>string</td><td>Yes</td><td class="sub">Full share or video URL from any supported platform.</td></tr>
-                        <tr><td><code>platform</code></td><td>string</td><td>No</td><td class="sub"><code>auto</code> (default), <code>terabox</code>, <code>youtube</code>, <code>facebook</code>, <code>instagram</code>, <code>tiktok</code>, or <code>twitter</code>.</td></tr>
+                        <tr><td><code>platform</code></td><td>string</td><td>No</td><td class="sub"><code>auto</code> (default), <code>terabox</code>, <code>youtube</code>, <code>facebook</code>, <code>instagram</code>, <code>twitter</code>, <code>xhamster</code>, or <code>xnxx</code>.</td></tr>
                         <tr><td><code>pwd</code></td><td>string</td><td>No</td><td class="sub">Share passcode for password-protected TeraBox links.</td></tr>
                         <tr><td><code>dir</code></td><td>string</td><td>No</td><td class="sub">Folder path inside a multi-file TeraBox share (default <code>/</code>).</td></tr>
                         <tr><td><code>human_pass</code></td><td>string</td><td>Guest only</td><td class="sub">Pass token from <code>POST /api/human/verify</code> when guest CAPTCHA protection is active (bypassed when using an API key or logged-in user session).</td></tr>

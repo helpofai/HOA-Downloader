@@ -98,7 +98,7 @@ class MediaController extends Controller
         $request->merge(['url' => $shareUrl]);
         $validated = $request->validate([
             'url' => ['required', 'string', 'max:2048'],
-            'platform' => ['nullable', 'in:auto,terabox,youtube,facebook,instagram,tiktok,twitter,xhamster,xnxx'],
+            'platform' => ['nullable', 'in:auto,terabox,youtube,facebook,instagram,twitter,xhamster,xnxx'],
             'dir' => ['nullable', 'string', 'max:512'],
             'pwd' => ['nullable', 'string', 'max:32'],
             'password' => ['nullable', 'string', 'max:32'],
@@ -150,7 +150,8 @@ class MediaController extends Controller
 
         if ($result['platform'] === 'terabox') {
             $dir = (string) ($result['dir'] ?? '/');
-            $result['files'] = array_map(function (array $file) use ($validated, $dir, $pwd, $apiKey): array {
+            $tbHlsAvailable = ! empty($result['hls_available']);
+            $result['files'] = array_map(function (array $file) use ($validated, $dir, $pwd, $apiKey, $tbHlsAvailable): array {
                 if (! empty($file['is_dir'])) {
                     $file['stream_url'] = null;
                     $file['download_url'] = null;
@@ -168,7 +169,7 @@ class MediaController extends Controller
 
                 $file['stream_url'] = url('/api/stream').'?'.$q;
                 $file['download_url'] = url('/api/download').'?'.$q;
-                $file['hls_url'] = ! empty($file['is_video']) ? url('/api/hls').'?'.$q.'&quality=720' : null;
+                $file['hls_url'] = (! empty($file['is_video']) && $tbHlsAvailable) ? url('/api/hls').'?'.$q.'&quality=720' : null;
 
                 return $file;
             }, $result['files']);

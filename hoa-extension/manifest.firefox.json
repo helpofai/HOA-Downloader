@@ -3,7 +3,7 @@
   "name": "HOA Downloader — Hybrid Media Grabber",
   "short_name": "HOA Downloader",
   "version": "2.2.0",
-  "description": "Browser-first video, audio & HLS downloader for YouTube, TeraBox, Facebook, xHamster, XNXX, Instagram, TikTok & X with optional HOA Server sync.",
+  "description": "Browser-first video, audio & HLS downloader for YouTube, TeraBox, Facebook, xHamster, XNXX, Instagram & X with optional HOA Server sync.",
   "browser_specific_settings": {
     "gecko": {
       "id": "hoa-downloader@helpofai.com",

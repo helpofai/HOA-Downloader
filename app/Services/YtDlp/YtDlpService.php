@@ -42,7 +42,7 @@ use Illuminate\Support\Str;
  */
 class YtDlpService
 {
-    public const SUPPORTED_PLATFORMS = ['youtube', 'xhamster', 'facebook', 'instagram', 'tiktok', 'twitter'];
+    public const SUPPORTED_PLATFORMS = ['youtube', 'xhamster', 'xnxx', 'facebook', 'instagram', 'twitter'];
 
     public const SUPPORTED_MODES = ['fallback', 'always', 'off'];
 
@@ -271,6 +271,9 @@ class YtDlpService
         return match (strtolower($platform)) {
             'youtube' => $this->mapper->mapYouTube($raw['json'], $url),
             'xhamster' => $this->mapper->mapXhamster($raw['json'], $url),
+            'xnxx' => $this->mapper->mapXnxx($raw['json'], $url),
+            'instagram' => $this->mapper->mapInstagram($raw['json'], $url),
+            'twitter' => $this->mapper->mapTwitter($raw['json'], $url),
             default => $raw['json'],
         };
     }
@@ -686,7 +689,10 @@ class YtDlpService
         $raw = match (strtolower($platform)) {
             'youtube' => config('terabox.youtube.cookie'),
             'xhamster' => config('terabox.xhamster.cookie'),
+            'xnxx' => config('terabox.xnxx.cookie'),
             'facebook' => config('terabox.facebook.cookie'),
+            'instagram' => config('terabox.instagram.cookie'),
+            'twitter' => config('terabox.twitter.cookie'),
             default => null,
         };
 

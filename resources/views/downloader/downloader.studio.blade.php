@@ -169,24 +169,25 @@
                 </div>
             </div>
 
-            {{-- ROW 5: 3-Column Platform Support & REST API Reference --}}
+            {{-- ROW 5: Simple Quick Guide, Dedicated Platform Links & Developer API --}}
             <div class="bottom-row">
                 <div class="card">
                     <h3 class="card-title-sm">Supported Platforms</h3>
-                    <div class="muted">Self-hosted direct extraction without external API dependencies.</div>
+                    <div class="muted">Tap any platform to open its dedicated downloader page.</div>
                     <div class="plat-support-list">
-                        <div class="plat-support-row"><span><strong>TeraBox</strong> (all mirrors + dm.terabox.app)</span><span class="pill ok">3-Strategy + HLS</span></div>
-                        <div class="plat-support-row"><span><strong>YouTube</strong> (watch, shorts, live)</span><span class="pill ok">240p–8K + M4A</span></div>
-                        <div class="plat-support-row"><span><strong>Facebook</strong> (watch, reels)</span><span class="pill ok">HD / SD MP4</span></div>
-                        <div class="plat-support-row"><span><strong>xHamster</strong> (mirrors + embed)</span><span class="pill ok">MP4 + HLS</span></div>
-                        <div class="plat-support-row"><span><strong>XNXX</strong> (multi-domain + mirrors)</span><span class="pill ok">MP4 + HLS</span></div>
-                        <div class="plat-support-row"><span><strong>Instagram / TikTok / X</strong></span><span class="pill ok">Public MP4</span></div>
+                        <div class="plat-support-row"><span><strong>TeraBox</strong> (folders, mirrors &amp; HLS)</span><span class="pill ok">Original + HLS</span></div>
+                        <a class="plat-support-row" href="{{ route('youtube.index') }}" style="text-decoration:none; color:inherit;"><span><strong>YouTube</strong> (videos, shorts &amp; music)</span><span class="pill ok">HD–4K + M4A</span></a>
+                        <a class="plat-support-row" href="{{ route('facebook.index') }}" style="text-decoration:none; color:inherit;"><span><strong>Facebook</strong> (watch, reels &amp; fb.watch)</span><span class="pill ok">HD / SD MP4</span></a>
+                        <a class="plat-support-row" href="{{ route('instagram.index') }}" style="text-decoration:none; color:inherit;"><span><strong>Instagram</strong> (reels, posts &amp; IGTV)</span><span class="pill ok">MP4 + Audio</span></a>
+                        <a class="plat-support-row" href="{{ route('twitter.index') }}" style="text-decoration:none; color:inherit;"><span><strong>X / Twitter</strong> (videos &amp; GIFs)</span><span class="pill ok">HD MP4</span></a>
+                        <a class="plat-support-row" href="{{ route('xhamster.index') }}" style="text-decoration:none; color:inherit;"><span><strong>xHamster</strong> (mirrors &amp; embed)</span><span class="pill ok">MP4 + HLS</span></a>
+                        <a class="plat-support-row" href="{{ route('xnxx.index') }}" style="text-decoration:none; color:inherit;"><span><strong>XNXX</strong> (multi-domain &amp; mirrors)</span><span class="pill ok">MP4 + HLS</span></a>
                     </div>
                 </div>
 
                 <div class="card">
                     <h3 class="card-title-sm">REST API Endpoints</h3>
-                    <div class="muted">Use your server from bots, mobile apps, or scripts.</div>
+                    <div class="muted">Connect your bots, mobile apps, or scripts directly.</div>
                     <pre>POST {{ url('/api/media/resolve') }}
 {{ $apiKeyRequired ? "Header: X-API-Key: YOUR_API_KEY\n" : '' }}Body: {"url": "https://terabox.com/s/1xxxx", "platform": "auto"}
 
@@ -196,7 +197,7 @@ Body: {"links": ["https://terabox.com/s/1A", "..."]}</pre>
 
                 <div class="card">
                     <h3 class="card-title-sm">Streaming, HLS &amp; OpenAPI</h3>
-                    <div class="muted">Range-seekable proxy with automatic 403/410 self-healing.</div>
+                    <div class="muted">Seekable video streaming with pause, resume &amp; OpenAPI spec.</div>
                     <pre># Stream inline or force download (&amp;download=1)
 GET {{ url('/api/stream') }}?url=...&amp;fs_id=...
 
@@ -205,6 +206,84 @@ GET {{ url('/api/hls') }}?url=...&amp;quality=720
 GET {{ url('/api/openapi.json') }}</pre>
                 </div>
             </div>
+
+            {{-- ROW 6: Simple How-It-Works & SEO FAQ Section --}}
+            <section class="card" aria-labelledby="homeFaqTitle" style="display:flex; flex-direction:column; gap:14px;">
+                <div class="card-head" style="margin-bottom:0;">
+                    <div>
+                        <h2 class="card-title-sm" id="homeFaqTitle" style="font-size:1.08rem;">How to Download Videos &amp; Common Questions</h2>
+                        <div class="muted">Three quick steps on any phone, tablet, or computer &mdash; no app install required.</div>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <a href="{{ route('welcome') }}" class="btn btn-secondary btn-sm">Full Guide</a>
+                        <a href="{{ route('extension.index') }}" class="btn btn-secondary btn-sm">Get Extension</a>
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
+                    <div style="background:rgba(15,23,42,0.55); border:1px solid var(--border); border-radius:11px; padding:12px;">
+                        <strong style="font-size:0.84rem; color:#6ee7b7;">1. Copy &amp; Paste Link</strong>
+                        <p class="muted" style="margin:4px 0 0; font-size:0.8rem;">Copy a public link from any supported site and tap <strong>Paste</strong> above.</p>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.55); border:1px solid var(--border); border-radius:11px; padding:12px;">
+                        <strong style="font-size:0.84rem; color:#7dd3fc;">2. Tap Resolve Link</strong>
+                        <p class="muted" style="margin:4px 0 0; font-size:0.8rem;">We fetch available video sizes (360p&ndash;4K), folders, and MP3 audio tracks.</p>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.55); border:1px solid var(--border); border-radius:11px; padding:12px;">
+                        <strong style="font-size:0.84rem; color:#c4b5fd;">3. Preview or Save</strong>
+                        <p class="muted" style="margin:4px 0 0; font-size:0.8rem;">Play inside the browser first or save with live speed, pause &amp; resume.</p>
+                    </div>
+                </div>
+                <div class="home-faq-list">
+                    <details class="home-faq-item" open>
+                        <summary><span class="home-faq-left"><span class="home-faq-num">01</span><span>How do I download a video from a link?</span></span><span class="home-faq-chev" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></summary>
+                        <p class="home-faq-ans">Copy a public link from TeraBox, YouTube, Facebook, Instagram, X (Twitter), xHamster, or XNXX, paste it in the box above, tap <strong>Resolve Link</strong>, pick your quality or MP3 audio, and tap <strong>Download</strong>.</p>
+                    </details>
+                    <details class="home-faq-item">
+                        <summary><span class="home-faq-left"><span class="home-faq-num">02</span><span>Can I convert a video to MP3 audio?</span></span><span class="home-faq-chev" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></summary>
+                        <p class="home-faq-ans">Yes. After resolving a video link, open the <strong>Audio &amp; MP3</strong> column to save native audio directly or convert to MP3 (128&ndash;360 kbps), M4A, Opus, or WAV.</p>
+                    </details>
+                    <details class="home-faq-item">
+                        <summary><span class="home-faq-left"><span class="home-faq-num">03</span><span>Does it work on Android, iPhone, and desktop?</span></span><span class="home-faq-chev" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></summary>
+                        <p class="home-faq-ans">Yes. Every page is mobile-first and works in Chrome, Safari, Edge, and Firefox with background downloads, pause and resume, and live speed tracking.</p>
+                    </details>
+                    <details class="home-faq-item">
+                        <summary><span class="home-faq-left"><span class="home-faq-num">04</span><span>Can I pause and resume large downloads?</span></span><span class="home-faq-chev" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></summary>
+                        <p class="home-faq-ans">Yes. The built-in Download Manager supports pause and resume on seekable files, keeps running when minimized, and hands very large files (&gt;500 MB) straight to your browser disk downloader.</p>
+                    </details>
+                    <details class="home-faq-item">
+                        <summary><span class="home-faq-left"><span class="home-faq-num">05</span><span>Which video formats and qualities are supported?</span></span><span class="home-faq-chev" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></summary>
+                        <p class="home-faq-ans">Save Original quality, 8K, 4K, 2K, 1080p HD, 720p, 480p, or 360p MP4, merged HLS&rarr;MP4 streams, plus MKV, WEBM, AVI, MOV, MP3, M4A, Opus, and WAV where available.</p>
+                    </details>
+                    <details class="home-faq-item">
+                        <summary><span class="home-faq-left"><span class="home-faq-num">06</span><span>Why did a link say private, blocked, or not found?</span></span><span class="home-faq-chev" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></summary>
+                        <p class="home-faq-ans">Only public links work without a login. Private, deleted, region-locked, or captcha-gated links may need an optional session cookie or the <a href="{{ route('extension.index') }}" style="color:#93c5fd;">Browser Extension</a>.</p>
+                    </details>
+                    <details class="home-faq-item">
+                        <summary><span class="home-faq-left"><span class="home-faq-num">07</span><span>Are my links or passwords saved?</span></span><span class="home-faq-chev" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></summary>
+                        <p class="home-faq-ans">You never share your account password. Optional cookies sent for review are masked in Admin logs and views. Read our <a href="{{ route('pages.privacy') }}" style="color:#93c5fd;">Privacy Policy</a> and <a href="{{ route('pages.terms') }}" style="color:#93c5fd;">Terms</a> for full details.</p>
+                    </details>
+                    <details class="home-faq-item">
+                        <summary><span class="home-faq-left"><span class="home-faq-num">08</span><span>Is there a free API or browser extension?</span></span><span class="home-faq-chev" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></summary>
+                        <p class="home-faq-ans">Yes. Register a free account to open the <a href="{{ route('portal.index') }}" style="color:#93c5fd;">Developer Portal</a> and create API keys, or install the <a href="{{ route('extension.index') }}" style="color:#93c5fd;">HOA Browser Extension</a> for one-click downloads.</p>
+                    </details>
+                </div>
+
+                {{-- Supported Formats & Example Link Patterns (SEO Reference) --}}
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; padding-top:6px; border-top:1px solid var(--border);">
+                    <div style="font-size:0.79rem; color:var(--muted); line-height:1.5;">
+                        <strong style="color:#e2e8f0; display:block; margin-bottom:2px;">Video Qualities</strong>
+                        Original, 8K, 4K, 2K, 1080p HD, 720p, 480p, 360p MP4 &amp; HLS&rarr;MP4 streams.
+                    </div>
+                    <div style="font-size:0.79rem; color:var(--muted); line-height:1.5;">
+                        <strong style="color:#e2e8f0; display:block; margin-bottom:2px;">Audio &amp; Containers</strong>
+                        MP3 (128&ndash;360 kbps), M4A, Opus, WAV, MKV, AVI, WEBM, and MOV.
+                    </div>
+                    <div style="font-size:0.79rem; color:var(--muted); line-height:1.5;">
+                        <strong style="color:#e2e8f0; display:block; margin-bottom:2px;">Safe Example Links</strong>
+                        <code>terabox.com/s/1...</code>, <code>youtu.be/...</code>, <code>fb.watch/...</code>, <code>instagram.com/reel/...</code>, <code>x.com/user/status/...</code>.
+                    </div>
+                </div>
+            </section>
 
             {!! view()->file(resource_path('views/partials/site-footer.blade.php'), $__data)->render() !!}
         </div>

@@ -121,6 +121,10 @@ class TeraboxHlsStreamer
                 }
             }, 200, [
                 'Content-Type' => 'video/mp4',
+                'Accept-Ranges' => 'none',
+                'X-HOA-Resumable' => '0',
+                'X-HOA-Stream-Mode' => 'live-hls-mux',
+                'Access-Control-Expose-Headers' => 'Content-Length, Accept-Ranges, X-Total-Bytes, X-HOA-Resumable, X-HOA-Stream-Mode',
                 'Content-Disposition' => "attachment; filename=\"{$safeBase}.mp4\"",
                 'Cache-Control' => 'private, no-store',
                 'X-Accel-Buffering' => 'no',
@@ -174,6 +178,10 @@ class TeraboxHlsStreamer
             }
         }, 200, [
             'Content-Type' => 'video/mp2t',
+            'Accept-Ranges' => 'none',
+            'X-HOA-Resumable' => '0',
+            'X-HOA-Stream-Mode' => 'live-hls-mux',
+            'Access-Control-Expose-Headers' => 'Content-Length, Accept-Ranges, X-Total-Bytes, X-HOA-Resumable, X-HOA-Stream-Mode',
             'Content-Disposition' => "attachment; filename=\"{$safeBase}.ts\"",
             'Cache-Control' => 'private, no-store',
             'X-Accel-Buffering' => 'no',

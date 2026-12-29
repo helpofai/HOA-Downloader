@@ -98,6 +98,11 @@
             notice.className = 'dl-inline-state';
             notice.textContent = 'This share root contains folders. Open any folder in Files & Folders (Col 3) to load its videos & qualities.';
             qualityList.appendChild(notice);
+        } else if (data.platform === 'terabox' && data.hls_unavailable_reason && hlsItems.length === 0) {
+            const notice = document.createElement('div');
+            notice.className = 'dl-inline-state';
+            notice.textContent = data.hls_unavailable_reason;
+            qualityList.appendChild(notice);
         }
 
         // Top section: clean MP4 quality ladder (Original - 8K)

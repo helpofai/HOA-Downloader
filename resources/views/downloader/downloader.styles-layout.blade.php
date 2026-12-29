@@ -304,13 +304,58 @@
         .hero-heading { margin: 0 0 6px; font-size: 1.52rem; letter-spacing: -0.02em; line-height: 1.25; }
         .hero-desc { margin: 0 0 14px; color: var(--muted); font-size: 0.89rem; }
 
-        .quick-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-        .q-chip {
-            padding: 5px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 600;
-            background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+        .quick-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-bottom: 14px;
+            padding: 5px;
+            border-radius: 12px;
+            background: rgba(7, 12, 24, 0.72);
+            border: 1px solid rgba(148, 163, 184, 0.14);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
         }
-        .q-chip:hover { color: #fff; border-color: var(--border-strong); }
-        .q-chip.active { background: rgba(59,130,246,.22); border-color: var(--accent); color: #fff; }
+        .q-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 11px;
+            border-radius: 8px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--muted);
+            cursor: pointer;
+            white-space: nowrap;
+            transition: background .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, transform .1s ease;
+        }
+        .q-chip-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            opacity: 0.85;
+            transition: opacity .15s ease, transform .15s ease, box-shadow .15s ease;
+        }
+        .q-chip:hover {
+            color: #f8fafc;
+            background: rgba(30, 45, 80, 0.65);
+            border-color: rgba(148, 163, 184, 0.22);
+            filter: none;
+        }
+        .q-chip:hover .q-chip-dot { opacity: 1; transform: scale(1.1); }
+        .q-chip:active { transform: scale(0.97); }
+        .q-chip.active {
+            background: linear-gradient(135deg, rgba(59, 130, 246, 0.28), rgba(99, 102, 241, 0.2));
+            border-color: rgba(96, 165, 250, 0.55);
+            color: #fff;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+        }
+        .q-chip.active .q-chip-dot {
+            opacity: 1;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+        }
 
         .input-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto; gap: 10px; }
         .url-input-wrap { position: relative; display: flex; align-items: center; min-width: 0; }

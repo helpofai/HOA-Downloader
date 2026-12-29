@@ -222,29 +222,17 @@ class AdminController extends Controller
             'platformDomains' => $this->settings->getPlatformDomains(),
             'relaySuffixCount' => count(app(RelaySyncService::class)->collectAllRelaySuffixes()),
             'facebookSettings' => $this->settings->getFacebookSettings(),
-            'facebookStats' => [
-                'resolved' => MediaActivity::query()->where('platform', 'facebook')->where('action_type', MediaActivity::ACTION_RESOLVED)->count(),
-                'played' => MediaActivity::query()->where('platform', 'facebook')->where('action_type', MediaActivity::ACTION_PLAYED)->count(),
-                'downloaded' => MediaActivity::query()->where('platform', 'facebook')->where('action_type', MediaActivity::ACTION_DOWNLOADED)->count(),
-            ],
+            'facebookStats' => $this->platformStats('facebook'),
+            'instagramSettings' => $this->settings->getInstagramSettings(),
+            'instagramStats' => $this->platformStats('instagram'),
+            'twitterSettings' => $this->settings->getTwitterSettings(),
+            'twitterStats' => $this->platformStats('twitter'),
             'xhamsterSettings' => $this->settings->getXhamsterSettings(),
-            'xhamsterStats' => [
-                'resolved' => MediaActivity::query()->where('platform', 'xhamster')->where('action_type', MediaActivity::ACTION_RESOLVED)->count(),
-                'played' => MediaActivity::query()->where('platform', 'xhamster')->where('action_type', MediaActivity::ACTION_PLAYED)->count(),
-                'downloaded' => MediaActivity::query()->where('platform', 'xhamster')->where('action_type', MediaActivity::ACTION_DOWNLOADED)->count(),
-            ],
+            'xhamsterStats' => $this->platformStats('xhamster'),
             'xnxxSettings' => $this->settings->getXnxxSettings(),
-            'xnxxStats' => [
-                'resolved' => MediaActivity::query()->where('platform', 'xnxx')->where('action_type', MediaActivity::ACTION_RESOLVED)->count(),
-                'played' => MediaActivity::query()->where('platform', 'xnxx')->where('action_type', MediaActivity::ACTION_PLAYED)->count(),
-                'downloaded' => MediaActivity::query()->where('platform', 'xnxx')->where('action_type', MediaActivity::ACTION_DOWNLOADED)->count(),
-            ],
+            'xnxxStats' => $this->platformStats('xnxx'),
             'youtubeSettings' => $this->settings->getYouTubeSettings(),
-            'youtubeStats' => [
-                'resolved' => MediaActivity::query()->where('platform', 'youtube')->where('action_type', MediaActivity::ACTION_RESOLVED)->count(),
-                'played' => MediaActivity::query()->where('platform', 'youtube')->where('action_type', MediaActivity::ACTION_PLAYED)->count(),
-                'downloaded' => MediaActivity::query()->where('platform', 'youtube')->where('action_type', MediaActivity::ACTION_DOWNLOADED)->count(),
-            ],
+            'youtubeStats' => $this->platformStats('youtube'),
             'proxySettings' => $this->settings->getProxySettings(),
             'proxySummary' => app(ProxyPoolService::class)->status(),
             'proxyPlatforms' => ProxyPoolService::SUPPORTED_PLATFORMS,
@@ -624,7 +612,7 @@ class AdminController extends Controller
     public function addPlatformDomain(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'platform' => ['required', 'in:terabox,youtube,facebook,instagram,tiktok,twitter,xhamster'],
+            'platform' => ['required', 'in:terabox,youtube,facebook,instagram,twitter,xhamster,xnxx'],
             'domain' => ['required', 'string', 'max:2048'],
         ]);
 
@@ -644,7 +632,7 @@ class AdminController extends Controller
     public function deletePlatformDomain(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'platform' => ['required', 'in:terabox,youtube,facebook,instagram,tiktok,twitter,xhamster'],
+            'platform' => ['required', 'in:terabox,youtube,facebook,instagram,twitter,xhamster,xnxx'],
             'domain' => ['required', 'string', 'max:255'],
         ]);
 
@@ -662,7 +650,19 @@ class AdminController extends Controller
         $sync = $this->settings->syncRelayWorker();
 
         return redirect()->to(route('admin.dashboard').'#domains')
-            ->with('status', "Platform domains (YT, IG, TT, X) reset to defaults & synced {$sync['count']} hosts to cloudflare-worker/relay.js.");
+            ->with('status', "Platform domains (YT, IG, X) reset to defaults & synced {$sync['count']} hosts to cloudflare-worker/relay.js.");
+    }
+
+    /**
+     * @return array{resolved: int, played: int, downloaded: int}
+     */
+    private function platformStats(string $platform): array
+    {
+        return [
+            'resolved' => MediaActivity::query()->where('platform', $platform)->where('action_type', MediaActivity::ACTION_RESOLVED)->count(),
+            'played' => MediaActivity::query()->where('platform', $platform)->where('action_type', MediaActivity::ACTION_PLAYED)->count(),
+            'downloaded' => MediaActivity::query()->where('platform', $platform)->where('action_type', MediaActivity::ACTION_DOWNLOADED)->count(),
+        ];
     }
 
     public function syncRelayWorker(): RedirectResponse

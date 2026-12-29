@@ -5,7 +5,7 @@ A fast, zero-build, privacy-first browser extension for **Chrome, Edge, Brave, O
 Because extraction runs **inside your own browser tab** (using your own IP and active login session), it automatically bypasses most server datacenter blocks:
 - **YouTube `LOGIN_REQUIRED`?** Resolved directly from your logged-in tab (`ytInitialPlayerResponse`) + optional InnerTube fallback.
 - **xHamster / XNXX UK `HTTP 451`?** Extracted straight from the loaded page (`window.initials` / `html5player.setVideoUrl*`) + live `.mp4` / `.m3u8` network sniffer.
-- **TeraBox, Facebook, Instagram, TikTok, X & generic HTML5 sites?** Live detection + optional **HOA Server fallback** + native disk downloads (`chrome.downloads` — supports **5h+ multi-GB files** with Pause/Resume and zero tab RAM crashes).
+- **TeraBox, Facebook, Instagram, X & generic HTML5 sites?** Live detection + optional **HOA Server fallback** + native disk downloads (`chrome.downloads` — supports **5h+ multi-GB files** with Pause/Resume and zero tab RAM crashes).
 
 > **Developers & AI Agents:** Read [`AGENTS.md`](./AGENTS.md) inside this folder before modifying any extension files.
 
@@ -27,7 +27,7 @@ Because extraction runs **inside your own browser tab** (using your own IP and a
 | **Facebook** | Inline JSON + Server | Watch, Reels, `fb.watch`, HD/SD MP4 |
 | **xHamster** | `window.initials` + Sniffer + Server | Direct MP4, HLS M3U8, numbered mirrors & embed fallback |
 | **XNXX** | `html5player` + Sniffer + Server | High/Low MP4, HLS M3U8, multi-domain mirrors + dynamic sync |
-| **Instagram / TikTok / X** | Inline JSON / OpenGraph + Server | Public MP4 reels, clips, and videos |
+| **Instagram / X** | Inline JSON / Syndication + Server | Public MP4 reels, clips, and videos |
 | **Any HTML5 Site** | DOM `<video>`/`<audio>` + Network Sniffer | Generic direct `.mp4` / audio detection |
 
 ---

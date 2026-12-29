@@ -71,9 +71,6 @@
         const sizeEl = itemEl.querySelector('[data-field="size"]');
         const pctEl = itemEl.querySelector('[data-field="pct"]');
         const etaEl = itemEl.querySelector('[data-field="eta"]');
-        const ffmpegLabelEl = itemEl.querySelector('[data-field="ffmpeg-label"]');
-        const ffmpegPctEl = itemEl.querySelector('[data-field="ffmpeg-pct"]');
-        const ffmpegFillEl = itemEl.querySelector('[data-field="ffmpeg-fill"]');
         const actionsEl = itemEl.querySelector('.dlm-item-actions');
 
         nameEl.textContent = filename;
@@ -90,6 +87,7 @@
             receivedBytes: 0,
             blobUrl: null,
             abortController: null,
+            canPause: true,
             pause: null,
             resume: null,
         };
@@ -110,6 +108,8 @@
         let finalFilename = filename;
         let userPaused = false;
         let userCancelled = false;
+        let supportsResume = true;
+        let noticeUntil = 0;
 
         function renderProgress(force = false) {
             const now = performance.now();
@@ -137,6 +137,7 @@
                 : (opts.sizeFormatted || 'Unknown');
             sizeEl.textContent = `${formatBytes(receivedBytes)} / ${totalText}`;
 
+            const showNotice = now < noticeUntil;
             if (totalBytes > 0) {
                 const cappedPct = receivedBytes > totalBytes ? 99.0 : Math.min(99.5, (receivedBytes / totalBytes) * 100);
                 job.progressPct = cappedPct;
@@ -144,14 +145,18 @@
                 fillEl.style.width = `${cappedPct.toFixed(1)}%`;
                 pctEl.textContent = `${cappedPct.toFixed(1)}%`;
                 const remainingBytes = Math.max(0, totalBytes - receivedBytes);
-                etaEl.textContent = receivedBytes > totalBytes
-                    ? 'Finalizing stream...'
-                    : (smoothedSpeed > 0 ? formatEta(remainingBytes / smoothedSpeed) : 'Calculating ETA...');
+                if (!showNotice) {
+                    etaEl.textContent = receivedBytes > totalBytes
+                        ? 'Finalizing stream...'
+                        : (smoothedSpeed > 0 ? formatEta(remainingBytes / smoothedSpeed) : 'Calculating ETA...');
+                }
                 setDownloadButtonState(opts.button, 'downloading', cappedPct);
             } else {
                 fillEl.classList.add('indeterminate');
                 pctEl.textContent = formatBytes(receivedBytes);
-                etaEl.textContent = smoothedSpeed > 0 ? `Streaming at ${formatSpeed(smoothedSpeed)}` : 'Receiving stream...';
+                if (!showNotice) {
+                    etaEl.textContent = smoothedSpeed > 0 ? `Streaming at ${formatSpeed(smoothedSpeed)}` : 'Receiving stream...';
+                }
             }
             refreshDownloadManagerSummary();
         }
@@ -161,8 +166,14 @@
             const pauseBtn = document.createElement('button');
             pauseBtn.type = 'button';
             pauseBtn.className = 'dlm-icon-btn';
-            pauseBtn.textContent = 'Pause';
-            pauseBtn.onclick = () => job.pause();
+            pauseBtn.textContent = supportsResume ? 'Pause' : 'Live';
+            pauseBtn.disabled = !supportsResume;
+            if (!supportsResume) {
+                pauseBtn.style.opacity = '0.5';
+                pauseBtn.style.cursor = 'not-allowed';
+                pauseBtn.title = 'Live stream does not support byte-range Pause/Resume — click Cancel to stop.';
+            }
+            pauseBtn.onclick = () => { if (supportsResume) job.pause(); };
 
             const cancelBtn = document.createElement('button');
             cancelBtn.type = 'button';
@@ -241,71 +252,100 @@
 
             try {
                 const res = await fetch(url, { headers: reqHeaders, signal: controller.signal });
+                if (userPaused) throw new DOMException('Paused', 'AbortError');
                 const ct = (res.headers.get('content-type') || '').toLowerCase();
-
-                if (!res.ok || ct.includes('application/json')) {
-                    let errMsg = `HTTP ${res.status}`;
-                    try {
-                        const errJson = await res.json();
-                        errMsg = errJson.error || errJson.message || errMsg;
-                    } catch {}
-                    throw new Error(errMsg);
-                }
-
-                // If server ignored Range (sent 200 instead of 206), restart cleanly so file isn't corrupted
-                if (resumeOffset > 0 && res.status === 200) {
-                    chunks = [];
-                    receivedBytes = 0;
-                    job.receivedBytes = 0;
-                    etaEl.textContent = 'Server restarted stream from 0% (no Range support)';
-                }
-
-                if (ct) contentType = ct;
-
                 const contentRange = res.headers.get('content-range') || '';
-                const rangeMatch = contentRange.match(/\/(\d+)$/);
-                if (rangeMatch && Number(rangeMatch[1]) > 0) {
-                    totalBytes = Number(rangeMatch[1]);
-                } else if (res.status === 200) {
-                    const headerTotal = Number(res.headers.get('x-total-bytes') || res.headers.get('content-length') || 0);
-                    if (Number.isFinite(headerTotal) && headerTotal > 0) {
-                        totalBytes = headerTotal;
-                    }
-                }
+                const rangeMatch = contentRange.match(/^bytes\s+(\d+)-(\d+|\*)\/(\d+|\*)$/i);
 
-                const serverFilename = extractFilenameFromDisposition(res.headers.get('content-disposition'));
-                if (serverFilename) {
-                    finalFilename = sanitizeDownloadFilename(serverFilename, opts.format || 'mp4');
-                    nameEl.textContent = finalFilename;
-                    nameEl.title = finalFilename;
-                }
-
-                statusEl.textContent = 'Downloading';
-                lastUiTick = performance.now();
-                lastSampleBytes = receivedBytes;
-                smoothedSpeed = 0;
-
-                if (totalBytes > 0) {
-                    fillEl.classList.remove('indeterminate');
-                    renderProgress(true);
-                }
-
-                if (res.body && typeof res.body.getReader === 'function') {
-                    const reader = res.body.getReader();
-                    while (true) {
-                        const { done, value } = await reader.read();
-                        if (done) break;
-                        if (value && value.byteLength > 0) {
-                            chunks.push(value);
-                            receivedBytes += value.byteLength;
-                            renderProgress(false);
-                        }
+                // If resuming right at EOF returns 416 with matching total length, treat download as complete
+                if (res.status === 416 && resumeOffset > 0) {
+                    const eofMatch = contentRange.match(/^bytes\s+\*\/(\d+)$/i);
+                    const eofTotal = eofMatch ? Number(eofMatch[1]) : 0;
+                    if (eofTotal > 0 && resumeOffset >= eofTotal) {
+                        totalBytes = eofTotal;
+                    } else {
+                        throw new Error(`Range request rejected (HTTP 416${contentRange ? `: ${contentRange}` : ''})`);
                     }
                 } else {
-                    const buf = await res.arrayBuffer();
-                    chunks.push(new Uint8Array(buf));
-                    receivedBytes += buf.byteLength;
-                    renderProgress(true);
+                    if (!res.ok || ct.includes('application/json')) {
+                        let errMsg = `HTTP ${res.status}`;
+                        try {
+                            const errJson = await res.json();
+                            errMsg = errJson.error || errJson.message || errMsg;
+                        } catch {}
+                        throw new Error(errMsg);
+                    }
+
+                    const acceptRanges = (res.headers.get('accept-ranges') || '').toLowerCase();
+                    const hoaResumable = res.headers.get('x-hoa-resumable');
+                    const streamMode = (res.headers.get('x-hoa-stream-mode') || '').toLowerCase();
+                    if (acceptRanges === 'none' || hoaResumable === '0' || streamMode === 'live-transcode' || streamMode === 'live-hls-mux') {
+                        supportsResume = false;
+                        job.canPause = false;
+                        etaEl.textContent = 'Live stream — Pause/Resume unavailable';
+                        noticeUntil = performance.now() + 5000;
+                        renderActiveActions();
+                    }
+
+                    // If server ignored Range (200) or returned a mismatched start offset, reset cleanly
+                    if (resumeOffset > 0 && (res.status !== 206 || (rangeMatch && Number(rangeMatch[1]) !== resumeOffset))) {
+                        chunks = [];
+                        receivedBytes = 0;
+                        job.receivedBytes = 0;
+                        if (res.status === 200) {
+                            supportsResume = false;
+                            job.canPause = false;
+                            renderActiveActions();
+                        }
+                        etaEl.textContent = 'Server restarted stream from 0% (no Range support)';
+                        noticeUntil = performance.now() + 6000;
+                    }
+
+                    if (ct) contentType = ct;
+
+                    if (rangeMatch && rangeMatch[3] !== '*' && Number(rangeMatch[3]) > 0) {
+                        totalBytes = Number(rangeMatch[3]);
+                    } else if (res.status === 200) {
+                        const headerTotal = Number(res.headers.get('x-total-bytes') || res.headers.get('content-length') || 0);
+                        if (Number.isFinite(headerTotal) && headerTotal > 0) {
+                            totalBytes = headerTotal;
+                        }
+                    }
+
+                    const serverFilename = extractFilenameFromDisposition(res.headers.get('content-disposition'));
+                    if (serverFilename) {
+                        finalFilename = sanitizeDownloadFilename(serverFilename, opts.format || 'mp4');
+                        nameEl.textContent = finalFilename;
+                        nameEl.title = finalFilename;
+                    }
+
+                    statusEl.textContent = 'Downloading';
+                    lastUiTick = performance.now();
+                    lastSampleBytes = receivedBytes;
+                    smoothedSpeed = 0;
+
+                    if (totalBytes > 0) {
+                        fillEl.classList.remove('indeterminate');
+                        renderProgress(true);
+                    }
+
+                    if (res.body && typeof res.body.getReader === 'function') {
+                        const reader = res.body.getReader();
+                        while (true) {
+                            const { done, value } = await reader.read();
+                            if (done) break;
+                            if (value && value.byteLength > 0) {
+                                chunks.push(value);
+                                receivedBytes += value.byteLength;
+                                renderProgress(false);
+                            }
+                        }
+                    } else {
+                        const buf = await res.arrayBuffer();
+                        chunks.push(new Uint8Array(buf));
+                        receivedBytes += buf.byteLength;
+                        renderProgress(true);
+                    }
                 }
 
                 if (receivedBytes <= 0) {
@@ -442,7 +482,7 @@
         }
 
         job.pause = () => {
-            if (job.status !== 'downloading') return;
+            if (!supportsResume || job.status !== 'downloading') return;
             userPaused = true;
             job.abortController?.abort();
         };

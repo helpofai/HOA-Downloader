@@ -113,7 +113,7 @@
                                 <td><code>POST /api/media/resolve</code></td>
                                 <td><code>resolve</code></td>
                                 <td><code>url</code>, <code>platform</code>, <code>pwd</code></td>
-                                <td class="sub">Multi-platform extraction (TeraBox, YouTube, Facebook, Instagram, TikTok, X) returning metadata, quality ladder, audio &amp; signed proxy links.</td>
+                                <td class="sub">Multi-platform extraction (TeraBox, YouTube, Facebook, Instagram, X/Twitter, xHamster, XNXX) returning metadata, quality ladder, audio &amp; signed proxy links.</td>
                             </tr>
                             <tr>
                                 <td><code>GET|POST /api/resolve</code></td>

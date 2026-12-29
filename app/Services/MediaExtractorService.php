@@ -9,6 +9,8 @@ namespace App\Services;
 
 use App\Exceptions\TeraboxException;
 use App\Services\Facebook\FacebookMediaExtractor;
+use App\Services\Instagram\InstagramMediaExtractor;
+use App\Services\Twitter\TwitterMediaExtractor;
 use App\Services\Xhamster\XhamsterMediaExtractor;
 use App\Services\Xnxx\XnxxMediaExtractor;
 use App\Services\YouTube\YouTubeMediaExtractor;
@@ -17,8 +19,8 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Pure-PHP, zero-third-party-API media extractor supporting TeraBox plus direct
- * public page/player parsing for YouTube, Facebook, Instagram, TikTok, and X.
+ * Pure-PHP, zero-third-party-API media extractor supporting TeraBox plus
+ * dedicated extractors for YouTube, Facebook, Instagram, X/Twitter, xHamster, and XNXX.
  */
 class MediaExtractorService
 {
@@ -26,12 +28,11 @@ class MediaExtractorService
      * @var array<string, array{label: string, badge: string, placeholder: string}>
      */
     public const PLATFORMS = [
-        'auto' => ['label' => 'Auto Detect', 'badge' => 'AUTO', 'placeholder' => 'Paste any TeraBox, YouTube, Facebook, Instagram, TikTok, or X link...'],
+        'auto' => ['label' => 'Auto Detect', 'badge' => 'AUTO', 'placeholder' => 'Paste any TeraBox, YouTube, Facebook, Instagram, X/Twitter, xHamster, or XNXX link...'],
         'terabox' => ['label' => 'TeraBox', 'badge' => 'TB', 'placeholder' => 'https://terabox.com/s/1... or https://dm.terabox.app/sharing/link?surl=...'],
         'youtube' => ['label' => 'YouTube', 'badge' => 'YT', 'placeholder' => 'https://www.youtube.com/watch?v=... or https://youtu.be/...'],
         'facebook' => ['label' => 'Facebook', 'badge' => 'FB', 'placeholder' => 'https://www.facebook.com/watch/?v=... or https://fb.watch/...'],
         'instagram' => ['label' => 'Instagram', 'badge' => 'IG', 'placeholder' => 'https://www.instagram.com/reel/... or /p/...'],
-        'tiktok' => ['label' => 'TikTok', 'badge' => 'TT', 'placeholder' => 'https://www.tiktok.com/@user/video/...'],
         'twitter' => ['label' => 'X / Twitter', 'badge' => 'X', 'placeholder' => 'https://x.com/user/status/... or https://twitter.com/...'],
         'xhamster' => ['label' => 'xHamster', 'badge' => 'XH', 'placeholder' => 'https://xhamster.com/videos/... or https://xhamster19.com/videos/...'],
         'xnxx' => ['label' => 'XNXX', 'badge' => 'XNXX', 'placeholder' => 'https://www.xnxx.com/video-... or https://www.xnxx2.com/video-...'],
@@ -40,6 +41,10 @@ class MediaExtractorService
     private FfmpegService $ffmpeg;
 
     private FacebookMediaExtractor $facebook;
+
+    private InstagramMediaExtractor $instagram;
+
+    private TwitterMediaExtractor $twitter;
 
     private XhamsterMediaExtractor $xhamster;
 
@@ -54,12 +59,16 @@ class MediaExtractorService
         ?XhamsterMediaExtractor $xhamster = null,
         ?YouTubeMediaExtractor $youtube = null,
         ?XnxxMediaExtractor $xnxx = null,
+        ?InstagramMediaExtractor $instagram = null,
+        ?TwitterMediaExtractor $twitter = null,
     ) {
         $this->ffmpeg = $ffmpeg ?? new FfmpegService;
         $this->facebook = $facebook ?? new FacebookMediaExtractor;
         $this->xhamster = $xhamster ?? new XhamsterMediaExtractor;
         $this->youtube = $youtube ?? new YouTubeMediaExtractor;
         $this->xnxx = $xnxx ?? new XnxxMediaExtractor;
+        $this->instagram = $instagram ?? new InstagramMediaExtractor;
+        $this->twitter = $twitter ?? new TwitterMediaExtractor;
     }
 
     public function detectPlatform(string $url, ?string $hint = null): string
@@ -80,13 +89,16 @@ class MediaExtractorService
         if ($this->matchesHost($host, (array) config('terabox.facebook.allowed_hosts', ['facebook.com', 'fb.watch', 'fb.com']))) {
             return 'facebook';
         }
-        if ($this->matchesHost($host, (array) config('terabox.platform_domains.instagram', ['instagram.com', 'instagr.am']))) {
+        if ($this->matchesHost($host, array_merge(
+            (array) config('terabox.instagram.allowed_hosts', []),
+            (array) config('terabox.platform_domains.instagram', ['instagram.com', 'instagr.am'])
+        ))) {
             return 'instagram';
         }
-        if ($this->matchesHost($host, (array) config('terabox.platform_domains.tiktok', ['tiktok.com']))) {
-            return 'tiktok';
-        }
-        if ($this->matchesHost($host, (array) config('terabox.platform_domains.twitter', ['twitter.com', 'x.com']))) {
+        if ($this->matchesHost($host, array_merge(
+            (array) config('terabox.twitter.allowed_hosts', []),
+            (array) config('terabox.platform_domains.twitter', ['twitter.com', 'x.com', 'fxtwitter.com', 'vxtwitter.com'])
+        ))) {
             return 'twitter';
         }
         if ($this->matchesHost($host, (array) config('terabox.xhamster.allowed_hosts', ['xhamster.com', 'xhamster19.com', 'xh.video']))
@@ -132,9 +144,11 @@ class MediaExtractorService
             'auto' => true,
             'youtube' => (bool) config('terabox.youtube.enabled', true),
             'facebook' => (bool) config('terabox.facebook.enabled', true),
+            'instagram' => (bool) config('terabox.instagram.enabled', true),
+            'twitter' => (bool) config('terabox.twitter.enabled', true),
             'xhamster' => (bool) config('terabox.xhamster.enabled', true),
             'xnxx' => (bool) config('terabox.xnxx.enabled', true),
-            'terabox', 'instagram', 'tiktok', 'twitter' => (bool) config("terabox.platforms_enabled.{$key}", true),
+            'terabox' => (bool) config('terabox.platforms_enabled.terabox', true),
             default => true,
         };
     }
@@ -169,8 +183,7 @@ class MediaExtractorService
             'youtube' => $this->resolveYouTube($url),
             'facebook' => $this->resolveFacebook($url),
             'instagram' => $this->resolveInstagram($url),
-            'tiktok' => $this->resolveGenericSocial('tiktok', $url),
-            'twitter' => $this->resolveGenericSocial('twitter', $url),
+            'twitter' => $this->resolveTwitter($url),
             'xhamster' => $this->resolveXhamster($url),
             'xnxx' => $this->resolveXnxx($url),
             default => $this->resolveTerabox($url, $options),
@@ -199,6 +212,9 @@ class MediaExtractorService
             : (! empty($primary['modified_at']) ? date('Y-m-d H:i', (int) $primary['modified_at']) : null);
         $primarySizeBytes = (int) ($primary['size_bytes'] ?? $primary['size'] ?? 0);
 
+        $hasHlsSignature = $this->terabox->hasHlsSignature(is_array($resolved['share'] ?? null) ? $resolved['share'] : []);
+        $isPrimaryVideo = is_array($primary) && empty($primary['is_dir']) && ! empty($primary['is_video']);
+
         $videoQualities = [];
         if (is_array($primary) && empty($primary['is_dir'])) {
             $videoQualities[] = [
@@ -217,7 +233,7 @@ class MediaExtractorService
                 'url' => $primary['direct_url'] ?? $primary['dlink'] ?? null,
             ];
 
-            if (! empty($primary['is_video'])) {
+            if ($isPrimaryVideo && $hasHlsSignature) {
                 foreach (['1080', '720', '480'] as $q) {
                     $videoQualities[] = [
                         'quality' => "{$q}p",
@@ -250,6 +266,10 @@ class MediaExtractorService
             'dir' => $resolved['dir'],
             'strategy' => $resolved['strategy'],
             'cached' => $resolved['cached'],
+            'hls_available' => $hasHlsSignature,
+            'hls_unavailable_reason' => ($isPrimaryVideo && ! $hasHlsSignature)
+                ? 'TeraBox did not expose the signed HLS token (1080p/720p/480p) on this request — likely cookie/CAPTCHA gated. Original MP4 download still works; refresh the ndus cookie or relay IP in Admin for HLS qualities.'
+                : null,
             'ffmpeg_available' => $this->isFfmpegAvailable(),
             'ffmpeg_status' => $this->ffmpegStatus(),
             'metadata' => [
@@ -538,153 +558,108 @@ class MediaExtractorService
     }
 
     /**
-     * Resolve public Instagram reel/post metadata and MP4 URL directly from page HTML.
+     * Resolve public Instagram reel, post, IGTV, or story metadata and MP4/HLS streams.
      *
      * @return array<string, mixed>
      */
-    private function resolveInstagram(string $url): array
+    public function resolveInstagram(string $url): array
     {
-        $resp = $this->browserHttp('https://www.instagram.com/')->get($url);
-        if (! $resp->successful()) {
-            throw new TeraboxException("Unable to fetch Instagram page (HTTP {$resp->status()}).", 502, null, 'upstream_unavailable');
-        }
-
-        $html = $resp->body();
-        $title = $this->extractMetaTag($html, 'og:title') ?? 'Instagram Video';
-        $thumb = $this->extractMetaTag($html, 'og:image');
-
-        $videoQualities = [];
-        $ogVideo = $this->extractMetaTag($html, 'og:video');
-        if ($ogVideo !== null && str_starts_with($ogVideo, 'http')) {
-            $videoQualities[] = [
-                'quality' => 'original',
-                'label' => 'Original (MP4)',
-                'format' => 'mp4',
-                'mime_type' => 'video/mp4',
-                'height' => 1080,
-                'size_bytes' => null,
-                'size_formatted' => 'Direct MP4',
-                'has_audio' => true,
-                'source_type' => 'direct_url',
-                'url' => $ogVideo,
-            ];
-        } elseif (preg_match('/"video_url"\s*:\s*"([^"]+)"/', $html, $m)) {
-            $decodedUrl = $this->unescapeJsonString($m[1]);
-            if (str_starts_with($decodedUrl, 'http')) {
-                $videoQualities[] = [
-                    'quality' => 'original',
-                    'label' => 'Original (MP4)',
-                    'format' => 'mp4',
-                    'mime_type' => 'video/mp4',
-                    'height' => 1080,
-                    'size_bytes' => null,
-                    'size_formatted' => 'Direct MP4',
-                    'has_audio' => true,
-                    'source_type' => 'direct_url',
-                    'url' => $decodedUrl,
-                ];
-            }
-        }
+        $extracted = $this->instagram->extract($url);
+        $title = (string) ($extracted['title'] ?? 'Instagram Video');
+        $videoQualities = $extracted['video_qualities'] ?? [];
+        $nativeAudio = $extracted['native_audio'] ?? [];
+        $thumb = $extracted['thumbnail'] ?? null;
+        $sourceUrl = $videoQualities[0]['url'] ?? null;
+        $durationSec = isset($extracted['duration_seconds']) ? (int) $extracted['duration_seconds'] : null;
+        $durationFmt = $extracted['duration_formatted'] ?? ($durationSec ? $this->formatDuration($durationSec) : null);
+        $firstSizeBytes = (int) ($videoQualities[0]['size_bytes'] ?? 0);
 
         return [
             'platform' => 'instagram',
             'platform_label' => 'Instagram',
-            'url' => $url,
+            'content_type' => $extracted['content_type'] ?? 'post',
+            'video_id' => $extracted['video_id'] ?? null,
+            'url' => $extracted['canonical_url'] ?? $url,
+            'embed_url' => $extracted['embed_url'] ?? null,
             'dir' => '/',
-            'strategy' => 'direct_html',
+            'strategy' => $extracted['strategy'] ?? 'instagram_html_json',
             'cached' => false,
             'ffmpeg_available' => $this->isFfmpegAvailable(),
             'ffmpeg_status' => $this->ffmpegStatus(),
             'metadata' => [
-                'title' => html_entity_decode($title, ENT_QUOTES | ENT_HTML5),
-                'author' => 'Instagram',
-                'duration_seconds' => null,
-                'duration_formatted' => null,
+                'title' => $title,
+                'author' => $extracted['author'] ?? 'Instagram',
+                'duration_seconds' => $durationSec,
+                'duration_formatted' => $durationFmt,
                 'views' => null,
                 'published_at' => null,
                 'thumbnail' => $thumb,
-                'size_formatted' => null,
-                'mime_type' => 'video/mp4',
-                'share_id' => null,
+                'size_bytes' => $firstSizeBytes > 0 ? $firstSizeBytes : null,
+                'size_formatted' => $videoQualities[0]['size_formatted'] ?? null,
+                'mime_type' => $videoQualities[0]['mime_type'] ?? 'video/mp4',
+                'share_id' => $extracted['video_id'] ?? null,
                 'md5' => null,
                 'file_count' => count($videoQualities),
-                'description' => $this->extractMetaTag($html, 'og:description'),
+                'description' => $extracted['description'] ?? null,
             ],
-            'files' => $this->qualitiesAsFileEntries($title, $videoQualities, $thumb),
+            'files' => $this->qualitiesAsFileEntries($title, $videoQualities, $thumb, $durationFmt),
             'video_qualities' => $videoQualities,
-            'audio_formats' => $this->buildAudioOptions([], $videoQualities[0]['url'] ?? null),
-            'video_containers' => $this->buildContainerOptions('instagram-video.mp4', $videoQualities[0]['url'] ?? null),
-            'note' => $videoQualities === [] ? 'Instagram did not expose a public video stream (may require login or anti-bot verification).' : null,
+            'audio_formats' => $this->buildAudioOptions($nativeAudio, $sourceUrl, $durationSec, $firstSizeBytes),
+            'video_containers' => $this->buildContainerOptions('instagram-video.mp4', $sourceUrl, $durationSec, $firstSizeBytes),
+            'note' => $extracted['note'] ?? ($videoQualities === [] ? 'Instagram did not expose a public video stream (may require login or anti-bot verification).' : null),
         ];
     }
 
     /**
-     * Resolve public OpenGraph / embedded JSON video metadata for TikTok or X/Twitter.
+     * Resolve public X / Twitter status video or GIF streams via syndication JSON + HTML fallback.
      *
      * @return array<string, mixed>
      */
-    private function resolveGenericSocial(string $platform, string $url): array
+    public function resolveTwitter(string $url): array
     {
-        $label = self::PLATFORMS[$platform]['label'] ?? ucfirst($platform);
-        $resp = $this->browserHttp($url)->get($url);
-        if (! $resp->successful()) {
-            throw new TeraboxException("Unable to fetch {$label} page (HTTP {$resp->status()}).", 502, null, 'upstream_unavailable');
-        }
-
-        $html = $resp->body();
-        $title = $this->extractMetaTag($html, 'og:title') ?? "{$label} Video";
-        $thumb = $this->extractMetaTag($html, 'og:image');
-        $videoUrl = $this->extractMetaTag($html, 'og:video') ?? $this->extractMetaTag($html, 'og:video:secure_url');
-
-        if ($videoUrl === null && preg_match('/"playAddr"\s*:\s*"([^"]+)"/', $html, $m)) {
-            $videoUrl = $this->unescapeJsonString($m[1]);
-        }
-
-        $videoQualities = [];
-        if ($videoUrl !== null && str_starts_with($videoUrl, 'http')) {
-            $videoQualities[] = [
-                'quality' => 'original',
-                'label' => 'Original (MP4)',
-                'format' => 'mp4',
-                'mime_type' => 'video/mp4',
-                'height' => 720,
-                'size_bytes' => null,
-                'size_formatted' => 'Direct MP4',
-                'has_audio' => true,
-                'source_type' => 'direct_url',
-                'url' => $videoUrl,
-            ];
-        }
+        $extracted = $this->twitter->extract($url);
+        $title = (string) ($extracted['title'] ?? 'X / Twitter Video');
+        $videoQualities = $extracted['video_qualities'] ?? [];
+        $nativeAudio = $extracted['native_audio'] ?? [];
+        $thumb = $extracted['thumbnail'] ?? null;
+        $sourceUrl = $videoQualities[0]['url'] ?? null;
+        $durationSec = isset($extracted['duration_seconds']) ? (int) $extracted['duration_seconds'] : null;
+        $durationFmt = $extracted['duration_formatted'] ?? ($durationSec ? $this->formatDuration($durationSec) : null);
+        $publishedAt = $extracted['published_at'] ?? null;
+        $firstSizeBytes = (int) ($videoQualities[0]['size_bytes'] ?? 0);
 
         return [
-            'platform' => $platform,
-            'platform_label' => $label,
-            'url' => $url,
+            'platform' => 'twitter',
+            'platform_label' => 'X / Twitter',
+            'content_type' => $extracted['content_type'] ?? 'video',
+            'video_id' => $extracted['video_id'] ?? null,
+            'url' => $extracted['canonical_url'] ?? $url,
             'dir' => '/',
-            'strategy' => 'direct_html',
+            'strategy' => $extracted['strategy'] ?? 'twitter_syndication_json',
             'cached' => false,
             'ffmpeg_available' => $this->isFfmpegAvailable(),
             'ffmpeg_status' => $this->ffmpegStatus(),
             'metadata' => [
-                'title' => html_entity_decode($title, ENT_QUOTES | ENT_HTML5),
-                'author' => $label,
-                'duration_seconds' => null,
-                'duration_formatted' => null,
+                'title' => $title,
+                'author' => $extracted['author'] ?? 'X / Twitter',
+                'duration_seconds' => $durationSec,
+                'duration_formatted' => $durationFmt,
                 'views' => null,
-                'published_at' => null,
+                'published_at' => $publishedAt,
                 'thumbnail' => $thumb,
-                'size_formatted' => null,
-                'mime_type' => 'video/mp4',
-                'share_id' => null,
+                'size_bytes' => $firstSizeBytes > 0 ? $firstSizeBytes : null,
+                'size_formatted' => $videoQualities[0]['size_formatted'] ?? null,
+                'mime_type' => $videoQualities[0]['mime_type'] ?? 'video/mp4',
+                'share_id' => $extracted['video_id'] ?? null,
                 'md5' => null,
                 'file_count' => count($videoQualities),
-                'description' => $this->extractMetaTag($html, 'og:description'),
+                'description' => $extracted['description'] ?? null,
             ],
-            'files' => $this->qualitiesAsFileEntries($title, $videoQualities, $thumb),
+            'files' => $this->qualitiesAsFileEntries($title, $videoQualities, $thumb, $durationFmt, $publishedAt),
             'video_qualities' => $videoQualities,
-            'audio_formats' => $this->buildAudioOptions([], $videoQualities[0]['url'] ?? null),
-            'video_containers' => $this->buildContainerOptions("{$platform}-video.mp4", $videoQualities[0]['url'] ?? null),
-            'note' => $videoQualities === [] ? "{$label} did not expose a direct public video URL." : null,
+            'audio_formats' => $this->buildAudioOptions($nativeAudio, $sourceUrl, $durationSec, $firstSizeBytes, $publishedAt),
+            'video_containers' => $this->buildContainerOptions('twitter-video.mp4', $sourceUrl, $durationSec, $firstSizeBytes, $publishedAt),
+            'note' => $extracted['note'] ?? ($videoQualities === [] ? 'X / Twitter did not expose a direct public video URL.' : null),
         ];
     }
 

@@ -19,6 +19,7 @@
         gear: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
         pip: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="15" rx="2"/><rect x="12" y="11" width="8" height="6" rx="1" fill="currentColor"/></svg>',
         dl: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+        camera: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
         fsEnter: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>',
         fsExit: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>',
     };
@@ -28,7 +29,7 @@
         const link = document.createElement('link');
         link.id = 'hoa-player-styles';
         link.rel = 'stylesheet';
-        link.href = '/css/hoa-player.css';
+        link.href = '/css/hoa-player.css?v=2.0.0';
         document.head.appendChild(link);
     }
 
@@ -99,6 +100,13 @@
             this.prebufferHoldTimer = null;
             this.hintTimer = null;
             this.hlsRetryCount = 0;
+            this.hlsRetryTimer = null;
+            this.sleepTimer = null;
+            this.showRemaining = false;
+            this.resumeKey = null;
+            this.resumeTimePending = 0;
+            this.lastResumeSaveAt = 0;
+            this.fitMode = 'contain';
             this.isTouchDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
             this._build();
             this._bind();
@@ -132,6 +140,11 @@
                     <span data-vp="hint-text">Slow network detected</span>
                     <button type="button" data-vp="hint-btn">Lower Quality</button>
                 </div>
+                <div class="hoa-vp-resume" data-vp="resume">
+                    <span data-vp="resume-text">Resume?</span>
+                    <button type="button" class="hoa-vp-resume-go" data-vp="resume-go">Resume</button>
+                    <button type="button" class="hoa-vp-resume-x" data-vp="resume-x" aria-label="Dismiss">&times;</button>
+                </div>
                 <button type="button" class="hoa-vp-center-btn" data-vp="center-play" aria-label="Play or Pause Video">${ICONS.centerPlay}</button>
                 <div class="hoa-vp-spinner"></div>
                 <div class="hoa-vp-skip-ripple left" data-vp="ripple-left">-10s</div>
@@ -161,7 +174,25 @@
                         <span>Loop</span>
                         <button type="button" class="hoa-vp-btn" data-vp="loop" style="height:26px;border-color:rgba(148,163,184,0.3);">Off</button>
                     </div>
+                    <div class="hoa-vp-menu-row">
+                        <span>Video Fit</span>
+                        <select class="hoa-vp-select" data-vp="fit" aria-label="Video Fit">
+                            <option value="contain" selected>Fit (Default)</option>
+                            <option value="cover">Fill / Crop</option>
+                            <option value="fill">Stretch</option>
+                        </select>
+                    </div>
+                    <div class="hoa-vp-menu-row">
+                        <span>Sleep Timer</span>
+                        <select class="hoa-vp-select" data-vp="sleep" aria-label="Sleep Timer">
+                            <option value="0" selected>Off</option>
+                            <option value="15">15 min</option>
+                            <option value="30">30 min</option>
+                            <option value="60">60 min</option>
+                        </select>
+                    </div>
                     <div class="hoa-vp-menu-actions">
+                        <button type="button" class="hoa-vp-btn" data-vp="shot" title="Save Screenshot">${ICONS.camera} Snap</button>
                         <button type="button" class="hoa-vp-btn" data-vp="pip-m" title="Picture in Picture">${ICONS.pip} PiP</button>
                         <button type="button" class="hoa-vp-btn" data-vp="dl-m" title="Download" style="display:none;">${ICONS.dl} Save</button>
                     </div>
@@ -186,6 +217,7 @@
                         <div class="hoa-vp-right">
                             <button type="button" class="hoa-vp-btn hoa-vp-desktop-only" data-vp="pip" title="Picture in Picture" aria-label="Picture in Picture">${ICONS.pip}</button>
                             <button type="button" class="hoa-vp-btn hoa-vp-desktop-only" data-vp="dl" title="Download" aria-label="Download" style="display:none;">${ICONS.dl}</button>
+                            <span class="hoa-vp-qpill" data-vp="qpill" style="display:none;">HD</span>
                             <button type="button" class="hoa-vp-btn" data-vp="settings" title="Quality, Speed & Options" aria-label="Settings">${ICONS.gear}</button>
                             <button type="button" class="hoa-vp-btn" data-vp="fs" title="Fullscreen (F)" aria-label="Fullscreen">${ICONS.fsEnter}</button>
                         </div>
@@ -201,6 +233,14 @@
                 hint: this.root.querySelector('[data-vp="hint"]'),
                 hintText: this.root.querySelector('[data-vp="hint-text"]'),
                 hintBtn: this.root.querySelector('[data-vp="hint-btn"]'),
+                resume: this.root.querySelector('[data-vp="resume"]'),
+                resumeText: this.root.querySelector('[data-vp="resume-text"]'),
+                resumeGo: this.root.querySelector('[data-vp="resume-go"]'),
+                resumeX: this.root.querySelector('[data-vp="resume-x"]'),
+                qpill: this.root.querySelector('[data-vp="qpill"]'),
+                fit: this.root.querySelector('[data-vp="fit"]'),
+                sleep: this.root.querySelector('[data-vp="sleep"]'),
+                shot: this.root.querySelector('[data-vp="shot"]'),
                 centerPlay: this.root.querySelector('[data-vp="center-play"]'),
                 rippleLeft: this.root.querySelector('[data-vp="ripple-left"]'),
                 rippleRight: this.root.querySelector('[data-vp="ripple-right"]'),
@@ -335,7 +375,9 @@
                 const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
                 const pct = dur > 0 ? Math.min(100, (v.currentTime / dur) * 100) : 0;
                 this.els.played.style.width = `${pct.toFixed(2)}%`;
-                this.els.time.textContent = `${fmtTime(v.currentTime)} / ${fmtTime(dur)}`;
+                this.els.time.textContent = this.showRemaining && dur > 0
+                    ? `-${fmtTime(dur - v.currentTime)} / ${fmtTime(dur)}`
+                    : `${fmtTime(v.currentTime)} / ${fmtTime(dur)}`;
                 if (v.buffered.length > 0 && dur > 0) {
                     const end = v.buffered.end(v.buffered.length - 1);
                     this.els.buffered.style.width = `${Math.min(100, (end / dur) * 100).toFixed(2)}%`;
@@ -343,8 +385,29 @@
                     if (this.els.buf) {
                         this.els.buf.style.display = '';
                         this.els.buf.textContent = `BUF ${ahead}s`;
+                        this.els.buf.dataset.health = ahead >= 8 ? 'ok' : (ahead >= 3 ? 'warn' : 'low');
                     }
                 }
+                if (this.resumeKey && dur > 45 && v.currentTime > 12 && Date.now() - this.lastResumeSaveAt > 4000) {
+                    this.lastResumeSaveAt = Date.now();
+                    try {
+                        if (v.currentTime / dur < 0.94) {
+                            localStorage.setItem(this.resumeKey, String(Math.floor(v.currentTime)));
+                        } else {
+                            localStorage.removeItem(this.resumeKey);
+                        }
+                    } catch {}
+                }
+            });
+            this.els.time.title = 'Click to toggle elapsed / remaining time';
+            this.els.time.style.cursor = 'pointer';
+            this.els.time.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.showRemaining = !this.showRemaining;
+                const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+                this.els.time.textContent = this.showRemaining && dur > 0
+                    ? `-${fmtTime(dur - v.currentTime)} / ${fmtTime(dur)}`
+                    : `${fmtTime(v.currentTime)} / ${fmtTime(dur)}`;
             });
 
             // Unified mouse + touch scrubbing
@@ -419,9 +482,61 @@
             });
             this.els.speed.addEventListener('change', () => {
                 v.playbackRate = Number(this.els.speed.value) || 1;
+                this._updateQualityPill();
                 this.showToast(`Speed ${v.playbackRate}x`);
                 closeMenu();
                 scheduleHide();
+            });
+            this.els.fit.addEventListener('change', () => {
+                this.fitMode = this.els.fit.value || 'contain';
+                v.style.objectFit = this.fitMode;
+                this.showToast(`Fit: ${this.fitMode}`);
+                closeMenu();
+            });
+            this.els.sleep.addEventListener('change', () => {
+                clearTimeout(this.sleepTimer);
+                const mins = Number(this.els.sleep.value) || 0;
+                if (mins > 0) {
+                    this.sleepTimer = setTimeout(() => {
+                        v.pause();
+                        this.showToast('Sleep timer paused video');
+                        this.els.sleep.value = '0';
+                    }, mins * 60000);
+                    this.showToast(`Sleep timer: ${mins}m`);
+                } else {
+                    this.showToast('Sleep timer off');
+                }
+                closeMenu();
+            });
+            this.els.shot.addEventListener('click', () => {
+                try {
+                    if (!v.videoWidth || !v.videoHeight) throw new Error('No frame');
+                    const c = document.createElement('canvas');
+                    c.width = v.videoWidth;
+                    c.height = v.videoHeight;
+                    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+                    const a = document.createElement('a');
+                    a.href = c.toDataURL('image/png');
+                    a.download = `hoa-frame-${Math.floor(v.currentTime || 0)}s.png`;
+                    a.click();
+                    this.showToast('Screenshot saved');
+                } catch {
+                    this.showToast('Screenshot blocked by source CORS');
+                }
+                closeMenu();
+            });
+            this.els.resumeGo.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (this.resumeTimePending > 0) {
+                    try { v.currentTime = this.resumeTimePending; } catch {}
+                    v.play().catch(() => {});
+                    this.showToast(`Resumed at ${fmtTime(this.resumeTimePending)}`);
+                }
+                this.els.resume.classList.remove('show');
+            });
+            this.els.resumeX.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.els.resume.classList.remove('show');
             });
             this.els.loop.addEventListener('click', () => {
                 v.loop = !v.loop;
@@ -499,8 +614,36 @@
                 else if (e.key.toLowerCase() === 'l') { e.preventDefault(); this.skip(10); }
                 else if (e.key === 'ArrowLeft') { e.preventDefault(); this.skip(-5); }
                 else if (e.key === 'ArrowRight') { e.preventDefault(); this.skip(5); }
+                else if (e.key === '>') {
+                    const next = Math.min(2, (Math.round((v.playbackRate + 0.25) * 4) / 4));
+                    v.playbackRate = next;
+                    this.els.speed.value = String(next);
+                    this._updateQualityPill();
+                    this.showToast(`Speed ${next}x`);
+                } else if (e.key === '<') {
+                    const next = Math.max(0.5, (Math.round((v.playbackRate - 0.25) * 4) / 4));
+                    v.playbackRate = next;
+                    this.els.speed.value = String(next);
+                    this._updateQualityPill();
+                    this.showToast(`Speed ${next}x`);
+                } else if (/^[0-9]$/.test(e.key) && Number.isFinite(v.duration) && v.duration > 0) {
+                    e.preventDefault();
+                    v.currentTime = (Number(e.key) / 10) * v.duration;
+                    this.showToast(`Jump ${Number(e.key) * 10}%`);
+                }
                 else if (e.key === 'Escape') { closeMenu(); }
             });
+            this.root.addEventListener('wheel', (e) => {
+                if (this.isTouchDevice || this.els.menu.contains(e.target)) return;
+                if (!document.fullscreenElement && !this.options.embed) return;
+                e.preventDefault();
+                const nextVol = Math.max(0, Math.min(1, Math.round((v.volume + (e.deltaY < 0 ? 0.05 : -0.05)) * 20) / 20));
+                v.volume = nextVol;
+                v.muted = nextVol === 0;
+                this.els.vol.value = String(nextVol);
+                this.els.mute.innerHTML = v.muted ? ICONS.volOff : ICONS.volOn;
+                this.showToast(`Volume ${Math.round(nextVol * 100)}%`);
+            }, { passive: false });
         }
 
         skip(delta, showRipple = false) {
@@ -628,6 +771,10 @@
         }
 
         destroyHls() {
+            if (this.hlsRetryTimer) {
+                clearTimeout(this.hlsRetryTimer);
+                this.hlsRetryTimer = null;
+            }
             if (this.prebufferHoldTimer) {
                 clearInterval(this.prebufferHoldTimer);
                 this.prebufferHoldTimer = null;
@@ -638,8 +785,20 @@
             }
         }
 
+        _updateQualityPill() {
+            if (!this.els.qpill) return;
+            const item = this.qualities[this.activeIndex];
+            if (!item) { this.els.qpill.style.display = 'none'; return; }
+            const q = String(item.quality || (isHlsSource(item) ? 'AUTO' : 'HD')).toUpperCase().slice(0, 6);
+            const spd = this.video.playbackRate !== 1 ? ` ${this.video.playbackRate}x` : '';
+            this.els.qpill.textContent = `${q}${spd}`;
+            this.els.qpill.style.display = '';
+        }
+
         stop() {
             this.destroyHls();
+            clearTimeout(this.sleepTimer);
+            this.els.resume?.classList.remove('show');
             this.video.pause();
             this.video.removeAttribute('src');
             this.video.load();
@@ -671,6 +830,20 @@
             if (smartIdx !== preferredIndex && this.qualities[smartIdx]) {
                 this.showToast(`Smooth mode: ${this.qualities[smartIdx].quality || 'Auto'}`);
             }
+            this.resumeKey = title ? `hoa_vp_resume_${title.slice(0, 60).replace(/[^a-z0-9]+/gi, '_')}` : null;
+            this.resumeTimePending = 0;
+            this.els.resume?.classList.remove('show');
+            if (this.resumeKey) {
+                try {
+                    const saved = Number(localStorage.getItem(this.resumeKey) || 0);
+                    if (saved >= 15) {
+                        this.resumeTimePending = saved;
+                        this.els.resumeText.textContent = `Resume at ${fmtTime(saved)}?`;
+                        this.els.resume.classList.add('show');
+                        setTimeout(() => this.els.resume?.classList.remove('show'), 9000);
+                    }
+                } catch {}
+            }
             this.switchQuality(smartIdx, 0, autoplay);
         }
 
@@ -700,6 +873,7 @@
             const srcUrl = item.hls_url && isHlsSource(item) ? item.hls_url : (item.stream_url || item.hls_url);
             const useHls = isHlsSource(item);
             this.els.mode.textContent = useHls ? 'HLS' : String(item.format || 'MP4').toUpperCase();
+            this._updateQualityPill();
 
             const finalizeSeekPlay = () => {
                 if (prevTime > 0.5 && Number.isFinite(this.video.duration) && prevTime < this.video.duration) {
@@ -749,8 +923,10 @@
                             if (data?.fatal) {
                                 if (data.type === HlsLib.ErrorTypes.NETWORK_ERROR && this.hlsRetryCount < 3) {
                                     this.hlsRetryCount++;
+                                    const delay = this.hlsRetryCount * 800;
                                     this.showToast(`Reconnecting (${this.hlsRetryCount}/3)...`);
-                                    this.hls.startLoad();
+                                    clearTimeout(this.hlsRetryTimer);
+                                    this.hlsRetryTimer = setTimeout(() => this.hls?.startLoad(), delay);
                                     return;
                                 }
                                 if (data.type === HlsLib.ErrorTypes.MEDIA_ERROR && this.hlsRetryCount < 2) {

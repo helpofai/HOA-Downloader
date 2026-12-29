@@ -8,6 +8,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Services\Concerns\ManagesSocialPlatformSettings;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -16,6 +17,8 @@ use Illuminate\Support\Str;
 
 class SettingsService
 {
+    use ManagesSocialPlatformSettings;
+
     private const TABLE = 'terabox_settings';
 
     private const CACHE_KEY = 'terabox:admin:settings_map';
@@ -97,6 +100,8 @@ class SettingsService
             'xhamster' => ['enabled', 'enable_hls', 'enable_embed_fallback', 'enable_mirror_fallback', 'prefer_hd', 'require_api_key', 'rate_limit_per_minute', 'cookie', 'user_agent', 'allowed_hosts', 'mirror_origins'],
             'xnxx' => ['enabled', 'enable_hls', 'enable_embed_fallback', 'enable_mirror_fallback', 'prefer_hd', 'require_api_key', 'rate_limit_per_minute', 'cookie', 'user_agent', 'allowed_hosts', 'mirror_origins'],
             'youtube' => ['enabled', 'enable_shorts', 'enable_innertube_android', 'enable_innertube_ios', 'enable_tv_embed_fallback', 'prefer_hd', 'require_api_key', 'rate_limit_per_minute', 'cookie', 'user_agent', 'allowed_hosts'],
+            'instagram' => ['enabled', 'enable_reels', 'enable_embed_fallback', 'enable_hls', 'prefer_hd', 'require_api_key', 'rate_limit_per_minute', 'cookie', 'user_agent', 'allowed_hosts'],
+            'twitter' => ['enabled', 'enable_syndication', 'enable_hls', 'prefer_hd', 'require_api_key', 'rate_limit_per_minute', 'cookie', 'user_agent', 'allowed_hosts'],
         ];
         foreach ($platformOverlayKeys as $platKey => $allowedKeys) {
             if (! isset($all[$platKey]) || ! is_array($all[$platKey])) {
@@ -110,7 +115,7 @@ class SettingsService
         }
 
         if (isset($all['platform_domains']) && is_array($all['platform_domains'])) {
-            foreach (['youtube', 'instagram', 'tiktok', 'twitter'] as $plat) {
+            foreach (['youtube', 'instagram', 'twitter'] as $plat) {
                 if (isset($all['platform_domains'][$plat]) && is_array($all['platform_domains'][$plat])) {
                     config()->set("terabox.platform_domains.{$plat}", array_values($all['platform_domains'][$plat]));
                 }
@@ -122,10 +127,8 @@ class SettingsService
         }
 
         if (isset($all['platforms_enabled']) && is_array($all['platforms_enabled'])) {
-            foreach (['terabox', 'instagram', 'tiktok', 'twitter'] as $pk) {
-                if (array_key_exists($pk, $all['platforms_enabled'])) {
-                    config()->set("terabox.platforms_enabled.{$pk}", (bool) $all['platforms_enabled'][$pk]);
-                }
+            if (array_key_exists('terabox', $all['platforms_enabled'])) {
+                config()->set('terabox.platforms_enabled.terabox', (bool) $all['platforms_enabled']['terabox']);
             }
         }
 
@@ -611,7 +614,7 @@ class SettingsService
         $defaults = (array) config('terabox.platform_domains', []);
         $out = [];
 
-        foreach (['youtube', 'instagram', 'tiktok', 'twitter'] as $plat) {
+        foreach (['youtube', 'instagram', 'twitter'] as $plat) {
             $rawList = is_array($stored[$plat] ?? null) ? $stored[$plat] : (array) ($defaults[$plat] ?? []);
             $out[$plat] = array_values(array_unique(array_filter(array_map(
                 static fn (mixed $v): string => is_string($v) ? strtolower(trim($v)) : '',
@@ -628,7 +631,7 @@ class SettingsService
     public function savePlatformDomains(array $map): void
     {
         $clean = [];
-        foreach (['youtube', 'instagram', 'tiktok', 'twitter'] as $plat) {
+        foreach (['youtube', 'instagram', 'twitter'] as $plat) {
             $list = is_array($map[$plat] ?? null) ? $map[$plat] : [];
             $clean[$plat] = array_values(array_unique(array_filter(array_map(
                 static fn (mixed $v): string => is_string($v) ? strtolower(trim($v)) : '',
@@ -838,9 +841,19 @@ class SettingsService
             'TERABOX_HTTP_PROXY' => (string) ($general['http_proxy'] ?? ''),
             'TERABOX_FFMPEG_MODE' => (string) ($general['ffmpeg_mode'] ?? 'auto'),
             'TERABOX_ENABLED' => (bool) ($this->getPlatformsEnabledRaw()['terabox'] ?? config('terabox.platforms_enabled.terabox', true)) ? 'true' : 'false',
-            'IG_DOWNLOADER_ENABLED' => (bool) ($this->getPlatformsEnabledRaw()['instagram'] ?? config('terabox.platforms_enabled.instagram', true)) ? 'true' : 'false',
-            'TT_DOWNLOADER_ENABLED' => (bool) ($this->getPlatformsEnabledRaw()['tiktok'] ?? config('terabox.platforms_enabled.tiktok', true)) ? 'true' : 'false',
-            'X_DOWNLOADER_ENABLED' => (bool) ($this->getPlatformsEnabledRaw()['twitter'] ?? config('terabox.platforms_enabled.twitter', true)) ? 'true' : 'false',
+            'IG_DOWNLOADER_ENABLED' => $this->getInstagramSettings()['enabled'] ? 'true' : 'false',
+            'IG_ENABLE_REELS' => $this->getInstagramSettings()['enable_reels'] ? 'true' : 'false',
+            'IG_ENABLE_EMBED_FALLBACK' => $this->getInstagramSettings()['enable_embed_fallback'] ? 'true' : 'false',
+            'IG_ENABLE_HLS' => $this->getInstagramSettings()['enable_hls'] ? 'true' : 'false',
+            'IG_PREFER_HD' => $this->getInstagramSettings()['prefer_hd'] ? 'true' : 'false',
+            'IG_REQUIRE_API_KEY' => $this->getInstagramSettings()['require_api_key'] ? 'true' : 'false',
+            'IG_RATE_LIMIT_PER_MINUTE' => (string) $this->getInstagramSettings()['rate_limit_per_minute'],
+            'X_DOWNLOADER_ENABLED' => $this->getTwitterSettings()['enabled'] ? 'true' : 'false',
+            'X_ENABLE_SYNDICATION' => $this->getTwitterSettings()['enable_syndication'] ? 'true' : 'false',
+            'X_ENABLE_HLS' => $this->getTwitterSettings()['enable_hls'] ? 'true' : 'false',
+            'X_PREFER_HD' => $this->getTwitterSettings()['prefer_hd'] ? 'true' : 'false',
+            'X_REQUIRE_API_KEY' => $this->getTwitterSettings()['require_api_key'] ? 'true' : 'false',
+            'X_RATE_LIMIT_PER_MINUTE' => (string) $this->getTwitterSettings()['rate_limit_per_minute'],
             'FB_DOWNLOADER_ENABLED' => $this->getFacebookSettings()['enabled'] ? 'true' : 'false',
             'FB_ENABLE_REELS' => $this->getFacebookSettings()['enable_reels'] ? 'true' : 'false',
             'FB_ENABLE_DASH' => $this->getFacebookSettings()['enable_dash'] ? 'true' : 'false',

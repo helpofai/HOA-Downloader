@@ -28,7 +28,7 @@ class PlatformToggleTest extends TestCase
 
     public function test_admin_can_toggle_platforms_and_sync_dedicated_settings(): void
     {
-        foreach (['terabox', 'youtube', 'facebook', 'xhamster', 'xnxx', 'instagram', 'tiktok', 'twitter'] as $plat) {
+        foreach (['terabox', 'youtube', 'facebook', 'instagram', 'twitter', 'xhamster', 'xnxx'] as $plat) {
             $this->withSession(['terabox_admin_authenticated' => true])
                 ->post('/admin/platforms/toggle', [
                     'platform' => $plat,
@@ -46,6 +46,8 @@ class PlatformToggleTest extends TestCase
         $settings = app(SettingsService::class);
         $this->assertFalse($settings->getYouTubeSettings()['enabled']);
         $this->assertFalse($settings->getFacebookSettings()['enabled']);
+        $this->assertFalse($settings->getInstagramSettings()['enabled']);
+        $this->assertFalse($settings->getTwitterSettings()['enabled']);
         $this->assertFalse($settings->getXhamsterSettings()['enabled']);
         $this->assertFalse($settings->getXnxxSettings()['enabled']);
 
@@ -53,6 +55,14 @@ class PlatformToggleTest extends TestCase
         $this->postJson('/api/media/resolve', ['url' => 'https://www.instagram.com/reel/abc123/'])
             ->assertStatus(503)
             ->assertJsonPath('error_code', 'instagram_disabled');
+
+        $this->postJson('/api/instagram/resolve', ['url' => 'https://www.instagram.com/reel/abc123/'])
+            ->assertStatus(503)
+            ->assertJsonPath('error_code', 'instagram_disabled');
+
+        $this->postJson('/api/twitter/resolve', ['url' => 'https://x.com/demo/status/1234567890'])
+            ->assertStatus(503)
+            ->assertJsonPath('error_code', 'twitter_disabled');
 
         $this->postJson('/api/resolve', ['url' => 'https://terabox.com/s/1ExampleShare'])
             ->assertStatus(503)
@@ -77,15 +87,16 @@ class PlatformToggleTest extends TestCase
             ->assertDontSee('data-chip-platform="instagram"', false);
     }
 
-    public function test_admin_overview_renders_all_eight_platform_switches(): void
+    public function test_admin_overview_renders_all_seven_platform_switches(): void
     {
         $resp = $this->withSession(['terabox_admin_authenticated' => true])
             ->get('/admin')
             ->assertOk()
             ->assertSee('Platform Availability Switches');
 
-        foreach (['TeraBox', 'YouTube', 'Facebook', 'xHamster', 'XNXX', 'Instagram', 'TikTok', 'X / Twitter'] as $label) {
+        foreach (['TeraBox', 'YouTube', 'Facebook', 'Instagram', 'X / Twitter', 'xHamster', 'XNXX'] as $label) {
             $resp->assertSee($label);
         }
+        $resp->assertDontSee('TT_DOWNLOADER_ENABLED');
     }
 }

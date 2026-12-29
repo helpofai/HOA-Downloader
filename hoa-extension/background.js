@@ -143,7 +143,7 @@ function detectPlatformFromUrl(rawUrl, extraHosts = null) {
     if (/(facebook\.com|fb\.watch|fb\.com)/.test(u)) return 'facebook';
     if (/(terabox|1024tera|4funbox|mirrobox|nephobox|dubox|freeterabox|gibibox|terashare)/.test(u)) return 'terabox';
     if (/(instagram\.com|instagr\.am)/.test(u)) return 'instagram';
-    if (/tiktok\.com/.test(u)) return 'tiktok';
+    if (/instagram\.com|instagr\.am/.test(u)) return 'instagram';
     if (/(twitter\.com|x\.com)/.test(u)) return 'twitter';
     return 'auto';
 }

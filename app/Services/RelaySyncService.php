@@ -10,7 +10,7 @@ namespace App\Services;
 class RelaySyncService
 {
     /**
-     * Built-in CDN & media upstream suffixes required for streaming/proxying across TB, YT, FB, IG, TT, X, and XH.
+     * Built-in CDN & media upstream suffixes required for streaming/proxying across TB, YT, FB, IG, X, XH, and XNXX.
      *
      * @var list<string>
      */
@@ -27,8 +27,6 @@ class RelaySyncService
         'fbcdn.net',
         'fbsbx.com',
         'cdninstagram.com',
-        'tiktokcdn.com',
-        'tiktokv.com',
         'twimg.com',
         'xhmediacdn.com',
         'xhcdn.com',
@@ -54,19 +52,21 @@ class RelaySyncService
             $rawHosts[] = (string) $origin;
         }
 
-        // 2. YouTube (YT), Instagram (IG), TikTok (TT), X/Twitter (X)
+        // 2. YouTube (YT), Instagram (IG), X/Twitter (X)
         $platformDomains = config('terabox.platform_domains', []);
         if (is_array($platformDomains)) {
-            foreach (['youtube', 'instagram', 'tiktok', 'twitter'] as $plat) {
+            foreach (['youtube', 'instagram', 'twitter'] as $plat) {
                 foreach ((array) ($platformDomains[$plat] ?? []) as $host) {
                     $rawHosts[] = (string) $host;
                 }
             }
         }
 
-        // 2b. YouTube dedicated allowed hosts
-        foreach ((array) config('terabox.youtube.allowed_hosts', []) as $host) {
-            $rawHosts[] = (string) $host;
+        // 2b. YouTube, Instagram & X/Twitter dedicated allowed hosts
+        foreach (['youtube', 'instagram', 'twitter'] as $plat) {
+            foreach ((array) config("terabox.{$plat}.allowed_hosts", []) as $host) {
+                $rawHosts[] = (string) $host;
+            }
         }
 
         // 3. Facebook (FB)

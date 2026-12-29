@@ -293,7 +293,7 @@
             </div>
             <div>
                 <h3>More Formats</h3>
-                <p class="sub">Need TeraBox, YouTube, Instagram, TikTok, or browser FFmpeg WASM? <a href="{{ route('home') }}" style="color:#93c5fd;">Open Full Multi-Platform Downloader</a>.</p>
+                <p class="sub">Need TeraBox, YouTube, Instagram, X/Twitter, or browser FFmpeg WASM? <a href="{{ route('home') }}" style="color:#93c5fd;">Open Full Multi-Platform Downloader</a>.</p>
             </div>
         </div>
     </section>
@@ -307,7 +307,7 @@
     <div class="dl-popup-body" id="fbDlList"></div>
 </div>
 
-<script src="/js/hoa-player.js"></script>
+<script src="/js/hoa-player.js?v=2.0.0"></script>
 <script>
 (() => {
     const form = document.getElementById('fbResolveForm');

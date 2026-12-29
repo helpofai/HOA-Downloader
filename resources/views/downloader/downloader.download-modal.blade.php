@@ -26,7 +26,9 @@
         <span id="dlmFooterText">Drag header to move window</span>
         <span id="dlmTotalSpeed">0 B/s</span>
     </div>
+    <div class="dlm-resize" id="dlmResizeHandle" title="Drag to resize" aria-hidden="true"></div>
 </div>
+<script defer src="{{ asset('js/hoa-dlm-resize.js') }}?v=1.0.1"></script>
 
 <button type="button" class="dl-bg-pill" id="dlBgPill" title="Open background downloads">
     <span class="dl-bg-dot" id="dlBgDot"></span>

@@ -142,7 +142,7 @@ class SiteBrandingService
             // SEO metadata
             'seo_title' => "{$appName} — Free Online Video & Audio Downloader",
             'seo_title_suffix' => "— {$appName}",
-            'seo_meta_description' => 'Download videos, MP3 audio, and shared files from TeraBox, YouTube, Facebook, Instagram, TikTok, and X in HD or 4K. Fast, mobile-friendly, and free.',
+            'seo_meta_description' => 'Download videos, MP3 audio, and shared files from TeraBox, YouTube, Facebook, Instagram, and X/Twitter in HD or 4K. Fast, mobile-friendly, and free.',
             'seo_meta_keywords' => 'HOA Downloader, TeraBox video downloader, online video downloader, save video MP4, download MP3 audio, HelpOfAi',
             'seo_author' => (string) config('app.author', 'Rajib Adhikary and the HelpOfAi team'),
             'seo_robots' => 'index, follow',

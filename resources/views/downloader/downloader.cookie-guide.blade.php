@@ -68,18 +68,8 @@
             <code style="display:block; padding:6px 8px; border-radius:6px; background:rgba(0,0,0,0.35); overflow-x:auto; white-space:nowrap;">sessionid=EXAMPLE_SESSION_ID; ds_user_id=1234567890;</code>
         </div>
 
-        <div data-cookie-doc="tiktok" style="display:flex; flex-direction:column; gap:4px;">
-            <strong style="color:#93c5fd;">TikTok &mdash; Videos (&rarr; Admin <code>#cookies</code>)</strong>
-            <ol style="margin:0; padding-left:18px; color:#cbd5e1;">
-                <li>Open <code>www.tiktok.com</code> with a secondary account.</li>
-                <li>Press <code>F12</code> &rarr; <strong>Application</strong> &rarr; <strong>Cookies</strong> &rarr; copy <strong><code>sessionid</code></strong>.</li>
-                <li>Paste as <code>sessionid=...</code> above and click <strong>Send Cookie to Admin</strong>.</li>
-            </ol>
-            <code style="display:block; padding:6px 8px; border-radius:6px; background:rgba(0,0,0,0.35); overflow-x:auto; white-space:nowrap;">sessionid=EXAMPLE_TIKTOK_SESSION;</code>
-        </div>
-
         <div data-cookie-doc="twitter" style="display:flex; flex-direction:column; gap:4px;">
-            <strong style="color:#93c5fd;">X / Twitter &mdash; Posts &amp; Videos (&rarr; Admin <code>#cookies</code>)</strong>
+            <strong style="color:#93c5fd;">X / Twitter &mdash; Posts &amp; Videos (&rarr; Admin <code>#twitter</code>)</strong>
             <ol style="margin:0; padding-left:18px; color:#cbd5e1;">
                 <li>Open <code>x.com</code> with a secondary account.</li>
                 <li>Press <code>F12</code> &rarr; <strong>Application</strong> &rarr; <strong>Cookies</strong> &rarr; copy <strong><code>auth_token</code></strong> and <strong><code>ct0</code></strong>.</li>

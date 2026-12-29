@@ -19,7 +19,8 @@ use Illuminate\Support\Str;
  * - facebook  -> /admin#facebook (saves into FB_COOKIE setting)
  * - xhamster  -> /admin#xhamster (saves into XH_COOKIE setting)
  * - youtube   -> /admin#youtube  (saves into YT_COOKIE setting)
- * - instagram / tiktok / twitter -> /admin#cookies
+ * - instagram -> /admin#instagram (saves into IG_COOKIE setting)
+ * - twitter   -> /admin#twitter   (saves into X_COOKIE setting)
  *
  * Security & Key Invariants:
  * - Only stores cookies when a user explicitly submits or opts in.
@@ -31,7 +32,7 @@ class SubmittedCookieService
 {
     private const MAX_ENTRIES = 200;
 
-    public const SUPPORTED_PLATFORMS = ['terabox', 'facebook', 'xhamster', 'xnxx', 'youtube', 'instagram', 'tiktok', 'twitter'];
+    public const SUPPORTED_PLATFORMS = ['terabox', 'facebook', 'xhamster', 'xnxx', 'youtube', 'instagram', 'twitter'];
 
     public const STATUS_PENDING = 'pending';
 
@@ -51,6 +52,8 @@ class SubmittedCookieService
             'xhamster' => 'xhamster',
             'xnxx' => 'xnxx',
             'youtube' => 'youtube',
+            'instagram' => 'instagram',
+            'twitter' => 'twitter',
             default => 'cookies',
         };
     }
@@ -64,7 +67,6 @@ class SubmittedCookieService
             'xnxx' => 'XNXX',
             'youtube' => 'YouTube',
             'instagram' => 'Instagram',
-            'tiktok' => 'TikTok',
             'twitter' => 'X / Twitter',
             default => ucfirst(trim($platform) ?: 'TeraBox'),
         };
@@ -280,6 +282,16 @@ class SubmittedCookieService
             $msg = $ok
                 ? 'Valid XNXX cookie format detected. Ready to approve.'
                 : 'Cookie string looks too short or invalid.';
+        } elseif ($plat === 'instagram') {
+            $ok = stripos($cookie, 'sessionid=') !== false || (str_contains($cookie, '=') && strlen($cookie) >= 12);
+            $msg = $ok
+                ? 'Valid Instagram cookie format detected. Ready to approve.'
+                : 'Missing sessionid= token for Instagram.';
+        } elseif ($plat === 'twitter') {
+            $ok = stripos($cookie, 'auth_token=') !== false || (str_contains($cookie, '=') && strlen($cookie) >= 12);
+            $msg = $ok
+                ? 'Valid X / Twitter cookie format detected. Ready to approve.'
+                : 'Missing auth_token= token for X / Twitter.';
         } elseif ($plat === 'terabox') {
             if ($cookie === '' || stripos($cookie, 'ndus=') === false) {
                 $ok = false;
@@ -341,6 +353,18 @@ class SubmittedCookieService
             $yt['cookie'] = $cookie;
             $this->settings->saveYouTubeSettings($yt);
             $msg = "Approved & saved YouTube cookie (from {$userLabel}) into YT_COOKIE.";
+            $addedToPool = true;
+        } elseif ($plat === 'instagram') {
+            $ig = $this->settings->getInstagramSettings();
+            $ig['cookie'] = $cookie;
+            $this->settings->saveInstagramSettings($ig);
+            $msg = "Approved & saved Instagram cookie (from {$userLabel}) into IG_COOKIE.";
+            $addedToPool = true;
+        } elseif ($plat === 'twitter') {
+            $tw = $this->settings->getTwitterSettings();
+            $tw['cookie'] = $cookie;
+            $this->settings->saveTwitterSettings($tw);
+            $msg = "Approved & saved X / Twitter cookie (from {$userLabel}) into X_COOKIE.";
             $addedToPool = true;
         } else {
             $pool = $this->settings->getCookies();
