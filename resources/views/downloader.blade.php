@@ -86,7 +86,8 @@
 {!! view()->file(resource_path('views/downloader/downloader.studio.blade.php'), $__data)->render() !!}
 {!! view()->file(resource_path('views/downloader/downloader.download-modal.blade.php'), $__data)->render() !!}
 
-<script src="/js/hoa-player.js?v=2.0.0"></script>
+<script src="/js/hoa-player-abr.js?v=2.1.1"></script>
+<script src="/js/hoa-player.js?v=2.1.1"></script>
 <script>
 (() => {
 {!! view()->file(resource_path('views/downloader/downloader.core-script.blade.php'), $__data)->render() !!}

@@ -307,7 +307,8 @@
     <div class="dl-popup-body" id="fbDlList"></div>
 </div>
 
-<script src="/js/hoa-player.js?v=2.0.0"></script>
+<script src="/js/hoa-player-abr.js?v=2.1.1"></script>
+<script src="/js/hoa-player.js?v=2.1.1"></script>
 <script>
 (() => {
     const form = document.getElementById('fbResolveForm');

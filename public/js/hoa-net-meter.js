@@ -440,6 +440,11 @@
             pushSample(val);
             renderAll();
         },
+        getLatestBps() {
+            return state.activeBps > 0 && Date.now() - state.activeAt < 15000
+                ? state.activeBps
+                : (state.lastProbeBps || 0);
+        },
         runTest: runLiveTest,
     };
 

@@ -95,14 +95,57 @@
     font-size: 0.63rem;
     font-weight: 800;
     letter-spacing: 0.03em;
-    padding: 2px 6px;
+    padding: 3px 7px;
     border-radius: 6px;
     color: #bae6fd;
     background: rgba(14, 165, 233, 0.2);
     border: 1px solid rgba(56, 189, 248, 0.4);
     white-space: nowrap;
     flex-shrink: 0;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.14s ease, border-color 0.14s ease;
 }
+.hoa-vp-qpill:hover { background: rgba(14, 165, 233, 0.34); border-color: rgba(125, 211, 252, 0.7); }
+.hoa-vp-qmenu {
+    position: absolute;
+    right: 42px;
+    bottom: 58px;
+    min-width: 158px;
+    max-height: calc(100% - 76px);
+    overflow-y: auto;
+    background: rgba(15, 23, 42, 0.96);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(148, 163, 184, 0.32);
+    border-radius: 10px;
+    padding: 5px;
+    display: none;
+    flex-direction: column;
+    gap: 2px;
+    z-index: 12;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.62);
+}
+.hoa-vp-qmenu.open { display: flex; }
+.hoa-vp-qitem {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 6px 9px;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
+    color: #e2e8f0;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    font-family: inherit;
+}
+.hoa-vp-qitem:hover { background: rgba(255, 255, 255, 0.1); }
+.hoa-vp-qitem.active { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+.hoa-vp-qcheck { font-weight: 800; color: #34d399; }
 .hoa-vp-resume {
     position: absolute;
     bottom: 62px;
@@ -169,21 +212,69 @@
     opacity: 0;
     pointer-events: none;
 }
-.hoa-vp-spinner {
+.hoa-vp-loader {
     position: absolute;
     top: 50%; left: 50%;
     transform: translate(-50%, -50%);
-    width: 40px; height: 40px;
-    border: 3px solid rgba(255, 255, 255, 0.22);
-    border-top-color: #3b82f6;
+    width: 78px; height: 78px;
     border-radius: 999px;
-    z-index: 7;
+    background: rgba(2, 6, 23, 0.78);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
     display: none;
-    animation: hoaVpSpin 0.8s linear infinite;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    z-index: 7;
     pointer-events: none;
 }
-.hoa-vp.is-buffering .hoa-vp-spinner { display: block; }
-@keyframes hoaVpSpin { to { transform: translate(-50%, -50%) rotate(360deg); } }
+.hoa-vp.is-buffering .hoa-vp-loader { display: flex; }
+.hoa-vp-ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+}
+.hoa-vp-ring-bg {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.16);
+    stroke-width: 4;
+}
+.hoa-vp-ring-fg {
+    fill: none;
+    stroke: #38bdf8;
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-dasharray: 201.06;
+    stroke-dashoffset: 185;
+    transition: stroke-dashoffset 0.16s linear;
+}
+.hoa-vp-load-pct {
+    color: #f8fafc;
+    font-size: 0.92rem;
+    font-weight: 800;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+}
+.hoa-vp-load-sub {
+    color: #93c5fd;
+    font-size: 0.56rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-top: 1px;
+    max-width: 60px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.hoa-vp-qpill.is-auto {
+    background: rgba(16, 185, 129, 0.22);
+    border-color: rgba(52, 211, 153, 0.5);
+    color: #6ee7b7;
+}
 
 .hoa-vp-toast {
     position: absolute;
@@ -318,27 +409,50 @@
 .hoa-vp-progress:hover .hoa-vp-track,
 .hoa-vp-progress.is-scrubbing .hoa-vp-track { height: 6px; }
 .hoa-vp-buffered {
+    position: absolute; left: 0; top: 0; bottom: 0; right: 0;
+    border-radius: 999px;
+    pointer-events: none;
+    overflow: hidden;
+}
+.hoa-vp-buf-seg {
+    position: absolute;
+    top: 0; bottom: 0;
+    background: rgba(255, 255, 255, 0.36);
+    border-radius: 999px;
+}
+.hoa-vp-hover {
     position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.36);
+    background: rgba(255, 255, 255, 0.22);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.12s ease;
 }
+.hoa-vp-progress:hover .hoa-vp-hover,
+.hoa-vp-progress.is-scrubbing .hoa-vp-hover { opacity: 1; }
 .hoa-vp-played {
     position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
     border-radius: 999px;
     background: linear-gradient(90deg, #2563eb, #38bdf8 55%, #10b981);
     box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
+    pointer-events: none;
 }
 .hoa-vp-played::after {
     content: '';
     position: absolute;
-    right: -5px;
+    right: -6px;
     top: 50%;
-    transform: translateY(-50%);
-    width: 11px;
-    height: 11px;
+    transform: translateY(-50%) scale(1);
+    width: 12px;
+    height: 12px;
     border-radius: 999px;
     background: #fff;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+    transition: transform 0.12s ease;
+}
+.hoa-vp-progress:hover .hoa-vp-played::after,
+.hoa-vp-progress.is-scrubbing .hoa-vp-played::after {
+    transform: translateY(-50%) scale(1.25);
 }
 .hoa-vp-tip {
     position: absolute;
@@ -468,6 +582,8 @@
     .hoa-vp-top { padding: 6px 10px 16px; }
     .hoa-vp-title { font-size: 0.74rem; }
     .hoa-vp-center-btn { width: 48px; height: 48px; }
+    .hoa-vp-loader { width: 64px; height: 64px; }
+    .hoa-vp-load-pct { font-size: 0.78rem; }
     .hoa-vp-controls { padding: 14px 8px 6px; gap: 2px; }
     .hoa-vp-btn { height: 28px; min-width: 28px; padding: 0 5px; }
     .hoa-vp-time { font-size: 0.68rem; }
