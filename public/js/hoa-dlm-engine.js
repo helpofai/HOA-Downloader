@@ -23,9 +23,74 @@
  */
 (() => {
     const THREADS_KEY = 'hoa_dlm_threads';
+    const SPEED_LIMIT_KEY = 'hoa_dlm_speed_limit_bps';
     const MIN_MULTIPART_BYTES = 4 * 1024 * 1024; // 4 MB
     const MAX_MULTIPART_BYTES = 500 * 1024 * 1024; // 500 MB
     const DEFAULT_PART_SIZE = 4 * 1024 * 1024; // 4 MB parts
+    let throttleNextAt = 0;
+
+    function getSpeedLimitBps() {
+        try {
+            const v = Number(localStorage.getItem(SPEED_LIMIT_KEY) || 0);
+            return Number.isFinite(v) && v >= 0 ? v : 0;
+        } catch { return 0; }
+    }
+
+    function setSpeedLimitBps(bps) {
+        const val = Number.isFinite(Number(bps)) && Number(bps) > 0 ? Math.round(Number(bps)) : 0;
+        try { localStorage.setItem(SPEED_LIMIT_KEY, String(val)); } catch {}
+        throttleNextAt = 0;
+        return val;
+    }
+
+    /**
+     * Shared token-bucket byte pacer across single-stream & parallel Range downloads.
+     * Changing the speed limit dropdown takes effect immediately mid-download.
+     */
+    async function throttleChunk(byteLength, signal = null) {
+        const limit = getSpeedLimitBps();
+        if (limit <= 0 || !byteLength) return;
+        const now = performance.now();
+        const startAt = Math.max(now, throttleNextAt);
+        const delayMs = Math.min(2000, Math.max(0, startAt - now));
+        throttleNextAt = startAt + (byteLength / limit) * 1000;
+        if (delayMs < 12) return;
+        await new Promise((resolve, reject) => {
+            const t = setTimeout(resolve, delayMs);
+            if (signal) {
+                const onAbort = () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')); };
+                if (signal.aborted) return onAbort();
+                signal.addEventListener('abort', onAbort, { once: true });
+            }
+        });
+    }
+
+    function renderPartsBar(container, totalParts, statesMap) {
+        if (!container || !totalParts || totalParts <= 0) return;
+        container.hidden = false;
+        const capped = Math.min(totalParts, 48);
+        if (container.childElementCount !== capped) {
+            container.innerHTML = '';
+            for (let i = 0; i < capped; i++) {
+                const seg = document.createElement('span');
+                seg.className = 'dlm-part-seg';
+                container.appendChild(seg);
+            }
+        }
+        const ratio = totalParts / capped;
+        for (let b = 0; b < capped; b++) {
+            const start = Math.floor(b * ratio);
+            const end = Math.max(start + 1, Math.floor((b + 1) * ratio));
+            let doneCount = 0; let hasActive = false;
+            for (let p = start; p < end; p++) {
+                const st = statesMap.get(p);
+                if (st === 'done') doneCount++;
+                else if (st === 'active') hasActive = true;
+            }
+            const seg = container.children[b];
+            seg.className = 'dlm-part-seg' + (doneCount === (end - start) ? ' done' : (hasActive || doneCount > 0 ? ' active' : ''));
+        }
+    }
 
     function getThreads() {
         try {
@@ -99,6 +164,7 @@
         threads,
         signal,
         onProgress,
+        partsBarEl = null,
         savedParts = null,
     }) {
         const concurrency = Math.max(1, Math.min(4, Number(threads || getThreads())));
@@ -109,6 +175,7 @@
         const ranges = buildRanges(totalBytes);
         const completed = new Map();
         const inFlightBytes = new Map();
+        const partStates = new Map();
         let contentType = 'application/octet-stream';
         let disposition = '';
 
@@ -117,11 +184,13 @@
             for (const row of savedParts) {
                 if (row && Number.isInteger(row.seq) && row.data && row.data.byteLength > 0) {
                     completed.set(row.seq, row.data);
+                    partStates.set(row.seq, 'done');
                 }
             }
         }
 
         const emitProgress = () => {
+            if (partsBarEl) renderPartsBar(partsBarEl, ranges.length, partStates);
             if (typeof onProgress !== 'function') return;
             let doneBytes = 0;
             for (const b of completed.values()) doneBytes += b.byteLength;
@@ -152,6 +221,8 @@
                 if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
                 const part = queue.shift();
                 if (!part) break;
+                partStates.set(part.idx, 'active');
+                emitProgress();
                 const expectedLen = part.end - part.start + 1;
                 try {
                     const res = await fetch(url, {
@@ -175,6 +246,7 @@
                             const { done, value } = await reader.read();
                             if (done) break;
                             if (value && value.byteLength > 0) {
+                                await throttleChunk(value.byteLength, signal);
                                 partChunks.push(value);
                                 got += value.byteLength;
                                 inFlightBytes.set(part.idx, got);
@@ -195,6 +267,7 @@
                     let off = 0;
                     for (const c of partChunks) { merged.set(c, off); off += c.byteLength; }
                     completed.set(part.idx, merged);
+                    partStates.set(part.idx, 'done');
                     if (store) {
                         store.saveChunk(taskKey, part.idx, merged).catch(() => {});
                     }
@@ -268,7 +341,7 @@
      * Try parallel multi-part Range download (using saved IndexedDB parts when present).
      * Returns completed result object or null when falling back to single-stream fetch.
      */
-    async function tryParallelDownload({ url, filename, knownTotalBytes, signal, onProgress, tagEl, statusEl, opts }) {
+    async function tryParallelDownload({ url, filename, knownTotalBytes, signal, onProgress, partsBarEl, tagEl, statusEl, opts }) {
         const threads = getThreads();
         if (threads <= 1 || opts?.disableMultipart) return null;
         const store = window.HoaDlmStore;
@@ -279,18 +352,23 @@
         if (tagEl) tagEl.textContent = `${tagEl.textContent.split(' • ')[0]} • ${threads}x Multi-Part`;
         if (statusEl) statusEl.textContent = savedParts?.length ? `Resuming ${threads}x` : `Downloading ${threads}x`;
         return downloadParallel({
-            url, taskKey, filename, totalBytes: probe.totalBytes, threads, signal, onProgress, savedParts,
+            url, taskKey, filename, totalBytes: probe.totalBytes, threads, signal, onProgress, partsBarEl, savedParts,
         });
     }
 
     /**
-     * Bind the 1x/2x/4x threads selector and display any resumable paused downloads saved in IndexedDB.
+     * Bind the 1x/2x/4x threads selector, speed limiter, and saved IndexedDB resume cards.
      */
     function initUi() {
         const sel = document.getElementById('dlmThreadsSelect');
         if (sel) {
             sel.value = String(getThreads());
             sel.addEventListener('change', () => setThreads(Number(sel.value)));
+        }
+        const spdSel = document.getElementById('dlmSpeedLimitSelect');
+        if (spdSel) {
+            spdSel.value = String(getSpeedLimitBps());
+            spdSel.addEventListener('change', () => setSpeedLimitBps(Number(spdSel.value)));
         }
         const list = document.getElementById('downloadManagerList');
         const store = window.HoaDlmStore;
@@ -348,6 +426,10 @@
     window.HoaDlmEngine = {
         getThreads,
         setThreads,
+        getSpeedLimitBps,
+        setSpeedLimitBps,
+        throttleChunk,
+        renderPartsBar,
         probeRangeSupport,
         downloadParallel,
         tryParallelDownload,

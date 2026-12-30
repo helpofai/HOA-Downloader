@@ -106,13 +106,22 @@ class FlixmateInspiredUpgradesTest extends TestCase
 
         $modal = (string) file_get_contents(resource_path('views/downloader/downloader.download-modal.blade.php'));
         $this->assertStringContainsString('id="dlmThreadsSelect"', $modal);
+        $this->assertStringContainsString('id="dlmSpeedLimitSelect"', $modal);
         $this->assertStringContainsString('hoa-dlm-store.js', $modal);
         $this->assertStringContainsString('hoa-dlm-engine.js', $modal);
 
         $dlm = (string) file_get_contents(resource_path('views/downloader/downloader.download-manager-script.blade.php'));
-        $this->assertStringContainsString('window.hoaStartManagedDownload = startManagedDownload;', $dlm);
         $this->assertStringContainsString('tryParallelDownload', $dlm);
-        $this->assertStringContainsString('fetchAndMergeWasm', $dlm);
+        $this->assertStringContainsString('throttleChunk', $dlm);
+        $this->assertStringContainsString('data-field="parts-bar"', $dlm);
+
+        $transcode = (string) file_get_contents(resource_path('views/downloader/downloader.transcode-script.blade.php'));
+        $this->assertStringContainsString('window.hoaStartManagedDownload = startManagedDownload;', $transcode);
+        $this->assertStringContainsString('fetchAndMergeWasm', $transcode);
+
+        $this->assertStringContainsString('throttleChunk', $engine);
+        $this->assertStringContainsString('renderPartsBar', $engine);
+        $this->assertStringContainsString('use ExportsEnvSettings;', (string) file_get_contents(app_path('Services/SettingsService.php')));
     }
 
     public function test_ytdlp_impersonate_setting_persists_and_renders_in_admin_view(): void
