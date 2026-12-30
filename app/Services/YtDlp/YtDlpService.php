@@ -141,6 +141,31 @@ class YtDlpService
         return null;
     }
 
+    /**
+     * Detect whether yt-dlp has curl_cffi TLS-fingerprint impersonation targets installed.
+     */
+    public function detectImpersonateSupport(bool $forceRefresh = false): bool
+    {
+        $bin = $this->resolveBinaryPath();
+        if ($bin === null || ! $this->canExecuteProcesses()) {
+            return false;
+        }
+        $cacheKey = 'terabox:ytdlp:impersonate_ready:'.md5($bin);
+        if ($forceRefresh) {
+            Cache::forget($cacheKey);
+        }
+
+        return (bool) Cache::remember($cacheKey, 600, function () use ($bin): bool {
+            $res = $this->runCommand([...$this->buildInvocation($bin), '--list-impersonate-targets'], 8);
+            if ($res['exit_code'] !== 0) {
+                return false;
+            }
+            $out = strtolower($res['stdout']);
+
+            return str_contains($out, 'chrome') && ! str_contains($out, 'unavailable');
+        });
+    }
+
     public function version(bool $forceRefresh = false): ?string
     {
         $bin = $this->resolveBinaryPath();
@@ -243,6 +268,7 @@ class YtDlpService
             'binary_not_executable' => $unexecFile,
             'version' => $ver,
             'js_runtime' => $jsRuntime,
+            'impersonate_ready' => $procSpawn && $bin !== null ? $this->detectImpersonateSupport($forceRefresh) : false,
             'python_binary' => $procSpawn ? $this->detectPythonBinary() : null,
             'ffmpeg_ready' => ! empty($ffmpeg['server_ready']),
             'ffmpeg_path' => $ffmpeg['binary_path'] ?? null,
@@ -313,6 +339,12 @@ class YtDlpService
 
             if (! empty($settings['auto_geo_bypass'])) {
                 $args[] = '--geo-bypass';
+            }
+
+            if (! empty($settings['use_impersonate']) && $this->detectImpersonateSupport()) {
+                $impTarget = preg_replace('/[^a-z0-9_.:-]/i', '', (string) ($settings['impersonate'] ?? 'chrome')) ?: 'chrome';
+                $args[] = '--impersonate';
+                $args[] = $impTarget;
             }
 
             $jsRt = $this->detectJsRuntime();

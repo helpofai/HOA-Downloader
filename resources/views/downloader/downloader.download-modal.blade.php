@@ -10,6 +10,11 @@
             <span class="dlm-count-pill" id="dlmSummaryPill">0 active</span>
         </div>
         <div class="dlm-head-actions">
+            <select id="dlmThreadsSelect" class="dlm-icon-btn" title="Parallel Range connections (IDM-style multi-part download)" aria-label="Download connections" style="padding:2px 4px;">
+                <option value="1">1x</option>
+                <option value="2">2x</option>
+                <option value="4" selected>4x</option>
+            </select>
             <button type="button" class="dlm-icon-btn" id="dlmPauseAllBtn" title="Pause or resume all active downloads" style="display:none;">Pause All</button>
             <button type="button" class="dlm-icon-btn" id="dlmNotifyBtn" title="Enable background completion alerts">Bell</button>
             <button type="button" class="dlm-icon-btn" id="dlmClearBtn" title="Clear completed downloads">Clear</button>
@@ -28,6 +33,8 @@
     </div>
     <div class="dlm-resize" id="dlmResizeHandle" title="Drag to resize" aria-hidden="true"></div>
 </div>
+<script defer src="{{ asset('js/hoa-dlm-store.js') }}?v=1.0.0"></script>
+<script defer src="{{ asset('js/hoa-dlm-engine.js') }}?v=1.0.0"></script>
 <script defer src="{{ asset('js/hoa-dlm-resize.js') }}?v=1.0.1"></script>
 
 <button type="button" class="dl-bg-pill" id="dlBgPill" title="Open background downloads">

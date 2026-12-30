@@ -153,7 +153,9 @@
                 if (kbpsChip > 0) {
                     chips.push({ label: `${kbpsChip} kbps` });
                 }
-                if (match.has_audio === false) {
+                if (match.muxed_audio) {
+                    chips.push({ label: match.mux_mode === 'browser_wasm' ? 'WASM Mux' : 'HD+Audio', kind: 'size' });
+                } else if (match.has_audio === false) {
                     chips.push({ label: 'Video Only' });
                 } else if (matchIsHls) {
                     chips.push({ label: 'HLS→MP4' });
@@ -188,14 +190,17 @@
                     actions.appendChild(playBtn);
                 }
 
-                if (isWasmRemux) {
+                if (isWasmRemux || (match.mux_mode === 'browser_wasm' && match.mux_audio_url)) {
+                    const isDualMux = match.mux_mode === 'browser_wasm' && Boolean(match.mux_audio_url);
                     const dlBtn = document.createElement('button');
                     dlBtn.type = 'button';
                     dlBtn.className = 'btn btn-success btn-sm btn-dl';
-                    dlBtn.dataset.defaultLabel = 'Download MP4';
-                    dlBtn.innerHTML = `${DOWNLOAD_ICON_SVG}<span class="dl-btn-label">Download MP4</span>`;
+                    dlBtn.dataset.defaultLabel = isDualMux ? 'Mux MP4' : 'Download MP4';
+                    dlBtn.innerHTML = `${DOWNLOAD_ICON_SVG}<span class="dl-btn-label">${dlBtn.dataset.defaultLabel}</span>`;
                     dlBtn.onclick = () => startManagedTranscodeDownload({
                         sourceUrl: dlUrl,
+                        muxAudioUrl: isDualMux ? appendCustomParams(match.mux_audio_url) : null,
+                        muxAudioExt: isDualMux ? (match.mux_audio_format || 'm4a') : null,
                         title: baseTitle,
                         filename: sanitizeDownloadFilename(`${baseTitle}_${title}`, 'mp4'),
                         quality: title,

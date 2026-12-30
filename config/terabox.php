@@ -392,6 +392,8 @@ return [
         'use_proxy_pool' => filter_var(env('YTDLP_USE_PROXY_POOL', true), FILTER_VALIDATE_BOOLEAN),
         'use_platform_cookies' => filter_var(env('YTDLP_USE_PLATFORM_COOKIES', true), FILTER_VALIDATE_BOOLEAN),
         'auto_geo_bypass' => filter_var(env('YTDLP_AUTO_GEO_BYPASS', true), FILTER_VALIDATE_BOOLEAN),
+        'use_impersonate' => filter_var(env('YTDLP_USE_IMPERSONATE', false), FILTER_VALIDATE_BOOLEAN),
+        'impersonate' => env('YTDLP_IMPERSONATE') ?: null,
         'js_runtime' => env('YTDLP_JS_RUNTIME') ?: null,
         'pot_provider_url' => env('YTDLP_POT_PROVIDER_URL') ?: null,
         'player_clients' => env('YTDLP_PLAYER_CLIENTS') ?: null,

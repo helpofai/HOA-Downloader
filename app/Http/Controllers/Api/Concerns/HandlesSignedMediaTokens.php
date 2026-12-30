@@ -146,6 +146,122 @@ trait HandlesSignedMediaTokens
         );
     }
 
+    /**
+     * Select the best native audio track from a resolved media payload for adaptive HD/4K muxing.
+     * Prefers AAC/M4A/MP4 tracks so FFmpeg can use lossless `-c:a copy` instead of re-encoding.
+     *
+     * @param  array<string, mixed>  $result
+     * @return array<string, mixed>|null
+     */
+    private function pickBestMuxAudio(array $result): ?array
+    {
+        $candidates = array_filter(
+            (array) ($result['audio_formats'] ?? []),
+            static fn (mixed $a): bool => is_array($a) && empty($a['requires_ffmpeg']) && ! empty($a['url'])
+        );
+        if ($candidates === []) {
+            return null;
+        }
+
+        usort($candidates, static function (array $a, array $b): int {
+            $aCopy = in_array(strtolower((string) ($a['format'] ?? '')), ['m4a', 'mp4', 'aac'], true) ? 1 : 0;
+            $bCopy = in_array(strtolower((string) ($b['format'] ?? '')), ['m4a', 'mp4', 'aac'], true) ? 1 : 0;
+            if ($aCopy !== $bCopy) {
+                return $bCopy <=> $aCopy;
+            }
+            $aBit = (int) preg_replace('/\D+/', '', (string) ($a['bitrate_kbps'] ?? $a['bitrate'] ?? '0'));
+            $bBit = (int) preg_replace('/\D+/', '', (string) ($b['bitrate_kbps'] ?? $b['bitrate'] ?? '0'));
+
+            return $bBit <=> $aBit;
+        });
+
+        return $candidates[0] ?? null;
+    }
+
+    /**
+     * Attach server-FFmpeg live mux (or browser WASM dual-track mux metadata) to video-only
+     * adaptive qualities (YouTube 1080p/2K/4K/8K, Facebook DASH, yt-dlp video-only).
+     *
+     * @param  array<string, mixed>  $q
+     * @param  array<string, mixed>  $result
+     * @param  array<string, mixed>|null  $bestAudio
+     * @return array<string, mixed>
+     */
+    private function applyAdaptiveMuxMetadata(
+        array $q,
+        array $result,
+        ?array $bestAudio,
+        string $safeBase,
+        ?string $apiKey,
+        ?int $userId,
+        string $referer,
+        ?string $streamUserAgent,
+        bool $forceRelay,
+        ?FfmpegService $ffmpeg = null,
+    ): array {
+        if (($q['has_audio'] ?? true) !== false || $bestAudio === null || empty($q['url']) || $this->isHlsMediaPayload($q)) {
+            return $q;
+        }
+
+        $ff = $ffmpeg ?? app(FfmpegService::class);
+        $copyAudio = in_array(strtolower((string) ($bestAudio['format'] ?? '')), ['m4a', 'mp4', 'aac'], true);
+        $qualityTag = (string) ($q['quality'] ?? 'hd');
+        $cleanLabel = trim((string) preg_replace('/\s*\(video\s*only\)/i', '', (string) ($q['label'] ?? strtoupper($qualityTag))));
+
+        if ($ff->isServerReady()) {
+            $token = $this->mintSignedMediaToken('terabox:media:tok:', [
+                'mux_mode' => true,
+                'url' => (string) $q['url'],
+                'audio_url' => (string) $bestAudio['url'],
+                'copy_audio' => $copyAudio,
+                'filename' => "{$safeBase}_{$qualityTag}.mp4",
+                'mime_type' => 'video/mp4',
+                'referer' => $referer,
+                'user_agent' => $q['user_agent'] ?? $streamUserAgent,
+                'force_relay' => $forceRelay,
+                'user_id' => $userId,
+                'platform' => (string) ($result['platform'] ?? 'media'),
+                'platform_label' => (string) ($result['platform_label'] ?? 'Media'),
+                'title' => (string) ($result['metadata']['title'] ?? $safeBase),
+                'thumbnail' => $result['metadata']['thumbnail'] ?? null,
+                'quality' => $qualityTag,
+                'format' => 'mp4',
+            ]);
+            $params = http_build_query(array_filter(['token' => $token, 'api_key' => $apiKey]));
+            $muxUrl = url('/api/media/transcode').'?'.$params;
+            $q['raw_video_download_url'] = $q['download_url'] ?? null;
+            $q['mux_download_url'] = $muxUrl;
+            $q['download_url'] = $muxUrl;
+            $q['has_audio'] = true;
+            $q['muxed_audio'] = true;
+            $q['mux_mode'] = 'server';
+            $q['label'] = "{$cleanLabel} (HD+Audio)";
+        } elseif ($ff->isBrowserWasmReady()) {
+            $audioToken = $this->mintSignedMediaToken('terabox:media:tok:', [
+                'url' => (string) $bestAudio['url'],
+                'filename' => "{$safeBase}_audio.".($bestAudio['format'] ?? 'm4a'),
+                'mime_type' => (string) ($bestAudio['mime_type'] ?? 'audio/mp4'),
+                'referer' => $referer,
+                'user_agent' => $bestAudio['user_agent'] ?? $streamUserAgent,
+                'force_relay' => $forceRelay,
+                'user_id' => $userId,
+                'platform' => (string) ($result['platform'] ?? 'media'),
+                'platform_label' => (string) ($result['platform_label'] ?? 'Media'),
+                'title' => (string) ($result['metadata']['title'] ?? $safeBase),
+                'quality' => (string) ($bestAudio['bitrate'] ?? 'audio'),
+                'format' => (string) ($bestAudio['format'] ?? 'm4a'),
+            ]);
+            $aParams = http_build_query(array_filter(['token' => $audioToken, 'api_key' => $apiKey]));
+            $q['mux_mode'] = 'browser_wasm';
+            $q['mux_audio_url'] = url('/api/media/download').'?'.$aParams;
+            $q['mux_audio_format'] = (string) ($bestAudio['format'] ?? 'm4a');
+            $q['muxed_audio'] = true;
+            $q['label'] = "{$cleanLabel} (WASM Mux)";
+        }
+
+        return $q;
+    }
+
     private function extractRequestApiKey(Request $request): ?string
     {
         $key = $request->header('X-API-Key')

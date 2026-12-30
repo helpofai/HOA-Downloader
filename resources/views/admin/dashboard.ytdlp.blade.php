@@ -64,6 +64,10 @@
                                     Pass <code>--geo-bypass</code> (helps soft region checks; does not bypass hard UK 451 IP bans)
                                 </label>
                                 <label class="check">
+                                    <input type="checkbox" name="use_impersonate" value="1" {{ !empty($ytdlpSettings['use_impersonate']) ? 'checked' : '' }}>
+                                    Pass <code>--impersonate</code> when <code>curl_cffi</code> is available (matches real browser TLS fingerprint; safe no-op if absent)
+                                </label>
+                                <label class="check">
                                     <input type="checkbox" name="log_enabled" value="1" {{ !empty($ytdlpSettings['log_enabled']) ? 'checked' : '' }}>
                                     Write redacted execution logs to <code>storage/logs/ytdlp.log</code>
                                 </label>
@@ -117,11 +121,19 @@
                                 <div>
                                     <label for="ydPotUrl">PO-Token Provider URL (optional)</label>
                                     <input type="url" id="ydPotUrl" name="pot_provider_url" value="{{ $ytdlpSettings['pot_provider_url'] ?? '' }}" placeholder="http://127.0.0.1:4416">
+                                    <div class="muted" style="font-size:11px; margin-top:3px;">Example: <code>http://127.0.0.1:4416</code>. Leave blank if you do not run a PO-Token helper.</div>
                                 </div>
                                 <div>
                                     <label for="ydClients">YouTube Player Clients (optional)</label>
                                     <input type="text" id="ydClients" name="player_clients" value="{{ $ytdlpSettings['player_clients'] ?? '' }}" placeholder="Leave blank for yt-dlp default">
+                                    <div class="muted" style="font-size:11px; margin-top:3px;">Example: <code>ios,android_vr</code>. Blank uses yt-dlp defaults.</div>
                                 </div>
+                            </div>
+
+                            <div style="margin-bottom:12px;">
+                                <label for="ydImpersonate">TLS Impersonate Target (optional, requires <code>curl_cffi</code>)</label>
+                                <input type="text" id="ydImpersonate" name="impersonate" value="{{ $ytdlpSettings['impersonate'] ?? '' }}" placeholder="chrome (default when enabled)">
+                                <div class="muted" style="font-size:11px; margin-top:3px;">Safe example: <code>chrome</code> or <code>chrome-131</code>. Only applied when the preflight table reports <code>curl_cffi</code> Ready. Leaving blank defaults to <code>chrome</code> when the checkbox above is on.</div>
                             </div>
 
                             <div class="row-actions" style="flex-wrap:wrap; gap:8px;">
@@ -177,6 +189,11 @@
                                         <td>JS Runtime</td>
                                         <td><span class="pill {{ !empty($ytdlpStatus['js_runtime']) ? 'ok' : 'warn' }}">{{ $ytdlpStatus['js_runtime'] ?? 'Not Found' }}</span></td>
                                         <td class="muted">Recommended: <code>deno</code> or <code>node</code> for YT challenges</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>curl_cffi</code> TLS Impersonate</td>
+                                        <td><span class="pill {{ !empty($ytdlpStatus['impersonate_ready']) ? 'ok' : 'warn' }}">{{ !empty($ytdlpStatus['impersonate_ready']) ? 'Ready' : 'Optional' }}</span></td>
+                                        <td class="muted">Enables <code>--impersonate chrome</code> for strict TLS checks</td>
                                     </tr>
                                     <tr>
                                         <td>Server <code>ffmpeg</code></td>

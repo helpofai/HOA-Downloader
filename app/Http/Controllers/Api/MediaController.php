@@ -237,7 +237,8 @@ class MediaController extends Controller
             }, $result['files']);
         }
 
-        $result['video_qualities'] = array_map(function (array $q) use ($validated, $pwd, $apiKey, $safeBase, $result, $userId, $forceRelay, $streamUserAgent): array {
+        $bestMuxAudio = $this->pickBestMuxAudio($result);
+        $result['video_qualities'] = array_map(function (array $q) use ($validated, $pwd, $apiKey, $safeBase, $result, $userId, $forceRelay, $streamUserAgent, $bestMuxAudio): array {
             if (($q['source_type'] ?? '') === 'terabox_direct') {
                 $params = http_build_query(array_filter([
                     'url' => $validated['url'],
@@ -325,6 +326,18 @@ class MediaController extends Controller
                 $params = http_build_query(array_filter(['token' => $token, 'api_key' => $apiKey]));
                 $q['stream_url'] = url('/api/media/stream').'?'.$params;
                 $q['download_url'] = url('/api/media/download').'?'.$params;
+                $q = $this->applyAdaptiveMuxMetadata(
+                    $q,
+                    $result,
+                    $bestMuxAudio,
+                    $safeBase,
+                    $apiKey,
+                    $userId,
+                    (string) $result['url'],
+                    $streamUserAgent,
+                    $forceRelay,
+                    $this->ffmpeg,
+                );
                 unset($q['url']);
             }
 
@@ -539,7 +552,7 @@ class MediaController extends Controller
 
         $sourceUrl = (string) ($payload['url'] ?? '');
         $headers = [
-            'User-Agent' => (string) config('terabox.user_agent'),
+            'User-Agent' => (string) ($payload['user_agent'] ?? config('terabox.user_agent')),
             'Referer' => (string) ($payload['referer'] ?? 'https://www.google.com/'),
             'Accept' => '*/*',
         ];
@@ -578,6 +591,16 @@ class MediaController extends Controller
         }
 
         try {
+            if (! empty($payload['mux_mode']) && ! empty($payload['audio_url'])) {
+                return $this->ffmpeg->streamMuxResponse(
+                    videoUrl: $sourceUrl,
+                    audioUrl: (string) $payload['audio_url'],
+                    filename: (string) ($payload['filename'] ?? 'video_hd.mp4'),
+                    headers: $headers,
+                    copyAudio: ! empty($payload['copy_audio']),
+                );
+            }
+
             return $this->ffmpeg->streamTranscodeResponse(
                 sourceUrl: $sourceUrl,
                 filename: (string) ($payload['filename'] ?? 'converted.mp3'),

@@ -386,4 +386,109 @@ class FfmpegService
             'Access-Control-Expose-Headers' => 'Content-Length, Accept-Ranges, X-Total-Bytes, X-HOA-Resumable, X-HOA-Stream-Mode',
         ]);
     }
+
+    /**
+     * Live-mux a separate video-only stream (e.g. YouTube 1080p/2K/4K/8K or Facebook DASH)
+     * with its best native audio track directly to stdout (`pipe:1`) as fragmented MP4.
+     * Uses lossless `-c:a copy` when the audio track is already AAC/M4A, else transcodes audio to AAC.
+     *
+     * @param  array<string, string>  $headers
+     */
+    public function streamMuxResponse(
+        string $videoUrl,
+        string $audioUrl,
+        string $filename,
+        array $headers = [],
+        bool $copyAudio = false,
+    ): StreamedResponse {
+        $binary = $this->resolveBinaryPath();
+        if (! $this->isServerReady() || $binary === null) {
+            throw new TeraboxException(
+                'Server FFmpeg is unavailable on this host. Use browser FFmpeg WASM mux fallback instead.',
+                503,
+                null,
+                'ffmpeg_unavailable',
+            );
+        }
+
+        $safeBase = pathinfo(str_replace(['"', "\r", "\n", '\\', '/'], '_', $filename), PATHINFO_FILENAME) ?: 'video_hd';
+        $safeFilename = "{$safeBase}.mp4";
+        $headerLines = '';
+        foreach (['User-Agent', 'Referer', 'Origin', 'Cookie'] as $hdr) {
+            if (! empty($headers[$hdr])) {
+                $headerLines .= "{$hdr}: ".str_replace(["\r", "\n"], '', $headers[$hdr])."\r\n";
+            }
+        }
+
+        $cmd = [$binary, '-y', '-hide_banner', '-loglevel', 'error'];
+        foreach ([$videoUrl, $audioUrl] as $inputUrl) {
+            array_push($cmd, '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5');
+            if ($headerLines !== '') {
+                array_push($cmd, '-headers', $headerLines);
+            }
+            array_push($cmd, '-i', $inputUrl);
+        }
+
+        array_push(
+            $cmd,
+            '-map', '0:v:0',
+            '-map', '1:a:0',
+            '-c:v', 'copy',
+            '-c:a', $copyAudio ? 'copy' : 'aac',
+        );
+        if (! $copyAudio) {
+            array_push($cmd, '-b:a', '192k');
+        }
+        array_push($cmd, '-shortest', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1');
+
+        return new StreamedResponse(static function () use ($cmd): void {
+            if (function_exists('set_time_limit')) {
+                @set_time_limit(0);
+            }
+            while (ob_get_level() > 0) {
+                @ob_end_flush();
+            }
+            $pipes = [];
+            $process = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            if (! is_resource($process)) {
+                return;
+            }
+            fclose($pipes[0]);
+            stream_set_blocking($pipes[2], false);
+            try {
+                while (! feof($pipes[1]) && ! connection_aborted()) {
+                    $chunk = fread($pipes[1], 65536);
+                    if ($chunk === false || $chunk === '') {
+                        if (connection_aborted()) {
+                            break;
+                        }
+                        usleep(10000);
+
+                        continue;
+                    }
+                    echo $chunk;
+                    if (function_exists('flush')) {
+                        flush();
+                    }
+                }
+            } finally {
+                $status = @proc_get_status($process);
+                if (is_array($status) && ! empty($status['running'])) {
+                    @proc_terminate($process);
+                }
+                fclose($pipes[1]);
+                fclose($pipes[2]);
+                @proc_close($process);
+            }
+        }, 200, [
+            'Content-Type' => 'video/mp4',
+            'Accept-Ranges' => 'none',
+            'X-HOA-Resumable' => '0',
+            'X-HOA-Stream-Mode' => 'live-mux',
+            'Access-Control-Expose-Headers' => 'Content-Length, Accept-Ranges, X-Total-Bytes, X-HOA-Resumable, X-HOA-Stream-Mode',
+            'Content-Disposition' => "attachment; filename=\"{$safeFilename}\"",
+            'Cache-Control' => 'private, no-store',
+            'X-Accel-Buffering' => 'no',
+        ]);
+    }
 }

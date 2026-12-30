@@ -251,6 +251,26 @@
             }
 
             try {
+                // IDM-style multi-part parallel Range download (1x/2x/4x) with IndexedDB persistence
+                if (resumeOffset === 0 && window.HoaDlmEngine) {
+                    const mp = await window.HoaDlmEngine.tryParallelDownload({
+                        url, filename, knownTotalBytes, signal: controller.signal, tagEl, statusEl, opts,
+                        onProgress: (got, tot, doneP, allP) => {
+                            receivedBytes = got; totalBytes = tot;
+                            etaEl.textContent = `Multi-part ${doneP}/${allP} parts saved`;
+                            noticeUntil = performance.now() + 800;
+                            renderProgress(false);
+                        },
+                    });
+                    if (mp && mp.blob) {
+                        const bUrl = URL.createObjectURL(mp.blob);
+                        job.status = 'done'; job.progressPct = 100; job.speedBps = 0; job.blobUrl = bUrl;
+                        itemEl.classList.add('is-done'); statusEl.className = 'dlm-status-pill done'; statusEl.textContent = 'Completed';
+                        fillEl.classList.remove('indeterminate'); fillEl.style.width = '100%'; pctEl.textContent = '100%';
+                        sizeEl.textContent = `${formatBytes(mp.totalBytes)} / ${formatBytes(mp.totalBytes)}`;
+                        triggerBrowserBlobDownload(bUrl, finalFilename); setDownloadButtonState(opts.button, 'done', 100); refreshDownloadManagerSummary(); return;
+                    }
+                }
                 const res = await fetch(url, { headers: reqHeaders, signal: controller.signal });
                 if (userPaused) throw new DOMException('Paused', 'AbortError');
                 const ct = (res.headers.get('content-type') || '').toLowerCase();
@@ -569,45 +589,13 @@
         return browserFfmpegPromise;
     }
 
-    function buildWasmFfmpegArgs(inputName, outputName, format, bitrate) {
-        const fmt = String(format || 'mp3').toLowerCase();
-        const kbps = String(bitrate || '192').replace(/\D+/g, '') || '192';
-        switch (fmt) {
-            case 'mp3':
-                return ['-y', '-i', inputName, '-vn', '-c:a', 'libmp3lame', '-b:a', `${kbps}k`, outputName];
-            case 'm4a':
-                return ['-y', '-i', inputName, '-vn', '-c:a', 'aac', '-b:a', '192k', outputName];
-            case 'opus':
-                return ['-y', '-i', inputName, '-vn', '-c:a', 'libopus', '-b:a', '160k', outputName];
-            case 'wav':
-                return ['-y', '-i', inputName, '-vn', '-c:a', 'pcm_s16le', outputName];
-            case 'mp4':
-                return ['-y', '-i', inputName, '-c', 'copy', '-bsf:a', 'aac_adtstoasc', '-movflags', '+faststart', outputName];
-            case 'mkv':
-            case 'mov':
-                return ['-y', '-i', inputName, '-c', 'copy', outputName];
-            case 'webm':
-                return ['-y', '-i', inputName, '-c:v', 'libvpx', '-crf', '26', '-b:v', '1M', '-c:a', 'libvorbis', outputName];
-            case 'avi':
-                return ['-y', '-i', inputName, '-c:v', 'mpeg4', '-q:v', '5', '-c:a', 'libmp3lame', outputName];
-            default:
-                return ['-y', '-i', inputName, outputName];
-        }
-    }
+    window.hoaStartManagedDownload = startManagedDownload;
 
+    function buildWasmFfmpegArgs(inputName, outputName, format, bitrate) {
+        return window.HoaDlmEngine.buildWasmFfmpegArgs(inputName, outputName, format, bitrate);
+    }
     function mimeForConvertedFormat(format) {
-        const map = {
-            mp3: 'audio/mpeg',
-            m4a: 'audio/mp4',
-            opus: 'audio/opus',
-            wav: 'audio/wav',
-            mkv: 'video/x-matroska',
-            webm: 'video/webm',
-            avi: 'video/x-msvideo',
-            mov: 'video/quicktime',
-            mp4: 'video/mp4',
-        };
-        return map[String(format || '').toLowerCase()] || 'application/octet-stream';
+        return window.HoaDlmEngine.mimeForConvertedFormat(format);
     }
 
     async function startManagedTranscodeDownload(opts) {
@@ -716,6 +704,19 @@
         let totalBytes = knownTotalBytes;
 
         try {
+            if (opts.muxAudioUrl && window.HoaDlmEngine) {
+                if (ffmpegLabelEl) ffmpegLabelEl.textContent = 'FFmpeg WASM: Loading core for HD+Audio mux...';
+                const ffmpeg = await loadBrowserFfmpeg();
+                const outBlob = await window.HoaDlmEngine.fetchAndMergeWasm({
+                    ffmpeg, videoUrl: sourceUrl, audioUrl: opts.muxAudioUrl, audioExt: opts.muxAudioExt || 'm4a', signal: abortController.signal,
+                    onStage: (msg) => { etaEl.textContent = msg; if (ffmpegLabelEl) ffmpegLabelEl.textContent = msg; },
+                });
+                const bUrl = URL.createObjectURL(outBlob);
+                job.status = 'done'; job.progressPct = 100; job.speedBps = 0; job.blobUrl = bUrl;
+                itemEl.classList.add('is-done'); statusEl.className = 'dlm-status-pill done'; statusEl.textContent = 'Muxed';
+                fillEl.classList.remove('indeterminate'); fillEl.style.width = '100%'; sizeEl.textContent = formatBytes(outBlob.size); pctEl.textContent = '100%';
+                triggerBrowserBlobDownload(bUrl, filename); setDownloadButtonState(opts.button, 'done', 100); refreshDownloadManagerSummary(); return;
+            }
             const res = await fetch(sourceUrl, { signal: abortController.signal });
             const contentType = (res.headers.get('content-type') || '').toLowerCase();
             if (!res.ok || contentType.includes('application/json')) {

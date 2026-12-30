@@ -113,7 +113,8 @@ class FacebookController extends Controller
             return $file;
         }, $result['files']);
 
-        $result['video_qualities'] = array_map(function (array $q) use ($apiKey, $safeBase, $result, $userId): array {
+        $bestMuxAudio = $this->pickBestMuxAudio($result);
+        $result['video_qualities'] = array_map(function (array $q) use ($apiKey, $safeBase, $result, $userId, $bestMuxAudio): array {
             if (! empty($q['url'])) {
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
                     'url' => (string) $q['url'],
@@ -135,6 +136,18 @@ class FacebookController extends Controller
                 $params = http_build_query(array_filter(['token' => $token, 'api_key' => $apiKey]));
                 $q['stream_url'] = url('/api/facebook/stream').'?'.$params;
                 $q['download_url'] = url('/api/facebook/download').'?'.$params;
+                $q = $this->applyAdaptiveMuxMetadata(
+                    $q,
+                    $result,
+                    $bestMuxAudio,
+                    $safeBase,
+                    $apiKey,
+                    $userId,
+                    (string) $result['url'],
+                    null,
+                    false,
+                    $this->ffmpeg,
+                );
                 unset($q['url']);
             }
 
