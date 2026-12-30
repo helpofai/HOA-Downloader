@@ -7,7 +7,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ $mode === 'setup' ? 'Admin Setup' : 'Admin Login' }} - {{ config('app.name') }}</title>
+    <title>Admin Setup - {{ config('app.name') }}</title>
     {!! view()->file(resource_path('views/partials/site-head-branding.blade.php'), ['brandingIncludeOgImage' => false, 'brandingIncludeSchema' => false])->render() !!}
     <style>
         body {
@@ -47,12 +47,8 @@
     <a href="{{ route('home') }}" style="display:flex;justify-content:center;margin:0 0 18px;" aria-label="{{ config('app.name') }}">
         {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'full', 'height' => 48, 'maxWidth' => '240px'])->render() !!}
     </a>
-    <h1>{{ $mode === 'setup' ? 'Initial Admin Account Setup' : 'Admin Dashboard Login' }}</h1>
-    <p>
-        {{ $mode === 'setup'
-            ? 'Create the primary administrator account to protect cookies, user approvals, API apps, and server controls.'
-            : 'Sign in with your administrator email & password (or master admin password if configured in .env).' }}
-    </p>
+    <h1>Initial Admin Account Setup</h1>
+    <p>Create the primary administrator account to protect cookies, user approvals, API apps, and server controls.</p>
 
     @if (session('status'))
         <div class="alert ok">{{ session('status') }}</div>
@@ -62,28 +58,21 @@
         <div class="alert">{{ $errors->first() }}</div>
     @endif
 
-    <form method="POST" action="{{ $mode === 'setup' ? route('admin.setup.save') : route('admin.login.submit') }}">
+    <form method="POST" action="{{ route('admin.setup.save') }}">
         @csrf
-        @if ($mode === 'setup')
-            <label for="name">Admin Name</label>
-            <input type="text" id="name" name="name" value="{{ old('name', 'Administrator') }}" required>
+        <label for="name">Admin Name</label>
+        <input type="text" id="name" name="name" value="{{ old('name', 'Administrator') }}" required>
 
-            <label for="email">Admin Email</label>
-            <input type="email" id="email" name="email" value="{{ old('email') }}" required placeholder="admin@yourdomain.com">
-        @else
-            <label for="email">Admin Email (optional if using .env master password)</label>
-            <input type="email" id="email" name="email" value="{{ old('email') }}" placeholder="admin@yourdomain.com">
-        @endif
+        <label for="email">Admin Email</label>
+        <input type="email" id="email" name="email" value="{{ old('email') }}" required placeholder="admin@yourdomain.com">
 
-        <label for="password">Password {{ $mode === 'setup' ? '(min 8 chars)' : '' }}</label>
+        <label for="password">Password (min 8 chars)</label>
         <input type="password" id="password" name="password" required placeholder="Enter password">
 
-        @if ($mode === 'setup')
-            <label for="password_confirmation">Confirm Password</label>
-            <input type="password" id="password_confirmation" name="password_confirmation" required placeholder="Confirm password">
-        @endif
+        <label for="password_confirmation">Confirm Password</label>
+        <input type="password" id="password_confirmation" name="password_confirmation" required placeholder="Confirm password">
 
-        <button type="submit">{{ $mode === 'setup' ? 'Create Admin Account' : 'Sign In' }}</button>
+        <button type="submit">Create Admin Account</button>
     </form>
 
     <a href="{{ route('home') }}" class="back">&larr; Back to Downloader</a>

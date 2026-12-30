@@ -409,10 +409,17 @@
                         </div>
                     </div>
                     <div>
-                        <h3>Server Transcode (<code>GET /api/media/transcode</code>)</h3>
+                        <h3>Server Transcode &amp; Clip Range (<code>GET /api/media/transcode</code>)</h3>
                         <p class="sub">
                             Available when server FFmpeg + <code>proc_open()</code> are active (<code>ffmpeg_status.server_ready = true</code>). Supported target formats: <code>mp3</code> (<code>128</code>–<code>360</code> kbps), <code>m4a</code>, <code>opus</code>, <code>wav</code>, <code>mp4</code>, <code>mkv</code>, <code>webm</code>, <code>avi</code>, <code>mov</code>. On shared hosting without FFmpeg, the client converts via <code>public/vendor/ffmpeg/</code> WASM automatically.
                         </p>
+                        <p class="sub" style="margin-top:8px;">
+                            <strong>Optional Time-Range Clipping (10h+ safe):</strong> Pass <code>start</code> and/or <code>end</code> as seconds (<code>90</code>) or <code>MM:SS</code> / <code>HH:MM:SS</code> (<code>01:30</code>, <code>05:30:00</code>). FFmpeg applies fast input seeking (<code>-ss</code> before <code>-i</code>) and streams fragmented MP4/MKV/audio directly via <code>pipe:1</code> with header <code>X-HOA-Clip-Range</code>. Invalid ranges return HTTP <code>422</code> (<code>invalid_clip_range</code>).
+                        </p>
+                        <div class="code-wrap">
+                            <pre>curl -L -o clip.mp4 \
+  "{{ url('/api/media/transcode') }}?token=EXAMPLE_TOKEN.hmac_sig&amp;start=01:30&amp;end=03:00"</pre>
+                        </div>
                     </div>
                 </div>
             </section>

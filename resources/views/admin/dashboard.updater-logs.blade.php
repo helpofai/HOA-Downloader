@@ -411,6 +411,23 @@
                             </tbody>
                         </table>
                     </div>
+                    <details class="collapse-box">
+                        <summary>Beginner Guide &amp; Troubleshooting (Reading Diagnostic Logs)</summary>
+                        <div class="muted" style="margin-bottom:8px;">
+                            Log timestamps in <code>storage/logs/laravel.log</code> are recorded in <strong>UTC</strong> (IST = UTC + 05:30). Secrets, cookies, and proxy passwords are masked automatically.
+                        </div>
+                        <div class="table-wrap">
+                            <table>
+                                <thead><tr><th>Message Pattern</th><th>Likely Cause</th><th>Fix</th></tr></thead>
+                                <tbody>
+                                    <tr><td><code>HTTP 451</code> (xHamster/XNXX)</td><td>UK / regional legal block on server or relay</td><td>Route via US, DE, NL, or SG relay in <strong>Proxy &amp; Relay Pool</strong>.</td></tr>
+                                    <tr><td><code>LOGIN_REQUIRED</code> (YouTube)</td><td>Shared IP bot-check on unauthenticated resolve</td><td>Add a secondary throwaway YouTube cookie in <strong>YouTube API</strong>.</td></tr>
+                                    <tr><td><code>errno: 460030</code> (TeraBox)</td><td>TeraBox CAPTCHA triggered on account cookie</td><td>Pause/rotate the cookie in <strong>TeraBox Cookies</strong>.</td></tr>
+                                    <tr><td><code>cURL error 28</code></td><td>Slow upstream or blocked outbound port</td><td>Increase timeout in <strong>Proxy &amp; Runtime</strong> or enable a relay.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
                 </div>
             </section>
 
@@ -449,5 +466,11 @@
                             </tbody>
                         </table>
                     </div>
+                    <details class="collapse-box">
+                        <summary>Audit Log Reference (What Gets Recorded)</summary>
+                        <div class="muted">
+                            Every sensitive account action is logged with timestamp, actor, target user, and client IP (example: <code>user.approved</code>, <code>app.suspended</code>, <code>auth.login_failed</code>, <code>token.rotated</code>). Use this tab to verify suspicious sign-ins or review approval history before revoking access.
+                        </div>
+                    </details>
                 </div>
             </section>

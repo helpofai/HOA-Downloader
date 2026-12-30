@@ -41,11 +41,13 @@ class AdminDashboardTest extends TestCase
 
         $this->get('/admin')->assertStatus(200)->assertSee('Admin Control Center');
 
-        // Logout and verify login requirement
-        $this->post('/admin/logout')->assertRedirect(route('admin.login'));
-        $this->get('/admin')->assertRedirect(route('admin.login'));
+        // Logout and verify unified /login redirection (no standalone /admin/login page)
+        $this->post('/admin/logout')->assertRedirect(route('auth.login'));
+        $this->get('/admin')->assertRedirect(route('auth.login'));
+        $this->get('/admin/login')->assertRedirect(route('auth.login'));
+        $this->get('/')->assertStatus(200)->assertDontSee('Admin Dashboard');
 
-        // Wrong password rejected
+        // Wrong password rejected on legacy admin login endpoint
         $this->post('/admin/login', ['password' => 'wrongpass'])
             ->assertSessionHasErrors('password');
 

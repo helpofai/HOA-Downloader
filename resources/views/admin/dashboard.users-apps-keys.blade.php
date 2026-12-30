@@ -71,6 +71,12 @@
                             </tbody>
                         </table>
                     </div>
+                    <details class="collapse-box">
+                        <summary>User Approval Guide (Roles &amp; Status)</summary>
+                        <div class="muted">
+                            Newly registered accounts wait in <strong>Pending</strong> until approved (unless auto-approval is turned on under <strong>Proxy &amp; Runtime</strong>). Approved users can open <code>/portal</code> to create developer apps and scoped API keys. Suspend any abusive account to block portal &amp; API access instantly without deleting audit history.
+                        </div>
+                    </details>
                 </div>
             </section>
 
@@ -147,6 +153,12 @@
                             </tbody>
                         </table>
                     </div>
+                    <details class="collapse-box">
+                        <summary>Developer Apps &amp; Quota Guide (Example Settings)</summary>
+                        <div class="muted">
+                            Set <strong>Req/min</strong> (e.g. <code>60</code>) to stop bursts and <strong>Daily quota</strong> (e.g. <code>5000</code>, or <code>0</code> for unlimited) to cap daily resolves per app. Approved apps issue scoped <code>hoa_live_EXAMPLE_KEY</code> tokens restricted to their chosen scopes, optional IP allowlist, and CORS origins.
+                        </div>
+                    </details>
                 </div>
             </section>
 
@@ -221,6 +233,19 @@
                             </tbody>
                         </table>
                     </div>
+                    <details class="collapse-box">
+                        <summary>Master API Key Guide &amp; Safe cURL Example</summary>
+                        <div class="muted" style="margin-bottom:8px;">
+                            Use master keys (prefix <code>hoa_live_</code>) only for trusted backend servers, bots, or cron jobs. For public/customer apps, approve a scoped app under <strong>Developer Apps</strong> instead so rate limits &amp; quotas stay isolated.
+                        </div>
+                        <pre>curl -X POST "{{ url('/api/media/resolve') }}" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: hoa_live_EXAMPLE_KEY" \
+  -d '{"url":"https://example.com/watch/12345","platform":"auto"}'</pre>
+                        <div class="muted" style="margin-top:8px;">
+                            <strong>Tip:</strong> Never expose <code>hoa_live_EXAMPLE_KEY</code> in frontend JavaScript or mobile app source. Rotate immediately by deleting the old key and generating a replacement if leaked.
+                        </div>
+                    </details>
                 </div>
             </section>
 

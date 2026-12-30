@@ -43,10 +43,10 @@ class SystemUpdaterTest extends TestCase
     {
         config()->set('terabox.admin_password', 'admin-test-pass');
 
-        $this->get('/admin/updater/status')->assertRedirect(route('admin.login'));
-        $this->post('/admin/updater/check')->assertRedirect(route('admin.login'));
-        $this->post('/admin/updater/backup')->assertRedirect(route('admin.login'));
-        $this->post('/admin/updater/migrations/run')->assertRedirect(route('admin.login'));
+        $this->get('/admin/updater/status')->assertRedirect(route('auth.login'));
+        $this->post('/admin/updater/check')->assertRedirect(route('auth.login'));
+        $this->post('/admin/updater/backup')->assertRedirect(route('auth.login'));
+        $this->post('/admin/updater/migrations/run')->assertRedirect(route('auth.login'));
     }
 
     public function test_dashboard_renders_updater_panel_and_masks_github_token(): void

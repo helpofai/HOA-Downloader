@@ -41,6 +41,6 @@ class EnsureAdminAuthenticated
             return response()->json(['success' => false, 'error' => 'Admin authentication required.'], 401);
         }
 
-        return redirect()->route('admin.login');
+        return redirect()->guest(route('auth.login'));
     }
 }

@@ -21,6 +21,8 @@
         const s = document.getElementById('clipStartInput');
         const e = document.getElementById('clipEndInput');
         const c = document.getElementById('clipClearBtn');
+        const setStart = document.getElementById('clipSetStartBtn');
+        const setEnd = document.getElementById('clipSetEndBtn');
         const b = document.getElementById('clipRangeBadge');
         if (!s || !e || !b) return;
         const sync = () => {
@@ -28,7 +30,19 @@
             if (!sv && !ev) { b.textContent = 'Full video'; b.className = 'pill off'; }
             else { b.textContent = `${sv || '0'} → ${ev || 'end'}`; b.className = 'pill ok'; }
         };
+        const formatNow = () => {
+            const vid = document.querySelector('#hoaPlayerContainer video');
+            if (!vid || !Number.isFinite(vid.currentTime)) return null;
+            const total = Math.max(0, Math.floor(vid.currentTime));
+            const h = Math.floor(total / 3600);
+            const m = Math.floor((total % 3600) / 60);
+            const sec = total % 60;
+            const pad = (n) => String(n).padStart(2, '0');
+            return h > 0 ? `${pad(h)}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
+        };
         s.addEventListener('input', sync); e.addEventListener('input', sync);
+        if (setStart) setStart.addEventListener('click', () => { const t = formatNow(); if (t !== null) { s.value = t; sync(); } else showAlert('Open and play a video first to capture start time.', 'info'); });
+        if (setEnd) setEnd.addEventListener('click', () => { const t = formatNow(); if (t !== null) { e.value = t; sync(); } else showAlert('Open and play a video first to capture end time.', 'info'); });
         if (c) c.addEventListener('click', () => { s.value = ''; e.value = ''; sync(); });
     })();
 

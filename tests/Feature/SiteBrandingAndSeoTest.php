@@ -34,10 +34,10 @@ class SiteBrandingAndSeoTest extends TestCase
     {
         config()->set('terabox.admin_password', 'admin-test-pass');
 
-        $this->post('/admin/branding/settings')->assertRedirect(route('admin.login'));
-        $this->post('/admin/branding/seo')->assertRedirect(route('admin.login'));
-        $this->post('/admin/branding/upload/favicon')->assertRedirect(route('admin.login'));
-        $this->delete('/admin/branding/asset/favicon')->assertRedirect(route('admin.login'));
+        $this->post('/admin/branding/settings')->assertRedirect(route('auth.login'));
+        $this->post('/admin/branding/seo')->assertRedirect(route('auth.login'));
+        $this->post('/admin/branding/upload/favicon')->assertRedirect(route('auth.login'));
+        $this->delete('/admin/branding/asset/favicon')->assertRedirect(route('auth.login'));
     }
 
     public function test_admin_renders_branding_seo_panel_and_saves_metadata_live(): void
@@ -184,7 +184,8 @@ class SiteBrandingAndSeoTest extends TestCase
             ->assertSee('brand/hoa-downloader-logo.svg', false);
 
         config()->set('terabox.admin_password', 'admin-test-pass');
-        foreach (['/login', '/register', '/admin/login'] as $authUri) {
+        $this->get('/admin/login')->assertRedirect(route('auth.login'));
+        foreach (['/login', '/register'] as $authUri) {
             $this->get($authUri)
                 ->assertStatus(200)
                 ->assertSee('brand/hoa-downloader-favicon.svg', false)

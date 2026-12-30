@@ -417,7 +417,7 @@
         .section-panel { display: none; }
         .section-panel.active { display: block; }
 
-        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px; }
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 14px; margin-bottom: 18px; }
         .stat {
             background: var(--surface); border: 1px solid var(--border);
             border-radius: 13px; padding: 16px;
@@ -435,10 +435,10 @@
             gap: 10px; margin-bottom: 12px;
         }
         h2 { margin: 0; font-size: 1.08rem; }
-        .sub { color: var(--muted); font-size: 0.85rem; }
+        .sub, .muted { color: var(--muted); font-size: 0.84rem; line-height: 1.48; }
 
-        .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
-        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+        .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; }
         label { display: block; font-size: 0.79rem; color: var(--muted); margin-bottom: 5px; }
         input[type="text"], input[type="password"], input[type="number"], input[type="url"], select, textarea {
             width: 100%; background: #0a1020; border: 1px solid var(--border); color: var(--text);
@@ -447,12 +447,16 @@
         textarea { min-height: 76px; resize: vertical; font-family: ui-monospace, monospace; font-size: 0.82rem; }
         input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 
-        .check-row {
+        .check-row, .check {
             display: flex; align-items: center; gap: 9px; padding: 10px 12px;
             background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
-            cursor: pointer; font-size: 0.86rem; color: var(--text); margin: 0;
+            cursor: pointer; font-size: 0.86rem; color: var(--text); margin: 0; line-height: 1.38;
+            transition: border-color .14s, background .14s;
         }
-        .check-row input { width: auto; margin: 0; }
+        .check-row:hover, .check:hover { border-color: rgba(96, 165, 250, 0.45); background: var(--surface-3); }
+        .check-row input, .check input[type="checkbox"], .check input[type="radio"] {
+            width: auto; margin: 0; flex-shrink: 0; accent-color: var(--accent); cursor: pointer;
+        }
 
         button, .btn {
             display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -511,6 +515,7 @@
         .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 600; }
         .pill.ok { background: rgba(16,185,129,.15); color: #6ee7b7; }
         .pill.warn { background: rgba(245,158,11,.15); color: #fcd34d; }
+        .pill.err { background: rgba(239,68,68,.16); color: #fca5a5; }
         .pill.off { background: rgba(148,163,184,.15); color: #cbd5e1; }
 
         code, pre {
@@ -543,6 +548,15 @@
             .sb-toggle { display: none; }
             .content { padding: 16px; }
         }
+        @media (max-width: 640px) {
+            .topbar { padding: 12px 14px; gap: 8px; }
+            .topbar h1 { font-size: 1.05rem; }
+            .topbar-sub { font-size: 0.76rem; }
+            .content { padding: 12px 12px 56px; }
+            .card { padding: 14px; border-radius: 12px; }
+            .stat { padding: 13px; }
+            .stat-val { font-size: 1.15rem; }
+        }
 
         /* System Updater & Live Terminal */
         .upd-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
@@ -550,12 +564,12 @@
         .upd-tab.active { background: rgba(59, 130, 246, 0.18); color: #bfdbfe; border-color: rgba(59, 130, 246, 0.55); }
         .upd-pane { display: none; }
         .upd-pane.active { display: block; }
-        .upd-check-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+        .upd-check-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 10px; margin-top: 10px; }
         .upd-check-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; align-items: flex-start; gap: 9px; }
         .upd-check-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; flex: 0 0 auto; background: var(--ok); }
         .upd-check-dot.warn { background: var(--warn); }
         .upd-check-dot.fail { background: var(--danger); }
-        .upd-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 12px 0; }
+        .upd-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 8px; margin: 12px 0; }
         .upd-opt { display: flex; align-items: center; gap: 8px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 0.82rem; cursor: pointer; }
         .upd-terminal-wrap { background: #050811; border: 1px solid #263659; border-radius: 12px; overflow: hidden; margin-top: 12px; }
         .upd-term-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; background: #0d1527; border-bottom: 1px solid #202f4f; flex-wrap: wrap; }

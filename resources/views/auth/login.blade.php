@@ -52,7 +52,7 @@
         {!! view()->file(resource_path('views/partials/brand-logo-mark.blade.php'), ['variant' => 'full', 'height' => 48, 'maxWidth' => '240px'])->render() !!}
     </a>
     <h1>Sign In</h1>
-    <p>Access your Developer Portal to create apps and manage API keys.</p>
+    <p>Sign in to access your Developer Portal or Admin Control Center.</p>
 
     @if (session('status'))
         <div class="alert ok">{{ session('status') }}</div>

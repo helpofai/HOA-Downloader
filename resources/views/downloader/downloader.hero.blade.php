@@ -62,9 +62,6 @@
                 <a href="{{ route('auth.register') }}" class="plat-btn">
                     <span class="plat-left"><span class="plat-badge">+</span><span class="sb-label">Developer Sign Up</span></span>
                 </a>
-                <a href="{{ route('admin.dashboard') }}" class="plat-btn">
-                    <span class="plat-left"><span class="plat-badge">ADM</span><span class="sb-label">Admin Dashboard</span></span>
-                </a>
             @endauth
         </div>
     </aside>

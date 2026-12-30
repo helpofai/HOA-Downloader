@@ -52,6 +52,9 @@ class AuthController extends Controller
 
         /** @var User $user */
         $user = Auth::user();
+        if ($user->isAdmin()) {
+            $request->session()->put('terabox_admin_authenticated', true);
+        }
         $user->forceFill([
             'last_login_at' => now(),
             'last_login_ip' => $request->ip(),

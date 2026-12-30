@@ -45,7 +45,7 @@ class AdminController extends Controller
     public function setupForm(): View|RedirectResponse
     {
         if ($this->settings->hasAdminCredentials()) {
-            return redirect()->route('admin.login');
+            return redirect()->route('auth.login');
         }
 
         return view('admin.auth', ['mode' => 'setup']);
@@ -54,7 +54,7 @@ class AdminController extends Controller
     public function setupSave(Request $request): RedirectResponse
     {
         if ($this->settings->hasAdminCredentials()) {
-            return redirect()->route('admin.login');
+            return redirect()->route('auth.login');
         }
 
         $validated = $request->validate([
@@ -84,7 +84,7 @@ class AdminController extends Controller
         return redirect()->route('admin.dashboard')->with('status', 'Admin account created.');
     }
 
-    public function loginForm(): View|RedirectResponse
+    public function loginForm(): RedirectResponse
     {
         if (! $this->settings->hasAdminCredentials()) {
             return redirect()->route('admin.setup');
@@ -94,7 +94,8 @@ class AdminController extends Controller
             return redirect()->route('admin.dashboard');
         }
 
-        return view('admin.auth', ['mode' => 'login']);
+        // Unified login flow: redirect straight to /login (no standalone /admin/login page)
+        return redirect()->route('auth.login');
     }
 
     public function login(Request $request): RedirectResponse
@@ -161,7 +162,7 @@ class AdminController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('admin.login')->with('status', 'Logged out.');
+        return redirect()->route('auth.login')->with('status', 'Logged out.');
     }
 
     public function dashboard(): View

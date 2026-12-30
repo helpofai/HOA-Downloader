@@ -50,13 +50,19 @@
                                     <span class="pill off" id="clipRangeBadge">Full video</span>
                                 </summary>
                                 <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; padding-top:8px;">
-                                    <label style="display:flex; flex-direction:column; gap:3px; font-size:0.75rem; color:var(--muted); flex:1; min-width:110px;">
+                                    <label style="display:flex; flex-direction:column; gap:3px; font-size:0.75rem; color:var(--muted); flex:1; min-width:130px;">
                                         <span>From (sec or HH:MM:SS)</span>
-                                        <input type="text" id="clipStartInput" placeholder="e.g. 01:30 or 90" style="padding:7px 9px; border-radius:8px; border:1px solid var(--border); background:rgba(15,23,42,0.75); color:#e2e8f0; font-size:0.82rem;">
+                                        <div style="display:flex; gap:5px;">
+                                            <input type="text" id="clipStartInput" placeholder="e.g. 01:30 or 90" style="flex:1; min-width:0; padding:7px 9px; border-radius:8px; border:1px solid var(--border); background:rgba(15,23,42,0.75); color:#e2e8f0; font-size:0.82rem;">
+                                            <button type="button" class="btn btn-secondary btn-sm" id="clipSetStartBtn" title="Capture current player time as start">Now</button>
+                                        </div>
                                     </label>
-                                    <label style="display:flex; flex-direction:column; gap:3px; font-size:0.75rem; color:var(--muted); flex:1; min-width:110px;">
+                                    <label style="display:flex; flex-direction:column; gap:3px; font-size:0.75rem; color:var(--muted); flex:1; min-width:130px;">
                                         <span>To (sec or HH:MM:SS)</span>
-                                        <input type="text" id="clipEndInput" placeholder="e.g. 03:00 or 180" style="padding:7px 9px; border-radius:8px; border:1px solid var(--border); background:rgba(15,23,42,0.75); color:#e2e8f0; font-size:0.82rem;">
+                                        <div style="display:flex; gap:5px;">
+                                            <input type="text" id="clipEndInput" placeholder="e.g. 03:00 or 180" style="flex:1; min-width:0; padding:7px 9px; border-radius:8px; border:1px solid var(--border); background:rgba(15,23,42,0.75); color:#e2e8f0; font-size:0.82rem;">
+                                            <button type="button" class="btn btn-secondary btn-sm" id="clipSetEndBtn" title="Capture current player time as end">Now</button>
+                                        </div>
                                     </label>
                                     <button type="button" class="btn btn-secondary btn-sm" id="clipClearBtn">Clear</button>
                                 </div>

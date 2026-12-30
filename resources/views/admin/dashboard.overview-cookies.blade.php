@@ -27,6 +27,42 @@
                     </div>
                 </div>
 
+                @php
+                    $__ovPlatforms = [
+                        (bool) config('terabox.platforms_enabled.terabox', true),
+                        ! empty($youtubeSettings['enabled']),
+                        ! empty($facebookSettings['enabled']),
+                        ! empty($instagramSettings['enabled']),
+                        ! empty($twitterSettings['enabled']),
+                        ! empty($xhamsterSettings['enabled']),
+                        ! empty($xnxxSettings['enabled']),
+                    ];
+                    $__ovPlatOn = count(array_filter($__ovPlatforms));
+                    $__ovFf = app(\App\Services\FfmpegService::class)->status();
+                @endphp
+                <div class="stats">
+                    <div class="stat">
+                        <div class="stat-label">Platforms Active</div>
+                        <div class="stat-val">{{ $__ovPlatOn }} / {{ count($__ovPlatforms) }}</div>
+                        <div class="stat-sub">TB, YT, FB, IG, X, XH, XNXX</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-label">Proxy &amp; Relay Pool</div>
+                        <div class="stat-val">{{ ! empty($proxySettings['enabled']) ? 'Active' : 'Off' }} &bull; {{ $proxySummary['healthy'] ?? 0 }}/{{ $proxySummary['total'] ?? 0 }}</div>
+                        <div class="stat-sub">Strategy: {{ $proxySettings['strategy'] ?? 'fastest' }}</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-label">FFmpeg Engine</div>
+                        <div class="stat-val">{{ strtoupper((string) ($__ovFf['mode'] ?? 'unavailable')) }}</div>
+                        <div class="stat-sub">Server: {{ ! empty($__ovFf['server_ready']) ? 'Ready' : 'No' }} &bull; WASM: {{ ! empty($__ovFf['browser_wasm_ready']) ? 'Ready' : 'No' }}</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-label">yt-dlp Engine</div>
+                        <div class="stat-val">{{ ! empty($ytdlpStatus['ready']) ? 'Ready' : (! empty($ytdlpStatus['enabled']) ? 'Missing Bin' : 'Disabled') }}</div>
+                        <div class="stat-sub">Fallback extractor engine</div>
+                    </div>
+                </div>
+
                 <div class="card">
                     <div class="card-head">
                         <div>
@@ -36,6 +72,9 @@
                     </div>
                     <div class="row-actions">
                         <button type="button" class="btn-sm" data-jump="cookies">Manage Cookies</button>
+                        <button type="button" class="btn-sm" data-jump="proxies">Proxy Pool</button>
+                        <button type="button" class="btn-sm btn-sec" data-jump="ytdlp">yt-dlp Engine</button>
+                        <button type="button" class="btn-sm btn-sec" data-jump="branding">Branding &amp; SEO</button>
                         <button type="button" class="btn-sm btn-ok" data-jump="users">Review Users ({{ $pendingUsersCount }})</button>
                         <button type="button" class="btn-sm btn-ok" data-jump="apps">Review Apps ({{ $pendingAppsCount }})</button>
                         <button type="button" class="btn-sm btn-sec" data-jump="runtime">Settings &amp; Policies</button>
