@@ -88,7 +88,7 @@ class XhamsterController extends Controller
         $safeBase = preg_replace('/[^A-Za-z0-9._-]+/', '_', $title) ?: 'xhamster_video';
         $userId = $request->user()?->id;
 
-        $result['files'] = array_map(function (array $file) use ($apiKey, $result, $userId): array {
+        $result['files'] = array_map(function (array $file) use ($apiKey, $result, $userId, $validated): array {
             if (! empty($file['direct_url'])) {
                 $isHls = $this->isHlsMediaPayload($file);
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
@@ -97,6 +97,8 @@ class XhamsterController extends Controller
                     'filename' => (string) ($file['filename'] ?? 'xhamster-video.mp4'),
                     'mime_type' => (string) ($file['mime_type'] ?? ($isHls ? 'application/vnd.apple.mpegurl' : 'video/mp4')),
                     'referer' => $result['url'],
+                    'source_url' => (string) ($result['url'] ?? $validated['url']),
+                    'media_kind' => 'file',
                     'user_agent' => $file['user_agent'] ?? null,
                     'user_id' => $userId,
                     'platform' => 'xhamster',
@@ -123,7 +125,7 @@ class XhamsterController extends Controller
             return $file;
         }, $result['files']);
 
-        $result['video_qualities'] = array_map(function (array $q) use ($apiKey, $safeBase, $result, $userId): array {
+        $result['video_qualities'] = array_map(function (array $q) use ($apiKey, $safeBase, $result, $userId, $validated): array {
             if (! empty($q['url'])) {
                 $isHls = $this->isHlsMediaPayload($q);
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
@@ -132,6 +134,8 @@ class XhamsterController extends Controller
                     'filename' => "{$safeBase}_{$q['quality']}.{$q['format']}",
                     'mime_type' => (string) ($q['mime_type'] ?? ($isHls ? 'application/vnd.apple.mpegurl' : 'video/mp4')),
                     'referer' => $result['url'],
+                    'source_url' => (string) ($result['url'] ?? $validated['url']),
+                    'media_kind' => 'video',
                     'user_agent' => $q['user_agent'] ?? null,
                     'user_id' => $userId,
                     'platform' => 'xhamster',

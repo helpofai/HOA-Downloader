@@ -174,7 +174,7 @@ class MediaController extends Controller
                 return $file;
             }, $result['files']);
         } else {
-            $result['files'] = array_map(function (array $file) use ($apiKey, $result, $userId, $forceRelay, $streamUserAgent): array {
+            $result['files'] = array_map(function (array $file) use ($apiKey, $result, $userId, $forceRelay, $streamUserAgent, $validated): array {
                 if (! empty($file['direct_url'])) {
                     $isHlsFile = $this->isHlsMediaPayload($file);
                     $isXhHls = ($result['platform'] === 'xhamster') && $isHlsFile;
@@ -215,6 +215,9 @@ class MediaController extends Controller
                         'filename' => (string) ($file['filename'] ?? 'video.mp4'),
                         'mime_type' => (string) ($file['mime_type'] ?? 'video/mp4'),
                         'referer' => $result['url'],
+                        'source_url' => (string) ($result['url'] ?? $validated['url']),
+                        'media_kind' => 'file',
+                        'itag' => $file['itag'] ?? null,
                         'user_agent' => $file['user_agent'] ?? $streamUserAgent,
                         'force_relay' => $forceRelay,
                         'user_id' => $userId,
@@ -311,6 +314,9 @@ class MediaController extends Controller
                     'filename' => "{$safeBase}_{$q['quality']}.{$q['format']}",
                     'mime_type' => (string) ($q['mime_type'] ?? 'video/mp4'),
                     'referer' => $result['url'],
+                    'source_url' => (string) ($result['url'] ?? $validated['url']),
+                    'media_kind' => 'video',
+                    'itag' => $q['itag'] ?? null,
                     'user_agent' => $q['user_agent'] ?? $streamUserAgent,
                     'force_relay' => $forceRelay,
                     'user_id' => $userId,
@@ -372,6 +378,9 @@ class MediaController extends Controller
                     'filename' => "{$safeBase}_{$a['bitrate']}.{$a['format']}",
                     'mime_type' => (string) ($a['mime_type'] ?? 'audio/mp4'),
                     'referer' => $result['url'],
+                    'source_url' => (string) ($result['url'] ?? $validated['url']),
+                    'media_kind' => 'audio',
+                    'itag' => $a['itag'] ?? null,
                     'user_agent' => $a['user_agent'] ?? $streamUserAgent,
                     'force_relay' => $forceRelay,
                     'user_id' => $userId,
@@ -591,6 +600,16 @@ class MediaController extends Controller
         }
 
         try {
+            $clip = $this->ffmpeg->normalizeClipRange($request->query('start'), $request->query('end'));
+        } catch (TeraboxException $e) {
+            return response()->json([
+                'success' => false,
+                'error_code' => $e->errorCode,
+                'error' => $e->getMessage(),
+            ], $e->statusCode);
+        }
+
+        try {
             if (! empty($payload['mux_mode']) && ! empty($payload['audio_url'])) {
                 return $this->ffmpeg->streamMuxResponse(
                     videoUrl: $sourceUrl,
@@ -598,6 +617,8 @@ class MediaController extends Controller
                     filename: (string) ($payload['filename'] ?? 'video_hd.mp4'),
                     headers: $headers,
                     copyAudio: ! empty($payload['copy_audio']),
+                    startSec: $clip['start'],
+                    endSec: $clip['end'],
                 );
             }
 
@@ -607,6 +628,8 @@ class MediaController extends Controller
                 targetFormat: (string) ($payload['target_format'] ?? 'mp3'),
                 headers: $headers,
                 bitrate: isset($payload['bitrate']) ? (string) $payload['bitrate'] : null,
+                startSec: $clip['start'],
+                endSec: $clip['end'],
             );
         } catch (TeraboxException $e) {
             return response()->json([

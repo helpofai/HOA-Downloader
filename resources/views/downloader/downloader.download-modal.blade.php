@@ -50,6 +50,7 @@
 </style>
 <script defer src="{{ asset('js/hoa-dlm-store.js') }}?v=1.0.0"></script>
 <script defer src="{{ asset('js/hoa-dlm-engine.js') }}?v=1.1.0"></script>
+<script defer src="{{ asset('js/hoa-dlm-disk.js') }}?v=1.0.0"></script>
 <script defer src="{{ asset('js/hoa-dlm-resize.js') }}?v=1.0.1"></script>
 
 <button type="button" class="dl-bg-pill" id="dlBgPill" title="Open background downloads">

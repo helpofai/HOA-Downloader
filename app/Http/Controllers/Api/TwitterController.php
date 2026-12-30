@@ -99,7 +99,7 @@ class TwitterController extends Controller
         $safeBase = preg_replace('/[^A-Za-z0-9._-]+/', '_', $title) ?: 'x_video';
         $userId = $request->user()?->id;
 
-        $result['files'] = array_map(function (array $file) use ($apiKey, $result, $userId): array {
+        $result['files'] = array_map(function (array $file) use ($apiKey, $result, $userId, $validated): array {
             if (! empty($file['direct_url'])) {
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
                     'url' => (string) $file['direct_url'],
@@ -107,6 +107,9 @@ class TwitterController extends Controller
                     'filename' => (string) ($file['filename'] ?? 'x-video.mp4'),
                     'mime_type' => (string) ($file['mime_type'] ?? 'video/mp4'),
                     'referer' => $result['url'],
+                    'source_url' => (string) ($result['url'] ?? $validated['url']),
+                    'media_kind' => 'file',
+                    'itag' => $file['itag'] ?? null,
                     'user_agent' => $file['user_agent'] ?? null,
                     'force_relay' => ! empty($file['force_relay']),
                     'user_id' => $userId,
@@ -128,7 +131,7 @@ class TwitterController extends Controller
             return $file;
         }, $result['files']);
 
-        $result['video_qualities'] = array_map(function (array $q) use ($apiKey, $safeBase, $result, $userId): array {
+        $result['video_qualities'] = array_map(function (array $q) use ($apiKey, $safeBase, $result, $userId, $validated): array {
             if (! empty($q['url'])) {
                 $ext = (string) ($q['format'] ?? 'mp4');
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
@@ -137,6 +140,9 @@ class TwitterController extends Controller
                     'filename' => "{$safeBase}_{$q['quality']}.{$ext}",
                     'mime_type' => (string) ($q['mime_type'] ?? 'video/mp4'),
                     'referer' => $result['url'],
+                    'source_url' => (string) ($result['url'] ?? $validated['url']),
+                    'media_kind' => 'video',
+                    'itag' => $q['itag'] ?? null,
                     'user_agent' => $q['user_agent'] ?? null,
                     'force_relay' => ! empty($q['force_relay']),
                     'user_id' => $userId,
@@ -160,13 +166,16 @@ class TwitterController extends Controller
 
         $primarySourceDownloadUrl = $result['video_qualities'][0]['download_url'] ?? null;
 
-        $result['audio_formats'] = array_map(function (array $a) use ($apiKey, $safeBase, $result, $userId, $primarySourceDownloadUrl): array {
+        $result['audio_formats'] = array_map(function (array $a) use ($apiKey, $safeBase, $result, $userId, $primarySourceDownloadUrl, $validated): array {
             if (! empty($a['url']) && empty($a['requires_ffmpeg'])) {
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
                     'url' => (string) $a['url'],
                     'filename' => "{$safeBase}_{$a['bitrate']}.{$a['format']}",
                     'mime_type' => (string) ($a['mime_type'] ?? 'audio/mp4'),
                     'referer' => $result['url'],
+                    'source_url' => (string) ($result['url'] ?? $validated['url']),
+                    'media_kind' => 'audio',
+                    'itag' => $a['itag'] ?? null,
                     'user_agent' => $a['user_agent'] ?? null,
                     'force_relay' => ! empty($a['force_relay']),
                     'user_id' => $userId,

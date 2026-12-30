@@ -10,6 +10,7 @@ namespace App\Http\Controllers\Api\Concerns;
 use App\Exceptions\TeraboxException;
 use App\Models\MediaActivity;
 use App\Services\FfmpegService;
+use App\Services\MediaExtractorService;
 use App\Services\StreamProxyService;
 use App\Services\Xhamster\XhamsterMediaExtractor;
 use App\Services\Xnxx\XnxxMediaExtractor;
@@ -141,9 +142,147 @@ trait HandlesSignedMediaTokens
             rangeHeader: $request->header('Range'),
             asAttachment: $asAttachment,
             headOnly: $request->isMethod('HEAD'),
+            onExpired: $this->buildStreamExpiryRefresher($payload, $defaultReferer),
             contentLength: isset($payload['size_bytes']) ? (int) $payload['size_bytes'] : null,
             forceRelay: ! empty($payload['force_relay']),
         );
+    }
+
+    /**
+     * Build a lazy callback for StreamProxyService that refreshes expired upstream
+     * CDN URLs (e.g. YouTube ~6h signed URL expiry, Facebook/Instagram/X/xHamster/XNXX
+     * expiring tokens) on HTTP 403/404/410 while preserving Range offsets and IP-lock relay.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return (callable(): array{url: string, headers: array<string, string>, force_relay: bool})|null
+     */
+    protected function buildStreamExpiryRefresher(array $payload, string $defaultReferer): ?callable
+    {
+        $platform = strtolower(trim((string) ($payload['platform'] ?? '')));
+        if (! in_array($platform, ['youtube', 'facebook', 'instagram', 'twitter', 'xhamster', 'xnxx'], true)) {
+            return null;
+        }
+
+        $sourceUrl = trim((string) ($payload['source_url'] ?? ''));
+        if ($sourceUrl === '') {
+            $fallbackRef = trim((string) ($payload['referer'] ?? ''));
+            $path = (string) (parse_url($fallbackRef, PHP_URL_PATH) ?: '');
+            // Only fall back to referer when it looks like a real media page URL (not bare "/")
+            if ($fallbackRef !== '' && strlen($path) > 3) {
+                $sourceUrl = $fallbackRef;
+            }
+        }
+        if ($sourceUrl === '' || ! str_starts_with(strtolower($sourceUrl), 'http')) {
+            return null;
+        }
+
+        return function () use ($platform, $sourceUrl, $payload, $defaultReferer): array {
+            $fresh = app(MediaExtractorService::class)->resolve($sourceUrl, [
+                'platform' => $platform,
+                'bypass_cache' => true,
+            ]);
+            $picked = $this->matchRefreshedStreamEntry($fresh, $payload, $defaultReferer);
+            if ($picked === null) {
+                throw new TeraboxException('Unable to refresh expired media URL for the requested quality.', 502, null, 'stream_refresh_failed');
+            }
+
+            return $picked;
+        };
+    }
+
+    /**
+     * Match the refreshed upstream URL, headers, and relay flag for an expired signed token.
+     *
+     * @param  array<string, mixed>  $freshResult
+     * @param  array<string, mixed>  $payload
+     * @return array{url: string, headers: array<string, string>, force_relay: bool}|null
+     */
+    protected function matchRefreshedStreamEntry(array $freshResult, array $payload, string $defaultReferer): ?array
+    {
+        $targetItag = isset($payload['itag']) && $payload['itag'] !== '' ? (string) $payload['itag'] : null;
+        $targetQuality = strtolower(trim((string) ($payload['quality'] ?? '')));
+        $targetFormat = strtolower(trim((string) ($payload['format'] ?? '')));
+        $targetKind = strtolower(trim((string) ($payload['media_kind'] ?? '')));
+        $mimeType = strtolower((string) ($payload['mime_type'] ?? ''));
+        $isAudio = $targetKind === 'audio' || str_starts_with($mimeType, 'audio/');
+
+        $pools = $isAudio
+            ? [(array) ($freshResult['audio_formats'] ?? []), (array) ($freshResult['video_qualities'] ?? []), (array) ($freshResult['files'] ?? [])]
+            : [(array) ($freshResult['video_qualities'] ?? []), (array) ($freshResult['files'] ?? []), (array) ($freshResult['audio_formats'] ?? [])];
+
+        $chosen = null;
+        foreach ($pools as $pool) {
+            $candidates = array_values(array_filter(
+                $pool,
+                static fn (mixed $item): bool => is_array($item)
+                    && empty($item['requires_ffmpeg'])
+                    && (! empty($item['url']) || ! empty($item['direct_url']))
+            ));
+            if ($candidates === []) {
+                continue;
+            }
+
+            if ($targetItag !== null) {
+                foreach ($candidates as $c) {
+                    if ((string) ($c['itag'] ?? '') === $targetItag) {
+                        $chosen = $c;
+                        break 2;
+                    }
+                }
+            }
+
+            if ($targetQuality !== '' && $targetFormat !== '') {
+                foreach ($candidates as $c) {
+                    $q = strtolower(trim((string) ($c['quality'] ?? $c['bitrate'] ?? '')));
+                    $f = strtolower(trim((string) ($c['format'] ?? $c['extension'] ?? '')));
+                    if ($q === $targetQuality && $f === $targetFormat) {
+                        $chosen = $c;
+                        break 2;
+                    }
+                }
+            }
+
+            if ($targetQuality !== '') {
+                foreach ($candidates as $c) {
+                    $q = strtolower(trim((string) ($c['quality'] ?? $c['bitrate'] ?? '')));
+                    if ($q === $targetQuality) {
+                        $chosen = $c;
+                        break 2;
+                    }
+                }
+            }
+
+            $chosen ??= $candidates[0];
+        }
+
+        if ($chosen === null) {
+            return null;
+        }
+
+        $freshUrl = (string) ($chosen['url'] ?? $chosen['direct_url'] ?? '');
+        if ($freshUrl === '') {
+            return null;
+        }
+
+        $platform = strtolower((string) ($freshResult['platform'] ?? $payload['platform'] ?? ''));
+        $strategy = (string) ($freshResult['strategy'] ?? '');
+        $forceRelay = ($platform === 'youtube')
+            ? str_ends_with($strategy, '_relay')
+            : (! empty($chosen['force_relay']) || ! empty($payload['force_relay']));
+        $defaultUa = ($platform === 'youtube' && str_contains($strategy, 'innertube_ios'))
+            ? 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)'
+            : (string) config('terabox.user_agent');
+        $ua = (string) ($chosen['user_agent'] ?? $payload['user_agent'] ?? $defaultUa);
+
+        return [
+            'url' => $freshUrl,
+            'headers' => [
+                'User-Agent' => $ua,
+                'Referer' => (string) ($payload['referer'] ?? $defaultReferer),
+                'Accept' => '*/*',
+            ],
+            'force_relay' => $forceRelay,
+        ];
     }
 
     /**

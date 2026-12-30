@@ -42,6 +42,29 @@
                                 <span class="pill">PiP &amp; Fullscreen</span>
                                 <span class="pill">Keyboard Shortcuts</span>
                             </div>
+
+                            @if (! empty($ffmpegStatus['server_ready']))
+                            <details class="dl-hls-collapse" id="clipRangeBox" style="margin-top:10px;">
+                                <summary class="dl-hls-summary">
+                                    <span>Clip Time Range (Cut 10h+ Videos Fast)</span>
+                                    <span class="pill off" id="clipRangeBadge">Full video</span>
+                                </summary>
+                                <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; padding-top:8px;">
+                                    <label style="display:flex; flex-direction:column; gap:3px; font-size:0.75rem; color:var(--muted); flex:1; min-width:110px;">
+                                        <span>From (sec or HH:MM:SS)</span>
+                                        <input type="text" id="clipStartInput" placeholder="e.g. 01:30 or 90" style="padding:7px 9px; border-radius:8px; border:1px solid var(--border); background:rgba(15,23,42,0.75); color:#e2e8f0; font-size:0.82rem;">
+                                    </label>
+                                    <label style="display:flex; flex-direction:column; gap:3px; font-size:0.75rem; color:var(--muted); flex:1; min-width:110px;">
+                                        <span>To (sec or HH:MM:SS)</span>
+                                        <input type="text" id="clipEndInput" placeholder="e.g. 03:00 or 180" style="padding:7px 9px; border-radius:8px; border:1px solid var(--border); background:rgba(15,23,42,0.75); color:#e2e8f0; font-size:0.82rem;">
+                                    </label>
+                                    <button type="button" class="btn btn-secondary btn-sm" id="clipClearBtn">Clear</button>
+                                </div>
+                                <div class="muted" style="font-size:0.74rem; margin-top:6px;">
+                                    Applies automatically to Server FFmpeg downloads (HD+Audio MP4, MP3, M4A, Opus, WAV, MKV, MOV). Leave blank to download the full video.
+                                </div>
+                            </details>
+                            @endif
                         </div>
 
                         <div class="meta-inspector-col">

@@ -2,21 +2,55 @@
  * Copyright © 2026 Rajib Adhikary. All Rights Reserved.
  * Developed by HelpOfAi (HOA) — https://helpofai.com
 --}}
+    function appendClipRangeToTranscodeUrl(rawUrl) {
+        if (!rawUrl || !rawUrl.includes('/api/media/transcode')) return { url: rawUrl, label: '' };
+        const startVal = (document.getElementById('clipStartInput')?.value || '').trim();
+        const endVal = (document.getElementById('clipEndInput')?.value || '').trim();
+        if (!startVal && !endVal) return { url: rawUrl, label: '' };
+        try {
+            const parsed = new URL(rawUrl, window.location.origin);
+            if (startVal) parsed.searchParams.set('start', startVal);
+            if (endVal) parsed.searchParams.set('end', endVal);
+            return { url: parsed.toString(), label: `Clip ${startVal || '0'}→${endVal || 'end'}` };
+        } catch {
+            return { url: rawUrl, label: '' };
+        }
+    }
+
+    (function bindClipRangeBadge() {
+        const s = document.getElementById('clipStartInput');
+        const e = document.getElementById('clipEndInput');
+        const c = document.getElementById('clipClearBtn');
+        const b = document.getElementById('clipRangeBadge');
+        if (!s || !e || !b) return;
+        const sync = () => {
+            const sv = s.value.trim(); const ev = e.value.trim();
+            if (!sv && !ev) { b.textContent = 'Full video'; b.className = 'pill off'; }
+            else { b.textContent = `${sv || '0'} → ${ev || 'end'}`; b.className = 'pill ok'; }
+        };
+        s.addEventListener('input', sync); e.addEventListener('input', sync);
+        if (c) c.addEventListener('click', () => { s.value = ''; e.value = ''; sync(); });
+    })();
+
     async function startManagedDownload(opts) {
-        const url = opts?.url;
+        const clipApplied = appendClipRangeToTranscodeUrl(opts?.url);
+        const url = clipApplied.url;
         if (!url || url === '#') {
             showAlert('Download URL is not available for this item.', 'error');
             return;
         }
 
         const jobId = ++downloadJobSeq;
-        const filename = sanitizeDownloadFilename(opts.filename || opts.title || 'media', opts.format || 'mp4');
-        const qualityLabel = opts.quality ? String(opts.quality).toUpperCase() : 'ORIGINAL';
+        const baseFilename = sanitizeDownloadFilename(opts.filename || opts.title || 'media', opts.format || 'mp4');
+        const filename = clipApplied.label ? baseFilename.replace(/(\.[^.]+)$/, '_clip$1') : baseFilename;
+        const qualityLabel = (opts.quality ? String(opts.quality).toUpperCase() : 'ORIGINAL') + (clipApplied.label ? ` • ${clipApplied.label}` : '');
         const formatLabel = opts.format ? String(opts.format).toUpperCase() : 'MP4';
-        const knownTotalBytes = Number(opts.sizeBytes) > 0 ? Number(opts.sizeBytes) : 0;
+        const knownTotalBytes = clipApplied.label ? 0 : (Number(opts.sizeBytes) > 0 ? Number(opts.sizeBytes) : 0);
 
-        // Bypass JS Blob RAM buffering for huge files (>500 MB, e.g. 5h+ videos)
-        if (knownTotalBytes > 500 * 1024 * 1024) {
+        // Huge files (>500 MB, e.g. 10h+ videos): stream directly to disk via File System Access API
+        // when supported (Chromium); otherwise hand straight to browser native <a download>.
+        const useDiskStream = knownTotalBytes > 500 * 1024 * 1024 && Boolean(window.HoaDlmDisk?.isSupported?.());
+        if (knownTotalBytes > 500 * 1024 * 1024 && !useDiskStream) {
             const a = document.createElement('a');
             a.href = url;
             a.download = filename;
@@ -112,6 +146,7 @@
         let userCancelled = false;
         let supportsResume = true;
         let noticeUntil = 0;
+        const diskState = {};
 
         function renderProgress(force = false) {
             const now = performance.now();
@@ -253,6 +288,31 @@
             }
 
             try {
+                // Direct-to-disk streaming for >500 MB (10h+ / 20GB+ videos) using ~16 MB RAM
+                if (useDiskStream && window.HoaDlmDisk) {
+                    const diskOutcome = await window.HoaDlmDisk.downloadToDisk({
+                        url, filename, knownTotalBytes, signal: controller.signal,
+                        tagEl, statusEl, etaEl, partsBarEl, sizeEl, pctEl, fillEl, speedEl,
+                        formatBytes, formatSpeed, formatEta, state: diskState,
+                        onSummary: (pct, bps, got) => {
+                            job.progressPct = pct; job.speedBps = bps; job.receivedBytes = got;
+                            receivedBytes = got; setDownloadButtonState(opts.button, 'downloading', pct); refreshDownloadManagerSummary();
+                        },
+                    });
+                    if (diskOutcome === 'done') {
+                        job.status = 'done'; job.progressPct = 100; job.speedBps = 0;
+                        itemEl.classList.add('is-done'); statusEl.className = 'dlm-status-pill done'; statusEl.textContent = 'Saved to Disk';
+                        setDownloadButtonState(opts.button, 'done', 100); refreshDownloadManagerSummary(); return;
+                    }
+                    if (diskOutcome === 'user_cancelled') {
+                        userCancelled = true; throw new DOMException('Cancelled', 'AbortError');
+                    }
+                    const a = document.createElement('a'); a.href = url; a.download = filename; a.rel = 'noopener';
+                    document.body.appendChild(a); a.click(); a.remove();
+                    itemEl.remove(); downloadJobs.delete(jobId); refreshDownloadManagerSummary();
+                    showAlert(`Large file (${formatBytes(knownTotalBytes)}) handed directly to browser download manager.`, 'success');
+                    return;
+                }
                 // IDM-style multi-part parallel Range download (1x/2x/4x) with IndexedDB persistence
                 if (resumeOffset === 0 && window.HoaDlmEngine) {
                     const mp = await window.HoaDlmEngine.tryParallelDownload({

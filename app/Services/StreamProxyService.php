@@ -19,7 +19,7 @@ class StreamProxyService
      * 403/410 dlink self-healing retry.
      *
      * @param  array<string, string>  $headers
-     * @param  (callable(): array{url: string, headers: array<string, string>})|null  $onExpired
+     * @param  (callable(): array{url: string, headers: array<string, string>, force_relay?: bool})|null  $onExpired
      */
     public function createStreamResponse(
         string $sourceUrl,
@@ -100,6 +100,7 @@ class StreamProxyService
                         mimeType: $mimeType,
                         headOnly: $headOnly,
                         suppressOn403Or410: false,
+                        forceRelay: ! empty($refreshed['force_relay']) ? true : $forceRelay,
                     );
                 } catch (\Throwable) {
                     if (! headers_sent()) {

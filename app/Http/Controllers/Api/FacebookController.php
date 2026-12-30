@@ -85,7 +85,7 @@ class FacebookController extends Controller
         $safeBase = preg_replace('/[^A-Za-z0-9._-]+/', '_', $title) ?: 'facebook_video';
         $userId = $request->user()?->id;
 
-        $result['files'] = array_map(function (array $file) use ($apiKey, $result, $userId): array {
+        $result['files'] = array_map(function (array $file) use ($apiKey, $result, $userId, $validated): array {
             if (! empty($file['direct_url'])) {
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
                     'url' => (string) $file['direct_url'],
@@ -93,6 +93,9 @@ class FacebookController extends Controller
                     'filename' => (string) ($file['filename'] ?? 'facebook-video.mp4'),
                     'mime_type' => (string) ($file['mime_type'] ?? 'video/mp4'),
                     'referer' => $result['url'],
+                    'source_url' => (string) ($result['url'] ?? $validated['url']),
+                    'media_kind' => 'file',
+                    'itag' => $file['itag'] ?? null,
                     'user_agent' => $file['user_agent'] ?? null,
                     'user_id' => $userId,
                     'platform' => 'facebook',
@@ -114,7 +117,7 @@ class FacebookController extends Controller
         }, $result['files']);
 
         $bestMuxAudio = $this->pickBestMuxAudio($result);
-        $result['video_qualities'] = array_map(function (array $q) use ($apiKey, $safeBase, $result, $userId, $bestMuxAudio): array {
+        $result['video_qualities'] = array_map(function (array $q) use ($apiKey, $safeBase, $result, $userId, $bestMuxAudio, $validated): array {
             if (! empty($q['url'])) {
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
                     'url' => (string) $q['url'],
@@ -122,6 +125,9 @@ class FacebookController extends Controller
                     'filename' => "{$safeBase}_{$q['quality']}.{$q['format']}",
                     'mime_type' => (string) ($q['mime_type'] ?? 'video/mp4'),
                     'referer' => $result['url'],
+                    'source_url' => (string) ($result['url'] ?? $validated['url']),
+                    'media_kind' => 'video',
+                    'itag' => $q['itag'] ?? null,
                     'user_agent' => $q['user_agent'] ?? null,
                     'user_id' => $userId,
                     'platform' => 'facebook',
@@ -156,13 +162,16 @@ class FacebookController extends Controller
 
         $primarySourceDownloadUrl = $result['video_qualities'][0]['download_url'] ?? null;
 
-        $result['audio_formats'] = array_map(function (array $a) use ($apiKey, $safeBase, $result, $userId, $primarySourceDownloadUrl): array {
+        $result['audio_formats'] = array_map(function (array $a) use ($apiKey, $safeBase, $result, $userId, $primarySourceDownloadUrl, $validated): array {
             if (! empty($a['url']) && empty($a['requires_ffmpeg'])) {
                 $token = $this->mintSignedMediaToken(self::TOKEN_PREFIX, [
                     'url' => (string) $a['url'],
                     'filename' => "{$safeBase}_{$a['bitrate']}.{$a['format']}",
                     'mime_type' => (string) ($a['mime_type'] ?? 'audio/mp4'),
                     'referer' => $result['url'],
+                    'source_url' => (string) ($result['url'] ?? $validated['url']),
+                    'media_kind' => 'audio',
+                    'itag' => $a['itag'] ?? null,
                     'user_agent' => $a['user_agent'] ?? null,
                     'user_id' => $userId,
                     'platform' => 'facebook',

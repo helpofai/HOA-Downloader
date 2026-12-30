@@ -151,7 +151,67 @@ class FfmpegService
     }
 
     /**
+     * Parse and validate optional clip range bounds (`seconds`, `MM:SS`, or `HH:MM:SS`).
+     *
+     * @return array{start: ?int, end: ?int}
+     */
+    public function normalizeClipRange(mixed $rawStart, mixed $rawEnd): array
+    {
+        $start = $this->parseClipTime($rawStart, 'start');
+        $end = $this->parseClipTime($rawEnd, 'end');
+
+        if ($start !== null && $end !== null && $end <= $start) {
+            throw new TeraboxException('Clip end time must be greater than start time.', 422, null, 'invalid_clip_range');
+        }
+
+        return ['start' => $start, 'end' => $end];
+    }
+
+    private function parseClipTime(mixed $value, string $label): ?int
+    {
+        if ($value === null) {
+            return null;
+        }
+        $str = trim((string) $value);
+        if ($str === '') {
+            return null;
+        }
+        if (preg_match('/^-?\d+(?:\.\d+)?$/', $str) === 1) {
+            $num = (int) floor((float) $str);
+            if ($num < 0) {
+                throw new TeraboxException("Clip {$label} time cannot be negative.", 422, null, 'invalid_clip_range');
+            }
+
+            return $num;
+        }
+        if (preg_match('/^(\d{1,3}):([0-5]?\d)(?::([0-5]?\d))?$/', $str, $m) === 1) {
+            $seconds = isset($m[3]) && $m[3] !== ''
+                ? ((int) $m[1] * 3600) + ((int) $m[2] * 60) + (int) $m[3]
+                : ((int) $m[1] * 60) + (int) $m[2];
+
+            return max(0, $seconds);
+        }
+
+        throw new TeraboxException("Invalid clip {$label} time format. Use seconds (e.g. 90) or HH:MM:SS (e.g. 01:30:00).", 422, null, 'invalid_clip_range');
+    }
+
+    public function appendClipSuffixToFilename(string $filename, ?int $startSec, ?int $endSec): string
+    {
+        if ($startSec === null && $endSec === null) {
+            return $filename;
+        }
+        $ext = pathinfo($filename, PATHINFO_EXTENSION);
+        $base = pathinfo($filename, PATHINFO_FILENAME) ?: 'media';
+        $tag = ($startSec !== null && $endSec !== null)
+            ? "clip_{$startSec}s-{$endSec}s"
+            : ($startSec !== null ? "clip_from{$startSec}s" : "clip_0s-{$endSec}s");
+
+        return $ext !== '' ? "{$base}_{$tag}.{$ext}" : "{$base}_{$tag}";
+    }
+
+    /**
      * Convert an upstream media URL via server FFmpeg and stream the transcoded file.
+     * Supports fast input-seeking clip downloads (`startSec` -> `endSec`) without buffering 10h+ files.
      *
      * @param  array<string, string>  $headers
      */
@@ -161,6 +221,8 @@ class FfmpegService
         string $targetFormat,
         array $headers = [],
         ?string $bitrate = null,
+        ?int $startSec = null,
+        ?int $endSec = null,
     ): StreamedResponse {
         $binary = $this->resolveBinaryPath();
         if (! $this->isServerReady() || $binary === null) {
@@ -177,14 +239,23 @@ class FfmpegService
             throw new TeraboxException("Unsupported target format: {$targetFormat}", 400, null, 'invalid_parameter');
         }
 
+        $clip = $this->normalizeClipRange($startSec, $endSec);
+        $startSec = $clip['start'];
+        $endSec = $clip['end'];
+        $hasClip = $startSec !== null || $endSec !== null;
+
         $profile = self::FORMAT_PROFILES[$format];
-        $safeFilename = str_replace(['"', "\r", "\n", '\\', '/'], '_', $filename);
+        $safeFilename = $this->appendClipSuffixToFilename(str_replace(['"', "\r", "\n", '\\', '/'], '_', $filename), $startSec, $endSec);
         $isHlsInput = (bool) preg_match('/\.m3u8(?:$|\?)/i', $sourceUrl);
         $streamableFormats = ['mp3' => 'mp3', 'opus' => 'opus', 'wav' => 'wav', 'mkv' => 'matroska'];
+        if ($hasClip) {
+            $streamableFormats['mp4'] = 'mp4';
+            $streamableFormats['mov'] = 'mov';
+        }
 
-        // Live stdout streaming for long/5h+ MP3, Opus, WAV, and MKV (zero /tmp disk bloat, instant start)
+        // Live stdout streaming for long/5h+ MP3, Opus, WAV, MKV & clipped MP4/MOV (zero /tmp disk bloat, instant start)
         if (isset($streamableFormats[$format]) && str_starts_with(strtolower($sourceUrl), 'http')) {
-            return $this->streamLiveTranscode($binary, $sourceUrl, $safeFilename, $format, $streamableFormats[$format], $profile, $headers, $bitrate, $isHlsInput);
+            return $this->streamLiveTranscode($binary, $sourceUrl, $safeFilename, $format, $streamableFormats[$format], $profile, $headers, $bitrate, $isHlsInput, $startSec, $endSec);
         }
 
         $tempIn = tempnam(sys_get_temp_dir(), 'hoa_in_');
@@ -209,6 +280,9 @@ class FfmpegService
                     $cmd[] = '-headers';
                     $cmd[] = "Referer: {$headers['Referer']}\r\n";
                 }
+                if ($startSec !== null && $startSec > 0) {
+                    array_push($cmd, '-ss', (string) $startSec);
+                }
                 $cmd[] = '-i';
                 $cmd[] = $sourceUrl;
             } else {
@@ -224,7 +298,11 @@ class FfmpegService
                     throw new TeraboxException("Failed to fetch upstream media for conversion (HTTP {$resp->status()}).", 502, null, 'upstream_unavailable');
                 }
 
-                $cmd = [$binary, '-y', '-hide_banner', '-loglevel', 'error', '-i', $tempIn];
+                $cmd = [$binary, '-y', '-hide_banner', '-loglevel', 'error'];
+                if ($startSec !== null && $startSec > 0) {
+                    array_push($cmd, '-ss', (string) $startSec);
+                }
+                array_push($cmd, '-i', $tempIn);
             }
             foreach ($profile['args'] as $arg) {
                 $cmd[] = $arg;
@@ -233,6 +311,9 @@ class FfmpegService
                 $kbps = preg_replace('/\D+/', '', (string) ($bitrate ?? '192')) ?: '192';
                 $cmd[] = '-b:a';
                 $cmd[] = "{$kbps}k";
+            }
+            if ($endSec !== null) {
+                array_push($cmd, '-t', (string) max(1, $endSec - ($startSec ?? 0)));
             }
             $cmd[] = $tempOut;
 
@@ -312,6 +393,8 @@ class FfmpegService
         array $headers,
         ?string $bitrate,
         bool $isHlsInput,
+        ?int $startSec = null,
+        ?int $endSec = null,
     ): StreamedResponse {
         $cmd = [$binary, '-y', '-hide_banner', '-loglevel', 'error'];
         if ($isHlsInput) {
@@ -329,16 +412,41 @@ class FfmpegService
         if ($headerLines !== '') {
             array_push($cmd, '-headers', $headerLines);
         }
+        if ($startSec !== null && $startSec > 0) {
+            array_push($cmd, '-ss', (string) $startSec);
+        }
 
         array_push($cmd, '-i', $sourceUrl);
         foreach ($profile['args'] as $arg) {
+            if (in_array($muxerFormat, ['mp4', 'mov'], true) && $arg === '+faststart') {
+                $cmd[] = 'frag_keyframe+empty_moov+default_base_moof';
+
+                continue;
+            }
             $cmd[] = $arg;
         }
         if ($format === 'mp3') {
             $kbps = preg_replace('/\D+/', '', (string) ($bitrate ?? '192')) ?: '192';
             array_push($cmd, '-b:a', "{$kbps}k");
         }
+        if ($endSec !== null) {
+            array_push($cmd, '-t', (string) max(1, $endSec - ($startSec ?? 0)));
+        }
         array_push($cmd, '-f', $muxerFormat, 'pipe:1');
+
+        $liveHeaders = [
+            'Content-Type' => $profile['mime'],
+            'Accept-Ranges' => 'none',
+            'X-HOA-Resumable' => '0',
+            'Content-Disposition' => "attachment; filename=\"{$safeFilename}\"",
+            'Cache-Control' => 'private, no-store',
+            'X-Accel-Buffering' => 'no',
+            'X-HOA-Stream-Mode' => 'live-transcode',
+            'Access-Control-Expose-Headers' => 'Content-Length, Accept-Ranges, X-Total-Bytes, X-HOA-Resumable, X-HOA-Stream-Mode, X-HOA-Clip-Range',
+        ];
+        if ($startSec !== null || $endSec !== null) {
+            $liveHeaders['X-HOA-Clip-Range'] = ($startSec ?? 0).'-'.($endSec ?? 'end');
+        }
 
         return new StreamedResponse(static function () use ($cmd): void {
             if (function_exists('set_time_limit')) {
@@ -375,16 +483,7 @@ class FfmpegService
                 }
                 @proc_close($process);
             }
-        }, 200, [
-            'Content-Type' => $profile['mime'],
-            'Accept-Ranges' => 'none',
-            'X-HOA-Resumable' => '0',
-            'Content-Disposition' => "attachment; filename=\"{$safeFilename}\"",
-            'Cache-Control' => 'private, no-store',
-            'X-Accel-Buffering' => 'no',
-            'X-HOA-Stream-Mode' => 'live-transcode',
-            'Access-Control-Expose-Headers' => 'Content-Length, Accept-Ranges, X-Total-Bytes, X-HOA-Resumable, X-HOA-Stream-Mode',
-        ]);
+        }, 200, $liveHeaders);
     }
 
     /**
@@ -400,6 +499,8 @@ class FfmpegService
         string $filename,
         array $headers = [],
         bool $copyAudio = false,
+        ?int $startSec = null,
+        ?int $endSec = null,
     ): StreamedResponse {
         $binary = $this->resolveBinaryPath();
         if (! $this->isServerReady() || $binary === null) {
@@ -411,8 +512,12 @@ class FfmpegService
             );
         }
 
+        $clip = $this->normalizeClipRange($startSec, $endSec);
+        $startSec = $clip['start'];
+        $endSec = $clip['end'];
+
         $safeBase = pathinfo(str_replace(['"', "\r", "\n", '\\', '/'], '_', $filename), PATHINFO_FILENAME) ?: 'video_hd';
-        $safeFilename = "{$safeBase}.mp4";
+        $safeFilename = $this->appendClipSuffixToFilename("{$safeBase}.mp4", $startSec, $endSec);
         $headerLines = '';
         foreach (['User-Agent', 'Referer', 'Origin', 'Cookie'] as $hdr) {
             if (! empty($headers[$hdr])) {
@@ -425,6 +530,9 @@ class FfmpegService
             array_push($cmd, '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5');
             if ($headerLines !== '') {
                 array_push($cmd, '-headers', $headerLines);
+            }
+            if ($startSec !== null && $startSec > 0) {
+                array_push($cmd, '-ss', (string) $startSec);
             }
             array_push($cmd, '-i', $inputUrl);
         }
@@ -439,7 +547,24 @@ class FfmpegService
         if (! $copyAudio) {
             array_push($cmd, '-b:a', '192k');
         }
+        if ($endSec !== null) {
+            array_push($cmd, '-t', (string) max(1, $endSec - ($startSec ?? 0)));
+        }
         array_push($cmd, '-shortest', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1');
+
+        $muxHeaders = [
+            'Content-Type' => 'video/mp4',
+            'Accept-Ranges' => 'none',
+            'X-HOA-Resumable' => '0',
+            'X-HOA-Stream-Mode' => 'live-mux',
+            'Access-Control-Expose-Headers' => 'Content-Length, Accept-Ranges, X-Total-Bytes, X-HOA-Resumable, X-HOA-Stream-Mode, X-HOA-Clip-Range',
+            'Content-Disposition' => "attachment; filename=\"{$safeFilename}\"",
+            'Cache-Control' => 'private, no-store',
+            'X-Accel-Buffering' => 'no',
+        ];
+        if ($startSec !== null || $endSec !== null) {
+            $muxHeaders['X-HOA-Clip-Range'] = ($startSec ?? 0).'-'.($endSec ?? 'end');
+        }
 
         return new StreamedResponse(static function () use ($cmd): void {
             if (function_exists('set_time_limit')) {
@@ -480,15 +605,6 @@ class FfmpegService
                 fclose($pipes[2]);
                 @proc_close($process);
             }
-        }, 200, [
-            'Content-Type' => 'video/mp4',
-            'Accept-Ranges' => 'none',
-            'X-HOA-Resumable' => '0',
-            'X-HOA-Stream-Mode' => 'live-mux',
-            'Access-Control-Expose-Headers' => 'Content-Length, Accept-Ranges, X-Total-Bytes, X-HOA-Resumable, X-HOA-Stream-Mode',
-            'Content-Disposition' => "attachment; filename=\"{$safeFilename}\"",
-            'Cache-Control' => 'private, no-store',
-            'X-Accel-Buffering' => 'no',
-        ]);
+        }, 200, $muxHeaders);
     }
 }
