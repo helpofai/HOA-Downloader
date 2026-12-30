@@ -7,6 +7,8 @@
 
 namespace App\Services\Instagram;
 
+use App\Services\MediaExtractorService;
+
 /**
  * ============================================================================
  * HOA Downloader — Instagram HTML, Embed & JSON Payload Parser
@@ -31,8 +33,9 @@ class InstagramHtmlParser
         $title = $this->extractTitle($html, (string) ($parsed['type'] ?? 'post'));
         $author = $this->extractAuthor($html) ?? 'Instagram';
         $description = $this->extractMetaTag($html, 'og:description');
-        $thumbnail = $this->extractMetaTag($html, 'og:image')
+        $rawThumb = $this->extractMetaTag($html, 'og:image')
             ?? $this->extractFirstJsonUrl($html, ['display_url', 'thumbnail_src']);
+        $thumbnail = MediaExtractorService::sanitizeThumbnailUrl($rawThumb);
         $durationSeconds = $this->extractDurationSeconds($html);
 
         $videoQualities = [];

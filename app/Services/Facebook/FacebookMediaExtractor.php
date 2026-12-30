@@ -8,6 +8,7 @@
 namespace App\Services\Facebook;
 
 use App\Exceptions\TeraboxException;
+use App\Services\MediaExtractorService;
 use App\Services\Proxy\ProxyPoolService;
 use Composer\CaBundle\CaBundle;
 use Illuminate\Http\Client\PendingRequest;
@@ -101,8 +102,7 @@ class FacebookMediaExtractor
             $title = $parsed['type'] === 'reel' ? 'Facebook Reel' : 'Facebook Video';
         }
 
-        $thumb = $this->extractMetaTag($html, 'og:image')
-            ?? $this->extractJsonStringField($html, ['preferred_thumbnail', 'thumbnailImage', 'uri'], true);
+        $thumb = $this->extractThumbnail($html);
         $description = $this->extractMetaTag($html, 'og:description');
         $author = $this->extractAuthor($html) ?? 'Facebook';
 
@@ -385,10 +385,6 @@ class FacebookMediaExtractor
      */
     private function emptyPayload(array $parsed): array
     {
-        if (! (bool) config('terabox.facebook.prefer_hd', true) && count($videoQualities) > 1) {
-            usort($videoQualities, static fn (array $a, array $b): int => ($a['height'] ?? 720) <=> ($b['height'] ?? 720));
-        }
-
         return [
             'content_type' => (string) $parsed['type'],
             'video_id' => $parsed['id'],
@@ -419,13 +415,47 @@ class FacebookMediaExtractor
             'title' => $fallbackHasTitle ? $fallback['title'] : $primary['title'],
             'author' => $fallback['author'] !== 'Facebook' ? $fallback['author'] : $primary['author'],
             'description' => $fallback['description'] ?? $primary['description'],
-            'thumbnail' => $fallback['thumbnail'] ?? $primary['thumbnail'],
+            'thumbnail' => MediaExtractorService::sanitizeThumbnailUrl(isset($fallback['thumbnail']) ? (string) $fallback['thumbnail'] : null)
+                ?? MediaExtractorService::sanitizeThumbnailUrl(isset($primary['thumbnail']) ? (string) $primary['thumbnail'] : null),
             'duration_seconds' => $fallback['duration_seconds'] ?? $primary['duration_seconds'],
             'duration_formatted' => $fallback['duration_formatted'] ?? $primary['duration_formatted'],
             'video_id' => $primary['video_id'] ?? $fallback['video_id'],
             'video_qualities' => $fallback['video_qualities'],
             'native_audio' => $primary['native_audio'] !== [] ? $primary['native_audio'] : $fallback['native_audio'],
         ];
+    }
+
+    /**
+     * Extract a real video poster thumbnail from Facebook HTML/JSON without falling back
+     * to generic `"uri"` keys that match UI spinner GIFs (`static.xx.fbcdn.net/rsrc.php/...`).
+     */
+    private function extractThumbnail(string $html): ?string
+    {
+        $candidates = [
+            $this->extractMetaTag($html, 'og:image'),
+            $this->extractMetaTag($html, 'twitter:image'),
+        ];
+
+        // Nested Facebook Relay JSON: "preferred_thumbnail":{"image":{"uri":"https://..."}}
+        if (preg_match_all('/"(?:preferred_thumbnail|thumbnailImage)"\s*:\s*\{[^{}]*"image"\s*:\s*\{[^{}]*"uri"\s*:\s*"([^"]+)"/s', $html, $nm)) {
+            foreach ($nm[1] as $raw) {
+                $candidates[] = $this->unescapeJsonString($raw);
+            }
+        }
+        if (preg_match_all('/"(?:preferred_thumbnail|thumbnailImage|thumbnail_url|video_thumbnail)"\s*:\s*"([^"]+)"/', $html, $sm)) {
+            foreach ($sm[1] as $raw) {
+                $candidates[] = $this->unescapeJsonString($raw);
+            }
+        }
+
+        foreach ($candidates as $candidate) {
+            $clean = MediaExtractorService::sanitizeThumbnailUrl($candidate);
+            if ($clean !== null) {
+                return $clean;
+            }
+        }
+
+        return null;
     }
 
     private function extractAuthor(string $html): ?string

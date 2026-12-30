@@ -281,8 +281,20 @@
             if (playerIdleBanner) {
                 playerIdleBanner.classList.remove('hidden');
                 if (playerIdleImg) {
-                    if (data.metadata?.thumbnail) {
-                        playerIdleImg.src = data.metadata.thumbnail;
+                    const rawThumb = String(data.metadata?.thumbnail || '').trim();
+                    const isJunkThumb = !rawThumb || /\/rsrc\.php\/|\.gif(?:$|\?|#)|favicon\.ico/i.test(rawThumb);
+                    if (!isJunkThumb) {
+                        playerIdleImg.onerror = () => {
+                            playerIdleImg.removeAttribute('src');
+                            playerIdleImg.style.display = 'none';
+                        };
+                        playerIdleImg.onload = () => {
+                            if (playerIdleImg.naturalWidth > 0 && playerIdleImg.naturalWidth < 120 && playerIdleImg.naturalHeight < 120) {
+                                playerIdleImg.removeAttribute('src');
+                                playerIdleImg.style.display = 'none';
+                            }
+                        };
+                        playerIdleImg.src = rawThumb;
                         playerIdleImg.style.display = '';
                     } else {
                         playerIdleImg.removeAttribute('src');

@@ -53,6 +53,9 @@ class InstagramHttpClient
                 );
                 if ($pool !== null && $pool['response'] !== null) {
                     $status = $pool['response']->status();
+                    if ($status >= 400) {
+                        $this->logDiagnostic('proxy_pool', $url, $status, 'upstream HTTP error (via_relay='.((($pool['via'] ?? '') === 'relay') ? '1' : '0').')');
+                    }
 
                     return [
                         'response' => $pool['response'],
@@ -86,6 +89,10 @@ class InstagramHttpClient
                 ->timeout(max(5, (int) config('terabox.timeout', 25)))
                 ->withOptions($options)
                 ->get($url);
+
+            if ($resp->status() >= 400) {
+                $this->logDiagnostic('direct_fetch', $url, $resp->status(), 'upstream HTTP error');
+            }
 
             return [
                 'response' => $resp,

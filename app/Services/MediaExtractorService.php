@@ -170,6 +170,28 @@ class MediaExtractorService
         return $filtered;
     }
 
+    public static function sanitizeThumbnailUrl(?string $url): ?string
+    {
+        $trimmed = trim((string) ($url ?? ''));
+        if ($trimmed === '' || ! str_starts_with(strtolower($trimmed), 'http')) {
+            return null;
+        }
+        $path = strtolower((string) (parse_url($trimmed, PHP_URL_PATH) ?: ''));
+        $host = strtolower((string) (parse_url($trimmed, PHP_URL_HOST) ?: ''));
+        // Reject UI resource bundles (e.g. Facebook static.xx.fbcdn.net/rsrc.php/*.gif spinners),
+        // animated loader GIFs, 1x1 tracking pixels, and favicons across all platforms.
+        if (str_contains($path, '/rsrc.php/')
+            || str_ends_with($path, '.gif')
+            || str_ends_with($path, 'favicon.ico')
+            || (in_array($host, ['static.xx.fbcdn.net', 'static.cdninstagram.com'], true) && str_contains($path, '/rsrc'))
+            || preg_match('#(?:^|/)(?:blank|spacer|pixel|1x1|loading|loader|spinner|placeholder)\.[a-z0-9]+$#i', $path) === 1
+        ) {
+            return null;
+        }
+
+        return $trimmed;
+    }
+
     public function resolve(string $url, array $options = []): array
     {
         $platform = $this->detectPlatform($url, $options['platform'] ?? null);
@@ -279,7 +301,7 @@ class MediaExtractorService
                 'duration_formatted' => null,
                 'views' => null,
                 'published_at' => $primaryPublished,
-                'thumbnail' => $primary['thumb'] ?? null,
+                'thumbnail' => self::sanitizeThumbnailUrl(isset($primary['thumb']) ? (string) $primary['thumb'] : null),
                 'size_bytes' => $primarySizeBytes > 0 ? $primarySizeBytes : null,
                 'size_formatted' => ($primary !== null && empty($primary['is_dir'])) ? ($primary['size_formatted'] ?? null) : null,
                 'mime_type' => $primary['mime_type'] ?? null,
@@ -306,7 +328,7 @@ class MediaExtractorService
         $title = (string) ($extracted['title'] ?? 'YouTube Video');
         $videoQualities = $extracted['video_qualities'] ?? [];
         $nativeAudio = $extracted['native_audio'] ?? [];
-        $thumb = $extracted['thumbnail'] ?? null;
+        $thumb = self::sanitizeThumbnailUrl(isset($extracted['thumbnail']) ? (string) $extracted['thumbnail'] : null);
         $durationSec = isset($extracted['duration_seconds']) ? (int) $extracted['duration_seconds'] : null;
         $durationFmt = $extracted['duration_formatted'] ?? ($durationSec ? $this->formatDuration($durationSec) : null);
         $publishedAt = $extracted['published_at'] ?? null;
@@ -372,7 +394,7 @@ class MediaExtractorService
         $title = (string) ($extracted['title'] ?? 'Facebook Video');
         $videoQualities = $extracted['video_qualities'] ?? [];
         $nativeAudio = $extracted['native_audio'] ?? [];
-        $thumb = $extracted['thumbnail'] ?? null;
+        $thumb = self::sanitizeThumbnailUrl(isset($extracted['thumbnail']) ? (string) $extracted['thumbnail'] : null);
         $sourceUrl = $videoQualities[0]['url'] ?? null;
 
         $durationSec = isset($extracted['duration_seconds']) ? (int) $extracted['duration_seconds'] : null;
@@ -432,7 +454,7 @@ class MediaExtractorService
         $title = (string) ($extracted['title'] ?? 'xHamster Video');
         $videoQualities = $extracted['video_qualities'] ?? [];
         $nativeAudio = $extracted['native_audio'] ?? [];
-        $thumb = $extracted['thumbnail'] ?? null;
+        $thumb = self::sanitizeThumbnailUrl(isset($extracted['thumbnail']) ? (string) $extracted['thumbnail'] : null);
 
         $sourceUrl = null;
         foreach ($videoQualities as $vq) {
@@ -500,7 +522,7 @@ class MediaExtractorService
         $title = (string) ($extracted['title'] ?? 'XNXX Video');
         $videoQualities = $extracted['video_qualities'] ?? [];
         $nativeAudio = $extracted['native_audio'] ?? [];
-        $thumb = $extracted['thumbnail'] ?? null;
+        $thumb = self::sanitizeThumbnailUrl(isset($extracted['thumbnail']) ? (string) $extracted['thumbnail'] : null);
 
         $sourceUrl = null;
         foreach ($videoQualities as $vq) {
@@ -568,7 +590,7 @@ class MediaExtractorService
         $title = (string) ($extracted['title'] ?? 'Instagram Video');
         $videoQualities = $extracted['video_qualities'] ?? [];
         $nativeAudio = $extracted['native_audio'] ?? [];
-        $thumb = $extracted['thumbnail'] ?? null;
+        $thumb = self::sanitizeThumbnailUrl(isset($extracted['thumbnail']) ? (string) $extracted['thumbnail'] : null);
         $sourceUrl = $videoQualities[0]['url'] ?? null;
         $durationSec = isset($extracted['duration_seconds']) ? (int) $extracted['duration_seconds'] : null;
         $durationFmt = $extracted['duration_formatted'] ?? ($durationSec ? $this->formatDuration($durationSec) : null);
@@ -621,7 +643,7 @@ class MediaExtractorService
         $title = (string) ($extracted['title'] ?? 'X / Twitter Video');
         $videoQualities = $extracted['video_qualities'] ?? [];
         $nativeAudio = $extracted['native_audio'] ?? [];
-        $thumb = $extracted['thumbnail'] ?? null;
+        $thumb = self::sanitizeThumbnailUrl(isset($extracted['thumbnail']) ? (string) $extracted['thumbnail'] : null);
         $sourceUrl = $videoQualities[0]['url'] ?? null;
         $durationSec = isset($extracted['duration_seconds']) ? (int) $extracted['duration_seconds'] : null;
         $durationFmt = $extracted['duration_formatted'] ?? ($durationSec ? $this->formatDuration($durationSec) : null);

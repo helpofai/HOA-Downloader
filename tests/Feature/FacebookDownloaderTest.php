@@ -12,6 +12,7 @@ use App\Models\ApiApp;
 use App\Models\ApiToken;
 use App\Models\User;
 use App\Services\Facebook\FacebookUrlParser;
+use App\Services\MediaExtractorService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
@@ -255,5 +256,49 @@ class FacebookDownloaderTest extends TestCase
         $withoutUiTok = rtrim((string) $withoutUiTok, '?&');
         $this->get($withoutUiTok)->assertStatus(401);
         $this->get($streamUrl)->assertStatus(200);
+    }
+
+    public function test_facebook_ignores_rsrc_loading_gif_and_extracts_nested_preferred_thumbnail(): void
+    {
+        config()->set('terabox.require_guest_human_verify', false);
+
+        Http::fake([
+            'https://www.facebook.com/61596963620257/videos/1142678698399788*' => Http::response(
+                '<html><head><title>Test Video | Facebook</title></head><body><script>{"uri":"https://static.xx.fbcdn.net/rsrc.php/v4/yd/r/3mD7kKai_7W.gif","browser_native_hd_url":"https://video.xx.fbcdn.net/hd.mp4"}</script></body></html>',
+                200
+            ),
+            'https://www.facebook.com/61596963620257/videos/1142678698399789*' => Http::response(
+                '<html><head><title>Poster Test | Facebook</title></head><body><script>{"uri":"https://static.xx.fbcdn.net/rsrc.php/v4/yd/r/3mD7kKai_7W.gif","preferred_thumbnail":{"image":{"uri":"https://scontent.xx.fbcdn.net/v/t15.5256-10/poster.jpg?ccb=1"}},"browser_native_hd_url":"https://video.xx.fbcdn.net/hd2.mp4"}</script></body></html>',
+                200
+            ),
+        ]);
+
+        // 1. Page with Facebook spinner GIF in generic "uri" field must return null thumbnail
+        $res = $this->postJson('/api/facebook/resolve', [
+            'url' => 'https://www.facebook.com/61596963620257/videos/1142678698399788/',
+        ])->assertStatus(200)->assertJsonPath('success', true);
+
+        $this->assertNull($res->json('data.metadata.thumbnail'));
+        $this->assertNull($res->json('data.player.poster'));
+
+        // 2. Real nested preferred_thumbnail.image.uri extracts cleanly while skipping spinner GIF
+        $res2 = $this->postJson('/api/facebook/resolve', [
+            'url' => 'https://www.facebook.com/61596963620257/videos/1142678698399789/',
+        ])->assertStatus(200)->assertJsonPath('success', true);
+
+        $this->assertSame(
+            'https://scontent.xx.fbcdn.net/v/t15.5256-10/poster.jpg?ccb=1',
+            $res2->json('data.metadata.thumbnail')
+        );
+
+        // 3. Cross-platform sanitizer rejects UI loader/favicon/gif assets and accepts real posters
+        $this->assertNull(MediaExtractorService::sanitizeThumbnailUrl('https://static.xx.fbcdn.net/rsrc.php/v4/yd/r/3mD7kKai_7W.gif'));
+        $this->assertNull(MediaExtractorService::sanitizeThumbnailUrl('https://example.com/assets/spinner.gif'));
+        $this->assertNull(MediaExtractorService::sanitizeThumbnailUrl('https://example.com/blank.png'));
+        $this->assertNull(MediaExtractorService::sanitizeThumbnailUrl('https://example.com/favicon.ico'));
+        $this->assertSame(
+            'https://i.ytimg.com/vi/abc123/hqdefault.jpg',
+            MediaExtractorService::sanitizeThumbnailUrl('https://i.ytimg.com/vi/abc123/hqdefault.jpg')
+        );
     }
 }

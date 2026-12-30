@@ -79,6 +79,25 @@ class InstagramMediaExtractor
             }
         }
 
+        // Strategy 2b: Lightweight /p/{shortcode}/embed/ fallback (different Instagram edge/cache path when /reel/ hits 429)
+        if ($extracted['video_qualities'] === []
+            && (bool) config('terabox.instagram.enable_embed_fallback', true)
+            && ($parsed['type'] ?? '') !== 'story'
+            && ! empty($parsed['shortcode'])
+        ) {
+            $postEmbedUrl = "https://www.instagram.com/p/{$parsed['shortcode']}/embed/";
+            if ($postEmbedUrl !== $parsed['embed_url']) {
+                $postEmbed = $this->httpClient->safeFetchPage($postEmbedUrl, 'https://www.instagram.com/');
+                if ($postEmbed['response'] !== null && $postEmbed['response']->successful()) {
+                    $postEmbedParsed = $this->htmlParser->parseHtmlPayload($postEmbed['response']->body(), $parsed);
+                    if ($postEmbedParsed['video_qualities'] !== []) {
+                        $extracted = $this->htmlParser->mergePayloads($extracted, $postEmbedParsed);
+                        $strategy = 'instagram_post_embed';
+                    }
+                }
+            }
+        }
+
         // Strategy 3: Direct fallback if a relay returned a soft login page or non-200
         if ($extracted['video_qualities'] === [] && ! empty($primary['via_relay'])) {
             $direct = $this->httpClient->safeFetchPage($parsed['canonical_url'], 'https://www.instagram.com/', true);

@@ -90,6 +90,26 @@ class InstagramDownloaderTest extends TestCase
             ->assertJsonCount(1, 'data.video_qualities');
     }
 
+    public function test_instagram_falls_back_to_post_embed_when_reel_and_captioned_embed_return_429(): void
+    {
+        Http::fake([
+            'https://www.instagram.com/reel/C429TEST/' => Http::response('Too Many Requests', 429),
+            'https://www.instagram.com/reel/C429TEST/embed/captioned/' => Http::response('Too Many Requests', 429),
+            'https://www.instagram.com/p/C429TEST/embed/' => Http::response(
+                '<html><head><meta property="og:title" content="429 Recovery Reel"></head>'
+                .'<body><video src="https://scontent.cdninstagram.com/v/post-embed.mp4"></video></body></html>',
+                200
+            ),
+        ]);
+
+        $this->postJson('/api/instagram/resolve', [
+            'url' => 'https://www.instagram.com/reel/C429TEST/',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.strategy', 'instagram_post_embed')
+            ->assertJsonCount(1, 'data.video_qualities');
+    }
+
     public function test_instagram_page_and_admin_tab_and_ytdlp_platforms_render_properly(): void
     {
         $this->get('/instagram')->assertOk()->assertSee('Instagram Video');
